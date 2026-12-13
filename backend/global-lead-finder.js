@@ -906,7 +906,7 @@ router.post("/campaigns/:id/device/fail", async (req,res,next) => {
     const campaign=await getCampaign(req.params.id,req.user.id);
     if(!campaign)return res.status(404).json({error:"Campaign not found."});
     const reason=String(req.body?.reason||"Browser worker reported a technical failure.").slice(0,400);
-    const result=await store.pool.query("UPDATE global_lead_jobs SET status='queued',execution_mode='backend',fallback_eligible=true,lease_until=NULL,last_error=$2,updated_at=now() WHERE campaign_id=$1 AND status='running' AND execution_mode='device' AND consent_at IS NOT NULL RETURNING id,task_index",[campaign.id,reason]);
+    const result=await store.pool.query("UPDATE global_lead_jobs SET status='queued',execution_mode='backend',fallback_eligible=true,lease_until=NULL,last_error=$2,updated_at=now() WHERE campaign_id=$1 AND status IN ('queued','running') AND execution_mode='device' AND consent_at IS NOT NULL RETURNING id,task_index",[campaign.id,reason]);
     if(!result.rowCount)return res.status(409).json({error:"No active device task can be transferred to technical fallback."});
     await store.pool.query("UPDATE global_lead_campaigns SET status='queued',updated_at=now() WHERE id=$1",[campaign.id]);
     await event(campaign.id,"device_technical_fallback","Browser worker reported a technical error. The existing backend worker was enabled for this consented job.",{reason,taskIndex:result.rows[0].task_index});
