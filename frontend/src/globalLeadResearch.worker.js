@@ -63,13 +63,18 @@ async function inspect(item, task) {
   const operational = /opening hours|business hours|contact us|call us|visit us|our location|find us|book now|make a reservation|menu|order online|our services|our products|directions|\btel:|\baddress\b|\bphone\b|\bappointments?\b|\breservations?\b|whatsapp|contact|location|hours/.test(evidenceText);
   const place = String(task.location || "").toLowerCase().trim();
   if (!categoryMatch || !operational || (place && !evidenceText.includes(place) && !/\bindonesia\b/.test(evidenceText))) return null;
-  const emails = [...new Set((html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || []).map(x => x.toLowerCase()))].filter(x => x.split("@")[1] === host || x.split("@")[1].endsWith("." + host)).slice(0, 5);
-  const phones = [...new Set([...html.matchAll(/href\s*=\s*["']tel:([^"']+)["']/gi)].map(m => decodeURIComponent(m[1]).replace(/[^+\d]/g, "")).filter(x => /^\+?\d{7,15}$/.test(x)))].slice(0, 5);
+  const snippetText = String(item.snippet || "");
+  const pageEmails = (html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || []).map(x => x.toLowerCase()).filter(x => x.split("@")[1] === host || x.split("@")[1].endsWith("." + host));
+  const snippetEmails = (snippetText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || []).map(x => x.toLowerCase());
+  const emails = [...new Set([...pageEmails, ...snippetEmails])].slice(0, 5);
+  const pagePhones = [...html.matchAll(/href\\s*=\\s*["']tel:([^"']+)["']/gi)].map(m => decodeURIComponent(m[1]).replace(/[^+\\d]/g, ""));
+  const snippetPhones = (snippetText.match(/(?:\\+?\\d[\\d().\\s-]{6,}\\d)/g) || []).map(x => x.trim().replace(/[.()\\s-]/g, ""));
+  const phones = [...new Set([...pagePhones, ...snippetPhones].filter(x => /^\\+?\\d{7,15}$/.test(x)))].slice(0, 5);
   return {
     countryCode: task.countryCode, businessName: title.replace(/\s*[|–-].*$/, "").slice(0, 160),
     website: url.origin, email: emails[0] || "", phone: phones[0] || "", sourceUrl: link,
-    score: emails.length ? 70 : phones.length ? 60 : 35, emailStatus: emails.length ? "public_on_website" : "not_found",
-    evidence: { entityType: "business", validationStatus: "passed", title, snippet: String(item.snippet || "").slice(0, 900), pageEvidence, query: task.query, audience: task.audience || "", discoveredAt: new Date().toISOString(), emailEvidence: emails.length ? "official website HTML read by browser" : "not found", phoneEvidence: phones.length ? "website tel link read by browser" : "not found", executionMode: "device" }
+    score: emails.length ? 70 : phones.length ? 60 : 35, emailStatus: emails.length ? (pageEmails.length ? "public_on_website" : "public_on_search") : "not_found",
+    evidence: { entityType: "business", validationStatus: "passed", title, snippet: String(item.snippet || "").slice(0, 900), pageEvidence, query: task.query, audience: task.audience || "", discoveredAt: new Date().toISOString(), emailEvidence: pageEmails.length ? "official website HTML read by browser" : emails.length ? "search-result snippet" : "not found", phoneEvidence: pagePhones.length ? "website tel link read by browser" : phones.length ? "search-result snippet" : "not found", contactProvenance: { method: "browser-read public website and search-result snippets", emailSource: pageEmails.length ? link : emails.length ? "Search result snippet" : "", phoneSource: pagePhones.length ? link : phones.length ? "Search result snippet" : "" }, executionMode: "device" }
   };
 }
 async function run(campaignId) {
