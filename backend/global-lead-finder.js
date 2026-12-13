@@ -850,6 +850,7 @@ router.post("/campaigns/:id/device/claim", async (req,res,next) => {
     const tasks=safeJson(job.tasks,[]),task=tasks[Number(job.task_index)||0];
     if(!task){await client.query("UPDATE global_lead_jobs SET status='completed',lease_until=NULL WHERE id=$1",[job.id]);await client.query("UPDATE global_lead_campaigns SET status='completed',updated_at=now() WHERE id=$1",[campaign.id]);await client.query("COMMIT");return res.json({status:"completed"});}
     await client.query("UPDATE global_lead_jobs SET status='running',lease_until=now()+interval '5 minutes',updated_at=now() WHERE id=$1",[job.id]);
+    await client.query("UPDATE global_lead_campaigns SET status='running',updated_at=now() WHERE id=$1",[campaign.id]);
     await client.query("COMMIT");
     const results=await serper(task.query,task.locale);
     res.json({status:"running",taskIndex:Number(job.task_index)||0,totalTasks:tasks.length,task,results:results.slice(0,10)});
