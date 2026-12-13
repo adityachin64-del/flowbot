@@ -3,7 +3,8 @@ let stopped = false;
 let token = "";
 const headers = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${token}` });
 const post = async (path, body = {}) => {
-  let response;\n  try { response = await fetch(API + path, { method: "POST", headers: headers(), body: JSON.stringify(body) }); }\n  catch (error) { error.networkFailure = true; throw error; }
+  let response;
+  try { response = await fetch(API + path, { method: "POST", headers: headers(), body: JSON.stringify(body) }); }\n  catch (error) { error.networkFailure = true; throw error; }
   let data = {};
   try { data = await response.json(); } catch {}
   if (!response.ok) { const error = new Error(data.error || `Request failed (${response.status})`); error.apiFailure = true; throw error; }
@@ -21,7 +22,8 @@ const scoreBuyer = text => {
   if (/for sale|owner selling|rent|rental|broker|agent|advertisement|property listing/.test(s)) score -= 20;
   return Math.max(0, Math.min(100, score));
 };
-const privateHost = host => host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host === "::1" || /^127\\./.test(host) || /^10\\./.test(host) || /^192\\.168\\./.test(host) || /^169\\.254\\./.test(host) || /^172\\.(1[6-9]|2[0-9]|3[01])\\./.test(host) || /^fc[0-9a-f]{2}:/i.test(host) || /^fe80:/i.test(host);\nasync function inspect(item, task) {
+const privateHost = host => host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host === "::1" || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host) || /^fc[0-9a-f]{2}:/i.test(host) || /^fe80:/i.test(host);
+async function inspect(item, task) {
   const title = String(item.title || "").trim();
   const link = String(item.link || "");
   let url;
@@ -95,6 +97,7 @@ onmessage = async event => {
   token = data.token;
   try { await run(data.campaignId); }
   catch (error) {
+    if (error?.networkFailure || error?.apiFailure) { postMessage({ type: "network_error", error: String(error?.message || error) }); return; }
     try {
       const response = await post(`/campaigns/${encodeURIComponent(data.campaignId)}/device/fail`, { reason: String(error?.message || error).slice(0, 400) });
       postMessage({ type: "fallback", detail: response, error: String(error?.message || error) });
