@@ -32,7 +32,14 @@ export default function GlobalLeadFinder(){
   const startDeviceWorker=()=>{
     if(!active||workerRef.current)return;
     const token=getToken();if(!token){setError("Your session expired. Please sign in again.");return;}
-    const worker=new Worker(new URL("./globalLeadResearch.worker.js",import.meta.url),{type:"module"});
+    let worker;
+    try{worker=new Worker(new URL("./globalLeadResearch.worker.js",import.meta.url),{type:"module"});}
+    catch(error){
+      fetch(`/api/global-leads/campaigns/${encodeURIComponent(active)}/device/fail`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({reason:String(error?.message||"Browser does not support the research worker").slice(0,400)})})
+        .then(()=>{setNotice("This browser could not start the research worker. The existing backend worker has taken over this consented job.");open(active).catch(()=>{});refresh().catch(()=>{});})
+        .catch(e=>setError(e.message||"Could not report the browser worker error."));
+      return;
+    }
     workerRef.current=worker;
     worker.onmessage=event=>{
       const data=event.data||{};
