@@ -604,6 +604,17 @@ async function runWorkerOnce() {
   await ensureTables();
   const autoQueue={queued:false,reason:"disabled_requires_explicit_user_consent"};
   // Draft campaigns are never auto-queued: research starts only after an explicit user action.
+  const expiredDeviceJobs=await store.pool.query(`
+    UPDATE global_lead_jobs
+       SET status='paused',lease_until=NULL,last_error='Browser session expired; waiting for the user to resume.',updated_at=now()
+     WHERE status='running' AND execution_mode='device' AND fallback_eligible=false
+       AND consent_at IS NOT NULL AND lease_until < now()
+     RETURNING campaign_id
+  `);
+  for(const row of expiredDeviceJobs.rows){
+    await store.pool.query("UPDATE global_lead_campaigns SET status='paused',updated_at=now() WHERE id=$1",[row.campaign_id]);
+    await event(row.campaign_id,"device_paused","The browser session ended or went offline. Research was paused at its last checkpoint; backend fallback was not started.",{reason:"device_unavailable"});
+  }
   const abandoned=await store.pool.query(`
     UPDATE global_lead_jobs
        SET task_index=task_index+1,task_attempts=0,status='queued',lease_until=NULL,
@@ -838,7 +849,7 @@ router.post("/campaigns/:id/device/claim", async (req,res,next) => {
     if(job.status!=="queued"){await client.query("COMMIT");return res.json({status:job.status});}
     const tasks=safeJson(job.tasks,[]),task=tasks[Number(job.task_index)||0];
     if(!task){await client.query("UPDATE global_lead_jobs SET status='completed',lease_until=NULL WHERE id=$1",[job.id]);await client.query("UPDATE global_lead_campaigns SET status='completed',updated_at=now() WHERE id=$1",[campaign.id]);await client.query("COMMIT");return res.json({status:"completed"});}
-    await client.query("UPDATE global_lead_jobs SET status='running',lease_until=now()+interval '2 minutes',updated_at=now() WHERE id=$1",[job.id]);
+    await client.query("UPDATE global_lead_jobs SET status='running',lease_until=now()+interval '5 minutes',updated_at=now() WHERE id=$1",[job.id]);
     await client.query("COMMIT");
     const results=await serper(task.query,task.locale);
     res.json({status:"running",taskIndex:Number(job.task_index)||0,totalTasks:tasks.length,task,results:results.slice(0,10)});
@@ -871,7 +882,8 @@ router.post("/campaigns/:id/device/complete", async (req,res,next) => {
         score:Math.max(0,Math.min(100,Number(raw.score)||0))
       };
       if(!lead.countryCode||!lead.businessName||!/^https?:\/\//i.test(lead.sourceUrl))continue;
-      await saveLeadWithinQuota(campaign,lead);
+      const saved=await saveLeadWithinQuota(campaign,lead);
+      if(saved.quotaReached)break;
     }
     const tasks=safeJson(job.tasks,[]),next=(Number(job.task_index)||0)+1;
     const count=await client.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND ((evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed') OR (evidence->>'entityType'='individual_buyer_intent' AND score>=25))",[campaign.id]);
