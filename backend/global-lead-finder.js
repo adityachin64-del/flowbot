@@ -807,8 +807,8 @@ router.post("/campaigns/:id/run", async (req,res,next) => {
     const quota=await getLeadQuota(req.user.id);
     if(quota.remaining<=0)return res.status(403).json({error:"Your Global Lead Finder quota is exhausted. Upgrade your plan or wait for the daily reset.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
     if(req.body?.consent!==true)return res.status(403).json({error:"Explicit permission is required before research can start.",code:"DEVICE_CONSENT_REQUIRED"});
-    const existingJob=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
-    if(existingJob.rows[0]?.status==="paused")return res.status(409).json({error:"This job is paused. Use Resume to continue from its checkpoint."});
+    const existingJob=await store.pool.query("SELECT status,execution_mode FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
+    if(["queued","running","paused"].includes(existingJob.rows[0]?.status))return res.status(409).json({error:"An active research job already exists. Resume or stop that job before starting another."});
     const plan=safeJson(campaign.plan,{});if(!plan.countries?.length)return res.status(409).json({error:"Create the agent's country plan before running discovery."});
     if(!process.env.SERPER_API_KEY)return res.status(503).json({error:"Live discovery needs SERPER_API_KEY. The plan is saved; no fake leads will be generated."});
     const tasks=campaignTasks(campaign,plan);if(!tasks.length)return res.status(409).json({error:"No research tasks were generated for this campaign."});
