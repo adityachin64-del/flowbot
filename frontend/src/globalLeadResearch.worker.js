@@ -64,12 +64,12 @@ async function inspect(item, task) {
   const place = String(task.location || "").toLowerCase().trim();
   if (!categoryMatch || !operational || (place && !evidenceText.includes(place) && !/\bindonesia\b/.test(evidenceText))) return null;
   const snippetText = String(item.snippet || "");
-  const pageEmails = (html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || []).map(x => x.toLowerCase()).filter(x => x.split("@")[1] === host || x.split("@")[1].endsWith("." + host));
-  const snippetEmails = (snippetText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || []).map(x => x.toLowerCase());
+  const pageEmails = (html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || []).map(x => x.toLowerCase()).filter(x => x.split("@")[1] === host || x.split("@")[1].endsWith("." + host));
+  const snippetEmails = (snippetText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || []).map(x => x.toLowerCase());
   const emails = [...new Set([...pageEmails, ...snippetEmails])].slice(0, 5);
-  const pagePhones = [...html.matchAll(/href\\s*=\\s*["']tel:([^"']+)["']/gi)].map(m => decodeURIComponent(m[1]).replace(/[^+\\d]/g, ""));
-  const snippetPhones = (snippetText.match(/(?:\\+?\\d[\\d().\\s-]{6,}\\d)/g) || []).map(x => x.trim().replace(/[.()\\s-]/g, ""));
-  const phones = [...new Set([...pagePhones, ...snippetPhones].filter(x => /^\\+?\\d{7,15}$/.test(x)))].slice(0, 5);
+  const pagePhones = [...html.matchAll(/href\s*=\s*["']tel:([^"']+)["']/gi)].map(m => decodeURIComponent(m[1]).replace(/[^+\d]/g, ""));
+  const snippetPhones = (snippetText.match(/(?:\+?\d[\d().\s-]{6,}\d)/g) || []).map(x => x.trim().replace(/[.()\s-]/g, ""));
+  const phones = [...new Set([...pagePhones, ...snippetPhones].filter(x => /^\+?\d{7,15}$/.test(x)))].slice(0, 5);
   return {
     countryCode: task.countryCode, businessName: title.replace(/\s*[|–-].*$/, "").slice(0, 160),
     website: url.origin, email: emails[0] || "", phone: phones[0] || "", sourceUrl: link,
