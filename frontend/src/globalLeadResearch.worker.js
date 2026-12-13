@@ -3,10 +3,10 @@ let stopped = false;
 let token = "";
 const headers = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${token}` });
 const post = async (path, body = {}) => {
-  const response = await fetch(API + path, { method: "POST", headers: headers(), body: JSON.stringify(body) });
+  let response;\n  try { response = await fetch(API + path, { method: "POST", headers: headers(), body: JSON.stringify(body) }); }\n  catch (error) { error.networkFailure = true; throw error; }
   let data = {};
   try { data = await response.json(); } catch {}
-  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+  if (!response.ok) { const error = new Error(data.error || `Request failed (${response.status})`); error.apiFailure = true; throw error; }
   return data;
 };
 const clean = value => String(value || "").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim().slice(0, 6000);
@@ -21,19 +21,19 @@ const scoreBuyer = text => {
   if (/for sale|owner selling|rent|rental|broker|agent|advertisement|property listing/.test(s)) score -= 20;
   return Math.max(0, Math.min(100, score));
 };
-async function inspect(item, task) {
+const privateHost = host => host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host === "::1" || /^127\\./.test(host) || /^10\\./.test(host) || /^192\\.168\\./.test(host) || /^169\\.254\\./.test(host) || /^172\\.(1[6-9]|2[0-9]|3[01])\\./.test(host) || /^fc[0-9a-f]{2}:/i.test(host) || /^fe80:/i.test(host);\nasync function inspect(item, task) {
   const title = String(item.title || "").trim();
   const link = String(item.link || "");
   let url;
   try { url = new URL(link); } catch { return null; }
-  if (!title || !["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+  if (!title || !["http:", "https:"].includes(url.protocol) || url.username || url.password || privateHost(url.hostname.toLowerCase())) return null;
   const host = url.hostname.toLowerCase().replace(/^www\./, "");
   if (/google\.[a-z.]+$|google\.[a-z.]+\/maps|youtube\.com$|youtu\.be$|facebook\.com$|linkedin\.com$|instagram\.com$|tiktok\.com$|x\.com$|twitter\.com$/.test(host)) return null;
   if (/how to|what is|guide|tips|template|research|study|report|webinar|course|podcast|press release|\b(blog|news|article)\b|\b(software|mobile app|billing app|pos system|crm|saas)\b/i.test(title)) return null;
   let pageEvidence = "";
   let html = "";
   try {
-    const response = await fetch(link, { mode: "cors", credentials: "omit", redirect: "follow", signal: AbortSignal.timeout(7000) });
+    const response = await fetch(link, { mode: "cors", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(7000) });
     if (response.ok && /text\/html/i.test(response.headers.get("content-type") || "")) {
       html = (await response.text()).slice(0, 500000);
       pageEvidence = clean(html);
