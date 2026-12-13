@@ -39,6 +39,7 @@ export default function GlobalLeadFinder(){
       if(data.type==="progress")setNotice(`Your device is processing task ${data.taskIndex}/${data.totalTasks}.`);
       if(data.type==="checkpoint"){open(active).catch(e=>setError(e.message));refresh().catch(()=>{});}
       if(data.type==="fallback"){worker.terminate();workerRef.current=null;setNotice("A browser processing error occurred. The existing backend worker has taken over this consented job.");open(active).catch(()=>{});refresh().catch(()=>{});}
+      if(data.type==="network_error"){worker.terminate();workerRef.current=null;setNotice("Browser network connection was interrupted. The job will pause at its checkpoint; reconnect and Resume to continue.");}
       if(["completed","partial","paused","cancelled","idle"].includes(data.type)){worker.terminate();workerRef.current=null;open(active).catch(()=>{});refresh().catch(()=>{});setNotice(data.type==="completed"?"Research completed on your device.":data.type==="partial"?"Device research finished; some requested leads could not be found.":data.type==="paused"?"Research is paused. Resume when your device is ready.":"Device research stopped.");}
       if(data.type==="error"){worker.terminate();workerRef.current=null;setError(data.error||"Browser worker failed.");}
     };
