@@ -510,7 +510,7 @@ function campaignTasks(campaign, plan) {
     const seen=new Set();
     for(const item of tasksForCountry){const query=norm(item.query);if(!query||seen.has(query))continue;seen.add(query);tasks.push({countryCode:country.code,countryName:country.name,query,locale:countrySearchLocale(country.code),audience:item.audience,audienceReason:item.audienceReason,qualificationRules:item.qualificationRules,sourceTypes:item.sourceTypes,businessType:item.businessType||"",buyerIntent:buyerMode});}
   }
-  return tasks.slice(0,180);
+  return tasks.slice(0,10000);
 }
 async function autoQueueOneDraft() {
   if (!process.env.SERPER_API_KEY) return {queued:false,reason:"missing_serper_api_key"};
