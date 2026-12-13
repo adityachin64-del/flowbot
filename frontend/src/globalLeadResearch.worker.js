@@ -1,0 +1,105 @@
+const API = "/api/global-leads";
+let stopped = false;
+let token = "";
+const headers = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${token}` });
+const post = async (path, body = {}) => {
+  const response = await fetch(API + path, { method: "POST", headers: headers(), body: JSON.stringify(body) });
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+  return data;
+};
+const clean = value => String(value || "").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim().slice(0, 6000);
+const scoreBuyer = text => {
+  const s = String(text || "").toLowerCase();
+  let score = 0;
+  if (/looking to buy|want to buy|willing to buy|planning to buy|need to buy|searching for.*(flat|house|home|property)/.test(s)) score += 30;
+  if (/looking for.*(flat|apartment|2bhk|3bhk|house|home)|need.*(flat|apartment|2bhk|3bhk)/.test(s)) score += 25;
+  if (/buyer requirement|property wanted|flat wanted|want to purchase|purchase a flat|buy a flat/.test(s)) score += 25;
+  if (/\b(budget|\d+\s*(lakh|lac|cr|crore))\b/.test(s)) score += 12;
+  if (/\b(lb nagar|hyderabad|2bhk|3bhk|gated community|ready to move)\b/.test(s)) score += 10;
+  if (/for sale|owner selling|rent|rental|broker|agent|advertisement|property listing/.test(s)) score -= 20;
+  return Math.max(0, Math.min(100, score));
+};
+async function inspect(item, task) {
+  const title = String(item.title || "").trim();
+  const link = String(item.link || "");
+  let url;
+  try { url = new URL(link); } catch { return null; }
+  if (!title || !["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (/google\.[a-z.]+$|google\.[a-z.]+\/maps|youtube\.com$|youtu\.be$|facebook\.com$|linkedin\.com$|instagram\.com$|tiktok\.com$|x\.com$|twitter\.com$/.test(host)) return null;
+  if (/how to|what is|guide|tips|template|research|study|report|webinar|course|podcast|press release|\b(blog|news|article)\b|\b(software|mobile app|billing app|pos system|crm|saas)\b/i.test(title)) return null;
+  let pageEvidence = "";
+  let html = "";
+  try {
+    const response = await fetch(link, { mode: "cors", credentials: "omit", redirect: "follow", signal: AbortSignal.timeout(7000) });
+    if (response.ok && /text\/html/i.test(response.headers.get("content-type") || "")) {
+      html = (await response.text()).slice(0, 500000);
+      pageEvidence = clean(html);
+    }
+  } catch {
+    // Cross-origin pages often disallow browser reads. A blocked page is skipped as evidence,
+    // not treated as a worker crash and never triggers backend fallback.
+  }
+  const evidenceText = [title, item.snippet || "", pageEvidence].join(" ").toLowerCase();
+  const buyer = !!task.buyerIntent;
+  if (buyer) {
+    const score = scoreBuyer(evidenceText);
+    if (score < 25) return null;
+    return {
+      countryCode: task.countryCode, businessName: ("Buyer enquiry — " + title.replace(/\s*[|–-].*$/, "")).slice(0, 160),
+      website: "", email: "", phone: "", sourceUrl: link, score,
+      emailStatus: "not_collected",
+      evidence: { entityType: "individual_buyer_intent", title, snippet: String(item.snippet || "").slice(0, 900), pageEvidence, query: task.query, audience: task.audience || "", buyerIntentScore: score, discoveredAt: new Date().toISOString(), contactPolicy: "Personal contact details are not collected." }
+    };
+  }
+  const category = String(task.businessType || "").toLowerCase().replace(/s$/, "");
+  const words = category.split(/\s+/).filter(x => x.length > 3);
+  const categoryMatch = words.length ? words.some(word => evidenceText.includes(word)) : /restaurant|cafe|bakery|salon|barber|gym|clinic|dentist|hotel|shop|store|agency|plumb|electric|clean|repair|account|business/.test(evidenceText);
+  const operational = /opening hours|business hours|contact us|call us|visit us|our location|find us|book now|make a reservation|menu|order online|our services|our products|directions|\btel:|\baddress\b|\bphone\b|\bappointments?\b|\breservations?\b|whatsapp|contact|location|hours/.test(evidenceText);
+  const place = String(task.location || "").toLowerCase().trim();
+  if (!categoryMatch || !operational || (place && !evidenceText.includes(place) && !/\bindonesia\b/.test(evidenceText))) return null;
+  const emails = [...new Set((html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || []).map(x => x.toLowerCase()))].filter(x => x.split("@")[1] === host || x.split("@")[1].endsWith("." + host)).slice(0, 5);
+  const phones = [...new Set([...html.matchAll(/href\s*=\s*["']tel:([^"']+)["']/gi)].map(m => decodeURIComponent(m[1]).replace(/[^+\d]/g, "")).filter(x => /^\+?\d{7,15}$/.test(x)))].slice(0, 5);
+  return {
+    countryCode: task.countryCode, businessName: title.replace(/\s*[|–-].*$/, "").slice(0, 160),
+    website: url.origin, email: emails[0] || "", phone: phones[0] || "", sourceUrl: link,
+    score: emails.length ? 70 : phones.length ? 60 : 35, emailStatus: emails.length ? "public_on_website" : "not_found",
+    evidence: { entityType: "business", validationStatus: "passed", title, snippet: String(item.snippet || "").slice(0, 900), pageEvidence, query: task.query, audience: task.audience || "", discoveredAt: new Date().toISOString(), emailEvidence: emails.length ? "official website HTML read by browser" : "not found", phoneEvidence: phones.length ? "website tel link read by browser" : "not found", executionMode: "device" }
+  };
+}
+async function run(campaignId) {
+  stopped = false;
+  while (!stopped) {
+    const packet = await post(`/campaigns/${encodeURIComponent(campaignId)}/device/claim`);
+    if (packet.status !== "running") {
+      postMessage({ type: packet.status || "idle", detail: packet });
+      return;
+    }
+    postMessage({ type: "progress", taskIndex: packet.taskIndex + 1, totalTasks: packet.totalTasks });
+    const candidates = await Promise.all((packet.results || []).slice(0, 10).map(item => inspect(item, packet.task)));
+    const leads = candidates.filter(Boolean);
+    const result = await post(`/campaigns/${encodeURIComponent(campaignId)}/device/complete`, { leads });
+    postMessage({ type: "checkpoint", result });
+    if (["completed", "partial", "paused", "cancelled"].includes(result.status)) {
+      postMessage({ type: result.status, detail: result });
+      return;
+    }
+  }
+}
+onmessage = async event => {
+  const data = event.data || {};
+  if (data.type === "stop") { stopped = true; return; }
+  if (data.type !== "start" || !data.campaignId || !data.token) return;
+  token = data.token;
+  try { await run(data.campaignId); }
+  catch (error) {
+    try {
+      const response = await post(`/campaigns/${encodeURIComponent(data.campaignId)}/device/fail`, { reason: String(error?.message || error).slice(0, 400) });
+      postMessage({ type: "fallback", detail: response, error: String(error?.message || error) });
+    } catch (fallbackError) {
+      postMessage({ type: "error", error: String(fallbackError?.message || fallbackError) });
+    }
+  }
+};
