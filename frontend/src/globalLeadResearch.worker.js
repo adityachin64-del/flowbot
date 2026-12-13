@@ -4,7 +4,8 @@ let token = "";
 const headers = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${token}` });
 const post = async (path, body = {}) => {
   let response;
-  try { response = await fetch(API + path, { method: "POST", headers: headers(), body: JSON.stringify(body) }); }\n  catch (error) { error.networkFailure = true; throw error; }
+  try { response = await fetch(API + path, { method: "POST", headers: headers(), body: JSON.stringify(body) }); }
+  catch (error) { error.networkFailure = true; throw error; }
   let data = {};
   try { data = await response.json(); } catch {}
   if (!response.ok) { const error = new Error(data.error || `Request failed (${response.status})`); error.apiFailure = true; throw error; }
@@ -28,7 +29,7 @@ async function inspect(item, task) {
   const link = String(item.link || "");
   let url;
   try { url = new URL(link); } catch { return null; }
-  if (!title || !["http:", "https:"].includes(url.protocol) || url.username || url.password || privateHost(url.hostname.toLowerCase().replace(/^\\[|\\]$/g, ""))) return null;
+  if (!title || !["http:", "https:"].includes(url.protocol) || url.username || url.password || privateHost(url.hostname.toLowerCase().replace(/^\[|\]$/g, ""))) return null;
   const host = url.hostname.toLowerCase().replace(/^www\./, "");
   if (/google\.[a-z.]+$|google\.[a-z.]+\/maps|youtube\.com$|youtu\.be$|facebook\.com$|linkedin\.com$|instagram\.com$|tiktok\.com$|x\.com$|twitter\.com$/.test(host)) return null;
   if (/how to|what is|guide|tips|template|research|study|report|webinar|course|podcast|press release|\b(blog|news|article)\b|\b(software|mobile app|billing app|pos system|crm|saas)\b/i.test(title)) return null;
