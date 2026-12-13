@@ -836,7 +836,7 @@ router.post("/campaigns/:id/device/claim", async (req,res,next) => {
     const job=found.rows[0];
     if(!job||job.execution_mode!=="device"||!job.consent_at){await client.query("ROLLBACK");return res.status(409).json({error:"This job has no active device-consent record."});}
     if(job.status==="running" && job.lease_until && new Date(job.lease_until)>new Date()){
-      await client.query("ROLLBACK");return res.status(409).json({error:"Another browser worker currently owns this task."});
+      await client.query("ROLLBACK");return res.json({status:"busy"});
     }
     if(job.status==="running" && job.lease_until && new Date(job.lease_until)<=new Date()){
       await client.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now(),last_error='Browser lease expired; waiting for the user to resume.' WHERE id=$1",[job.id]);
@@ -1032,14 +1032,15 @@ router.get("/campaigns/:id/buyer-export", async (req,res,next) => {
 router.get("/campaigns/:id", async (req,res,next) => {
   try {
     await ensureTables(); const c=await getCampaign(req.params.id,req.user.id); if(!c)return res.status(404).json({error:"Campaign not found."});
-    const [sources,leads,events,mapsExport,quota]=await Promise.all([
+    const [sources,leads,events,mapsExport,quota,job]=await Promise.all([
       store.pool.query("SELECT * FROM global_lead_sources WHERE campaign_id=$1 ORDER BY country_code,name",[c.id]),
       store.pool.query("SELECT * FROM global_leads WHERE campaign_id=$1 ORDER BY score DESC,created_at DESC LIMIT 1000",[c.id]),
       store.pool.query("SELECT event_type,message,detail,created_at FROM global_agent_events WHERE campaign_id=$1 ORDER BY id DESC LIMIT 100",[c.id]),
       store.pool.query("SELECT id,row_count,created_at FROM global_maps_exports WHERE campaign_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 1",[c.id,req.user.id]),
-      getLeadQuota(req.user.id)
+      getLeadQuota(req.user.id),
+      store.pool.query("SELECT id,status,task_index,execution_mode,fallback_eligible FROM global_lead_jobs WHERE campaign_id=$1",[c.id])
     ]);
-    res.json({campaign:{...c,countries:safeJson(c.countries,[]),config:safeJson(c.config,{}),plan:safeJson(c.plan,{}),progress:safeJson(c.progress,{})},sources:sources.rows,leads:leads.rows,events:events.rows,mapsExport:mapsExport.rows[0]||null,quota});
+    res.json({campaign:{...c,countries:safeJson(c.countries,[]),config:safeJson(c.config,{}),plan:safeJson(c.plan,{}),progress:safeJson(c.progress,{})},job:job.rows[0]||null,sources:sources.rows,leads:leads.rows,events:events.rows,mapsExport:mapsExport.rows[0]||null,quota});
   } catch(e){next(e);}
 });
 router.get("/countries", (_req,res) => res.json({countries:Object.entries(COUNTRY_NAMES).map(([code,name])=>({code,name,hasSeededSources:!!COUNTRY_SOURCES[code]})),note:"The agent can research other countries too; seeded portals are starting points, not a country allowlist."}));
