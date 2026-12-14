@@ -38,14 +38,13 @@ export default function GlobalLeadFinder(){
   const [purchaseOpen,setPurchaseOpen]=React.useState(false);
   const [purchaseBusy,setPurchaseBusy]=React.useState("");
   const [purchaseError,setPurchaseError]=React.useState("");
-  const maxTargetCount=Math.max(1,Math.min(10000,Number(quota?.remaining)||10000));
-  React.useEffect(()=>{if(quota)setTargetCount(current=>Math.min(Number(current)||1,Math.max(1,Number(quota.remaining)||1)));},[quota?.remaining]);
+  const maxTargetCount=10000;
   const buyerMode=/\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(detail?.campaign?.sop||sop);
   const refresh=async()=>{const r=await api.globalLeadCampaigns();setCampaigns(r.campaigns||[]);setQuota(r.quota||null);};
   React.useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
   const open=async id=>{setBusy("load");setError("");try{const d=await api.globalLeadCampaign(id);setActive(id);setDetail(d);if(d.quota)setQuota(d.quota);}catch(e){setError(e.message);}finally{setBusy("");}};
   const create=async()=>{setBusy("create");setError("");setNotice("");try{
-    const safeTarget=Math.min(Number(targetCount)||1,quota?.remaining??(Number(targetCount)||1));
+    const safeTarget=Math.max(1,Math.min(10000,Number(targetCount)||1));
     const r=await api.createGlobalLeadCampaign({countries: countries.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean),sop,targetCount:safeTarget});
     await refresh();await open(r.campaign.id);setNotice("Campaign created. Next, ask the agent to build its country plan.");
   }catch(e){setError(e.message);}finally{setBusy("");}};
@@ -108,7 +107,7 @@ export default function GlobalLeadFinder(){
         <textarea value={sop} onChange={e=>setSop(e.target.value)} rows={5} placeholder="Find independent small and medium manufacturing businesses that may need workflow automation. Prioritise companies with an active website and public business contact email. Exclude large multinational corporations…" style={field}/>
         <div style={{display:"flex",gap:12,alignItems:"center",marginTop:13,flexWrap:"wrap"}}>
           <label style={{fontSize:11,fontWeight:750}}>Target leads</label><input type="number" min="1" max={maxTargetCount} step="1" value={targetCount} onChange={e=>{const value=e.target.value;if(value===""){setTargetCount("");return;}setTargetCount(String(Math.min(maxTargetCount,Math.max(1,Math.floor(Number(value)||1)))));}} style={{...field,width:110}}/>
-          <button className="fbw-primary" disabled={busy==="create"||!sop.trim()||!countries.trim()||(quota&&quota.remaining<=0)} onClick={create}>{quota&&quota.remaining<=0?"Lead quota reached":busy==="create"?"Creating…":"Create mission →"}</button>
+          <button className="fbw-primary" disabled={busy==="create"||!sop.trim()||!countries.trim()||(quota&&quota.remaining<=0)} onClick={create}>{quota&&quota.remaining<=0?"No credits left — purchase more":busy==="create"?"Creating…":"Create mission →"}</button>
         </div>
       </section>
       <section style={card}>
