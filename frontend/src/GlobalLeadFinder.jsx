@@ -354,7 +354,7 @@ Start by checking whether my requirements contain enough information to build th
     `}</style>
     <div className="fbw-section-head"><div><h3>Your research missions</h3><p>Your campaigns, progress and collected leads.</p></div><button className="fbw-secondary" disabled={listLoading} onClick={()=>refresh().catch(e=>setError(e.message))}>{listLoading?"Loading…":"↻ Refresh"}</button></div>
     <div className="fbw-list" aria-busy={listLoading||busy==="load"}>
-      {campaigns.map(c=><button key={c.id} className="fbw-list-row" disabled={busy==="load"} aria-current={active===c.id?"true":undefined} onClick={()=>open(c.id)} style={{opacity:busy==="load"&&active!==c.id?.65:1}}>
+      {campaigns.map(c=><button key={c.id} className="fbw-list-row" disabled={busy==="load"} aria-current={active===c.id?"true":undefined} onClick={()=>open(c.id)} style={{opacity:busy==="load"&&active!==c.id?0.65:1}}>
         <span className="fbw-bot-mark">◎</span><span className="fbw-list-main"><b>{c.name}</b><small>{(c.countries||[]).join(", ")} · {c.status}</small></span>
         <span className="fbw-status">{active===c.id&&busy==="load"?"OPENING…":c.status.toUpperCase()}</span><span>{active===c.id&&busy==="load"?<span className="fbw-loader-spinner" style={{display:"inline-block",verticalAlign:"middle"}}/>:"→"}</span>
       </button>)}
