@@ -2,6 +2,8 @@
 // Country-first agent: plans its own sources, records evidence, and never sends email without approval.
 const express = require("express");
 const crypto = require("crypto");
+const dns = require("dns").promises;
+const https = require("https");
 const router = express.Router();
 const auth = require("./auth");
 const store = require("./store");
@@ -131,6 +133,7 @@ async function ensureTables() {
       lease_until TIMESTAMPTZ, last_error TEXT NOT NULL DEFAULT '',
       execution_mode TEXT NOT NULL DEFAULT 'backend', consent_at TIMESTAMPTZ,
       fallback_eligible BOOLEAN NOT NULL DEFAULT false,
+      device_candidate_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS global_lead_jobs_ready_idx ON global_lead_jobs(status,next_attempt_at,created_at);
@@ -160,7 +163,7 @@ async function ensureTables() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
-  await store.pool.query(`ALTER TABLE global_lead_jobs ADD COLUMN IF NOT EXISTS execution_mode TEXT NOT NULL DEFAULT 'backend'; ALTER TABLE global_lead_jobs ADD COLUMN IF NOT EXISTS consent_at TIMESTAMPTZ; ALTER TABLE global_lead_jobs ADD COLUMN IF NOT EXISTS fallback_eligible BOOLEAN NOT NULL DEFAULT false;`);
+  await store.pool.query(`ALTER TABLE global_lead_jobs ADD COLUMN IF NOT EXISTS execution_mode TEXT NOT NULL DEFAULT 'backend'; ALTER TABLE global_lead_jobs ADD COLUMN IF NOT EXISTS consent_at TIMESTAMPTZ; ALTER TABLE global_lead_jobs ADD COLUMN IF NOT EXISTS fallback_eligible BOOLEAN NOT NULL DEFAULT false; ALTER TABLE global_lead_jobs ADD COLUMN IF NOT EXISTS device_candidate_urls JSONB NOT NULL DEFAULT '[]'::jsonb;`);
   await store.pool.query(`
     DO $migration$
     BEGIN
@@ -825,6 +828,34 @@ router.post("/campaigns/:id/run", async (req,res,next) => {
   }catch(e){next(e);}
 });
 
+function isPublicIpv4(address) {
+  const parts=String(address||'').split('.').map(Number);
+  if(parts.length!==4||parts.some(x=>!Number.isInteger(x)||x<0||x>255))return false;
+  const [a,b]=parts;
+  return !(a===0||a===10||a===127||a>=224||(a===100&&b>=64&&b<=127)||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===0)||(a===192&&b===168)||(a===198&&(b===18||b===19))||(a===198&&b===51)||(a===203&&b===0));
+}
+async function fetchPublicCandidateHtml(rawUrl) {
+  let target; try { target=new URL(String(rawUrl||'')); } catch { return {ok:false,reason:'invalid_url'}; }
+  if(target.protocol!=='https:'||target.username||target.password||(target.port&&target.port!=='443'))return {ok:false,reason:'unsupported_url'};
+  const host=target.hostname.toLowerCase().replace(/^\[|\]$/g,'');
+  if(!host||host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||host.endsWith('.internal'))return {ok:false,reason:'private_host'};
+  let addresses; try { addresses=await dns.lookup(host,{all:true,verbatim:true}); } catch { return {ok:false,reason:'dns_failed'}; }
+  const publicAddresses=addresses.filter(x=>x.family===4&&isPublicIpv4(x.address));
+  if(!publicAddresses.length||publicAddresses.length!==addresses.length)return {ok:false,reason:'non_public_address'};
+  const address=publicAddresses[0].address;
+  return new Promise(resolve=>{
+    let settled=false; const finish=value=>{if(!settled){settled=true;resolve(value);}};
+    const request=https.request({hostname:host,port:443,path:target.pathname+target.search,method:'GET',headers:{'User-Agent':'FlowBotPublicResearch/1.0','Accept':'text/html,application/xhtml+xml'},servername:host,rejectUnauthorized:true,timeout:7000,lookup:(_hostname,_options,callback)=>callback(null,address,4)},response=>{
+      const type=String(response.headers['content-type']||'').toLowerCase();
+      if(response.statusCode!==200||!type.includes('text/html')){response.resume();return finish({ok:false,reason:'not_html_or_unavailable'});}
+      let body='',size=0; response.setEncoding('utf8');
+      response.on('data',chunk=>{size+=Buffer.byteLength(chunk,'utf8');if(size>500000){request.destroy();finish({ok:false,reason:'page_too_large'});return;}body+=chunk;});
+      response.on('end',()=>finish({ok:true,html:body})); response.on('error',()=>finish({ok:false,reason:'read_failed'}));
+    });
+    request.on('timeout',()=>request.destroy(new Error('timeout'))); request.on('error',()=>finish({ok:false,reason:'fetch_failed'})); request.end();
+  });
+}
+
 router.post("/campaigns/:id/device/claim", async (req,res,next) => {
   const client=await store.pool.connect();
   try{
@@ -853,10 +884,28 @@ router.post("/campaigns/:id/device/claim", async (req,res,next) => {
     await client.query("UPDATE global_lead_campaigns SET status='running',updated_at=now() WHERE id=$1",[campaign.id]);
     await client.query("COMMIT");
     const results=await serper(task.query,task.locale);
-    res.json({status:"running",taskIndex:Number(job.task_index)||0,totalTasks:tasks.length,task,results:results.slice(0,10)});
+    const candidateUrls=results.slice(0,10).map(item=>String(item.link||'')).filter(Boolean);
+    await store.pool.query("UPDATE global_lead_jobs SET device_candidate_urls=$2 WHERE id=$1 AND status='running'",[job.id,JSON.stringify(candidateUrls)]);
+    res.json({status:'running',taskIndex:Number(job.task_index)||0,totalTasks:tasks.length,task,results:results.slice(0,10)});
   }catch(error){try{await client.query("ROLLBACK");}catch{}next(error);}
   finally{client.release();}
 });
+router.post("/campaigns/:id/device/page", async (req,res,next) => {
+  try {
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    let target; try { target=new URL(String(req.body?.url||"")); } catch { return res.status(400).json({error:"A valid candidate URL is required."}); }
+    const jobResult=await store.pool.query("SELECT status,lease_until,device_candidate_urls,execution_mode,consent_at FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
+    const job=jobResult.rows[0], candidates=safeJson(job?.device_candidate_urls,[]);
+    if(!job||job.execution_mode!=="device"||job.status!=="running"||!job.consent_at||!job.lease_until||new Date(job.lease_until)<=new Date())return res.status(409).json({error:"The device research lease is not active."});
+    if(!candidates.includes(target.href)&&!candidates.includes(String(req.body?.url||"")))return res.status(403).json({error:"This URL was not returned by the active search task."});
+    const result=await fetchPublicCandidateHtml(target.href);
+    if(!result.ok)return res.status(422).json({error:"The public page could not be fetched.",reason:result.reason});
+    res.json({html:result.html});
+  } catch(error) { next(error); }
+});
+
 router.post("/campaigns/:id/device/complete", async (req,res,next) => {
   const client=await store.pool.connect();
   try{
