@@ -834,18 +834,23 @@ function isPublicIpv4(address) {
   const [a,b]=parts;
   return !(a===0||a===10||a===127||a>=224||(a===100&&b>=64&&b<=127)||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===0)||(a===192&&b===168)||(a===198&&(b===18||b===19))||(a===198&&b===51)||(a===203&&b===0));
 }
+function isPublicIpv6(address) {
+  const value=String(address||'').toLowerCase().split('%')[0];
+  const first=parseInt(value.split(':')[0]||'0',16);
+  return Number.isFinite(first)&&first>=0x2000&&first<=0x3fff&&!value.startsWith('2001:db8:');
+}
 async function fetchPublicCandidateHtml(rawUrl) {
   let target; try { target=new URL(String(rawUrl||'')); } catch { return {ok:false,reason:'invalid_url'}; }
   if(target.protocol!=='https:'||target.username||target.password||(target.port&&target.port!=='443'))return {ok:false,reason:'unsupported_url'};
   const host=target.hostname.toLowerCase().replace(/^\[|\]$/g,'');
   if(!host||host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||host.endsWith('.internal'))return {ok:false,reason:'private_host'};
   let addresses; try { addresses=await dns.lookup(host,{all:true,verbatim:true}); } catch { return {ok:false,reason:'dns_failed'}; }
-  const publicAddresses=addresses.filter(x=>x.family===4&&isPublicIpv4(x.address));
+  const publicAddresses=addresses.filter(x=>x.family===4?isPublicIpv4(x.address):x.family===6?isPublicIpv6(x.address):false);
   if(!publicAddresses.length||publicAddresses.length!==addresses.length)return {ok:false,reason:'non_public_address'};
-  const address=publicAddresses[0].address;
+  const selected=publicAddresses[0],address=selected.address,family=selected.family;
   return new Promise(resolve=>{
     let settled=false; const finish=value=>{if(!settled){settled=true;resolve(value);}};
-    const request=https.request({hostname:host,port:443,path:target.pathname+target.search,method:'GET',headers:{'User-Agent':'FlowBotPublicResearch/1.0','Accept':'text/html,application/xhtml+xml'},servername:host,rejectUnauthorized:true,timeout:7000,lookup:(_hostname,_options,callback)=>callback(null,address,4)},response=>{
+    const request=https.request({hostname:host,port:443,path:target.pathname+target.search,method:'GET',headers:{'User-Agent':'FlowBotPublicResearch/1.0','Accept':'text/html,application/xhtml+xml'},servername:host,rejectUnauthorized:true,timeout:7000,lookup:(_hostname,_options,callback)=>callback(null,address,family)},response=>{
       const type=String(response.headers['content-type']||'').toLowerCase();
       if(response.statusCode!==200||!type.includes('text/html')){response.resume();return finish({ok:false,reason:'not_html_or_unavailable'});}
       let body='',size=0; response.setEncoding('utf8');
