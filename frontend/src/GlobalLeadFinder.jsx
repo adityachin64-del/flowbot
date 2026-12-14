@@ -247,7 +247,9 @@ Start by checking whether my requirements contain enough information to build th
       .then(d=>{
         if(!mounted)return;
         setUser(d.user||null);
-        return refresh();
+        refresh().catch(e=>{
+          if(mounted)setError(e.message);
+        });
       })
       .catch(()=>{
         if(!mounted)return;
@@ -339,7 +341,7 @@ Start by checking whether my requirements contain enough information to build th
           <p style={{fontSize:12,lineHeight:1.7,color:"#d8eee2",margin:0,maxWidth:590}}>Create a campaign around your ideal customers, discover relevant businesses, and export the leads you need — all in one place.</p>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:9,flexWrap:"wrap",marginLeft:"auto"}}>
-          {user?<>
+          {user&&!/login required|unauthorized|authentication required/i.test(error)?<>
             <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 11px",borderRadius:12,border:"1px solid rgba(255,255,255,.2)",background:"rgba(255,255,255,.1)",maxWidth:220}}>
               <span style={{width:8,height:8,borderRadius:"50%",background:"#86efac",boxShadow:"0 0 0 3px rgba(134,239,172,.15)"}}/>
               <span style={{fontSize:11,fontWeight:750,color:"#f0fff5",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{user.name||user.email||"Signed in"}</span>
