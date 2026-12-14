@@ -24,7 +24,7 @@ const scoreBuyer = text => {
   return Math.max(0, Math.min(100, score));
 };
 const privateHost = host => host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host === "::1" || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host) || /^fc[0-9a-f]{2}:/i.test(host) || /^fe80:/i.test(host);
-async function inspect(item, task) {
+async function inspect(item, task, campaignId) {
   const title = String(item.title || "").trim();
   const link = String(item.link || "");
   let url;
@@ -42,8 +42,14 @@ async function inspect(item, task) {
       pageEvidence = clean(html);
     }
   } catch {
-    // Cross-origin pages often disallow browser reads. A blocked page is skipped as evidence,
-    // not treated as a worker crash and never triggers backend fallback.
+    // Retry a CORS-blocked public candidate through the authenticated backend fetch.
+    try {
+      const page = await post("/campaigns/" + encodeURIComponent(campaignId) + "/device/page", { url: link });
+      html = String(page.html || '').slice(0, 500000);
+      pageEvidence = clean(html);
+    } catch {
+      // Restricted, unavailable, oversized or non-HTML pages are skipped as evidence.
+    }
   }
   const evidenceText = [title, item.snippet || "", pageEvidence].join(" ").toLowerCase();
   const buyer = !!task.buyerIntent;
@@ -86,7 +92,7 @@ async function run(campaignId) {
       return;
     }
     postMessage({ type: "progress", taskIndex: packet.taskIndex + 1, totalTasks: packet.totalTasks });
-    const candidates = await Promise.all((packet.results || []).slice(0, 10).map(item => inspect(item, packet.task)));
+    const candidates = await Promise.all((packet.results || []).slice(0, 10).map(item => inspect(item, packet.task, campaignId)));
     const leads = candidates.filter(Boolean);
     const result = await post(`/campaigns/${encodeURIComponent(campaignId)}/device/complete`, { leads });
     postMessage({ type: "checkpoint", result });
