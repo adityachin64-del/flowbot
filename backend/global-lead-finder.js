@@ -2,6 +2,8 @@
 // Country-first agent: plans its own sources, records evidence, and never sends email without approval.
 const express = require("express");
 const crypto = require("crypto");
+const dns = require("dns").promises;
+const https = require("https");
 const router = express.Router();
 const auth = require("./auth");
 const store = require("./store");
@@ -129,6 +131,9 @@ async function ensureTables() {
       task_index INTEGER NOT NULL DEFAULT 0, task_attempts INTEGER NOT NULL DEFAULT 0,
       attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       lease_until TIMESTAMPTZ, last_error TEXT NOT NULL DEFAULT '',
+      execution_mode TEXT NOT NULL DEFAULT 'backend', consent_at TIMESTAMPTZ,
+      fallback_eligible BOOLEAN NOT NULL DEFAULT false,
+      device_candidate_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS global_lead_jobs_ready_idx ON global_lead_jobs(status,next_attempt_at,created_at);
@@ -158,6 +163,7 @@ async function ensureTables() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  await store.pool.query(`ALTER TABLE global_lead_jobs ADD COLUMN IF NOT EXISTS execution_mode TEXT NOT NULL DEFAULT 'backend'; ALTER TABLE global_lead_jobs ADD COLUMN IF NOT EXISTS consent_at TIMESTAMPTZ; ALTER TABLE global_lead_jobs ADD COLUMN IF NOT EXISTS fallback_eligible BOOLEAN NOT NULL DEFAULT false; ALTER TABLE global_lead_jobs ADD COLUMN IF NOT EXISTS device_candidate_urls JSONB NOT NULL DEFAULT '[]'::jsonb;`);
   await store.pool.query(`
     DO $migration$
     BEGIN
@@ -507,7 +513,7 @@ function campaignTasks(campaign, plan) {
     const seen=new Set();
     for(const item of tasksForCountry){const query=norm(item.query);if(!query||seen.has(query))continue;seen.add(query);tasks.push({countryCode:country.code,countryName:country.name,query,locale:countrySearchLocale(country.code),audience:item.audience,audienceReason:item.audienceReason,qualificationRules:item.qualificationRules,sourceTypes:item.sourceTypes,businessType:item.businessType||"",buyerIntent:buyerMode});}
   }
-  return tasks.slice(0,180);
+  return tasks.slice(0,10000);
 }
 async function autoQueueOneDraft() {
   if (!process.env.SERPER_API_KEY) return {queued:false,reason:"missing_serper_api_key"};
@@ -599,13 +605,24 @@ async function processLeadTask(campaign, task) {
 }
 async function runWorkerOnce() {
   await ensureTables();
-  let autoQueue={queued:false,reason:"not_checked"};
-  try { autoQueue=await autoQueueOneDraft(); } catch(error) { console.error("[global-leads] draft auto-queue failed:",error.message); autoQueue={queued:false,error:error.message}; }
+  const autoQueue={queued:false,reason:"disabled_requires_explicit_user_consent"};
+  // Draft campaigns are never auto-queued: research starts only after an explicit user action.
+  const expiredDeviceJobs=await store.pool.query(`
+    UPDATE global_lead_jobs
+       SET status='paused',lease_until=NULL,last_error='Browser session expired; waiting for the user to resume.',updated_at=now()
+     WHERE status='running' AND execution_mode='device' AND fallback_eligible=false
+       AND consent_at IS NOT NULL AND lease_until < now()
+     RETURNING campaign_id
+  `);
+  for(const row of expiredDeviceJobs.rows){
+    await store.pool.query("UPDATE global_lead_campaigns SET status='paused',updated_at=now() WHERE id=$1",[row.campaign_id]);
+    await event(row.campaign_id,"device_paused","The browser session ended or went offline. Research was paused at its last checkpoint; backend fallback was not started.",{reason:"device_unavailable"});
+  }
   const abandoned=await store.pool.query(`
     UPDATE global_lead_jobs
        SET task_index=task_index+1,task_attempts=0,status='queued',lease_until=NULL,
            last_error='Skipped after worker stopped during the second attempt.',updated_at=now()
-     WHERE status='running' AND lease_until < now()
+     WHERE status='running' AND execution_mode='backend' AND fallback_eligible=true AND consent_at IS NOT NULL AND lease_until < now()
      RETURNING id,campaign_id,task_index,tasks,last_error
   `);
   for(const row of abandoned.rows){
@@ -618,7 +635,7 @@ async function runWorkerOnce() {
   }
   const claimed=await store.pool.query(`WITH candidate AS (
     SELECT id FROM global_lead_jobs
-    WHERE status='queued' AND next_attempt_at <= now()
+    WHERE status='queued' AND execution_mode='backend' AND fallback_eligible=true AND consent_at IS NOT NULL AND next_attempt_at <= now()
     ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
   )
   UPDATE global_lead_jobs j SET status='running',lease_until=now()+interval '10 minutes',
@@ -792,23 +809,165 @@ router.post("/campaigns/:id/run", async (req,res,next) => {
     const campaign=await getCampaign(req.params.id,req.user.id);if(!campaign)return res.status(404).json({error:"Campaign not found."});
     const quota=await getLeadQuota(req.user.id);
     if(quota.remaining<=0)return res.status(403).json({error:"Your Global Lead Finder quota is exhausted. Upgrade your plan or wait for the daily reset.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
-    const existingJob=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
-    if(existingJob.rows[0]?.status==="paused")return res.status(409).json({error:"This job is paused. Use Resume to continue from its checkpoint."});
+    if(req.body?.consent!==true)return res.status(403).json({error:"Explicit permission is required before research can start.",code:"DEVICE_CONSENT_REQUIRED"});
+    const existingJob=await store.pool.query("SELECT status,execution_mode FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
+    if(["queued","running","paused"].includes(existingJob.rows[0]?.status))return res.status(409).json({error:"An active research job already exists. Resume or stop that job before starting another."});
     const plan=safeJson(campaign.plan,{});if(!plan.countries?.length)return res.status(409).json({error:"Create the agent's country plan before running discovery."});
     if(!process.env.SERPER_API_KEY)return res.status(503).json({error:"Live discovery needs SERPER_API_KEY. The plan is saved; no fake leads will be generated."});
     const tasks=campaignTasks(campaign,plan);if(!tasks.length)return res.status(409).json({error:"No research tasks were generated for this campaign."});
     const jobId=id();
-    await store.pool.query(`INSERT INTO global_lead_jobs(id,campaign_id,status,tasks,task_index,task_attempts,attempts,next_attempt_at)
-      VALUES($1,$2,'queued',$3,0,0,0,now())
-      ON CONFLICT(campaign_id) DO UPDATE SET status='queued',tasks=EXCLUDED.tasks,task_index=0,task_attempts=0,attempts=0,next_attempt_at=now(),lease_until=NULL,last_error=''
+    await store.pool.query(`INSERT INTO global_lead_jobs(id,campaign_id,status,tasks,task_index,task_attempts,attempts,next_attempt_at,execution_mode,consent_at,fallback_eligible)
+      VALUES($1,$2,'queued',$3,0,0,0,now(),'device',now(),false)
+      ON CONFLICT(campaign_id) DO UPDATE SET status='queued',tasks=EXCLUDED.tasks,task_index=0,task_attempts=0,attempts=0,next_attempt_at=now(),lease_until=NULL,last_error='',execution_mode='device',consent_at=now(),fallback_eligible=false
       WHERE global_lead_jobs.status NOT IN ('queued','running')`,[jobId,campaign.id,JSON.stringify(tasks)]);
     const job=await store.pool.query("SELECT id,status,task_index,tasks FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
     if(!job.rows[0])return res.status(409).json({error:"This campaign already has an active background job."});
     await store.pool.query("UPDATE global_lead_campaigns SET status='queued',error='',progress=$2,updated_at=now() WHERE id=$1",[campaign.id,JSON.stringify({completedTasks:job.rows[0].task_index,totalTasks:tasks.length})]);
-    await event(campaign.id,"agent_queued","Research job saved to the persistent background queue. You can close this page; progress is stored in PostgreSQL.",{tasks:tasks.length,jobId:job.rows[0].id});
-    res.status(202).json({status:job.rows[0].status,job:{id:job.rows[0].id,status:job.rows[0].status,completedTasks:job.rows[0].task_index,totalTasks:tasks.length}});
+    await event(campaign.id,"device_research_started","User explicitly approved device-based research. Backend processing is disabled unless the browser worker reports a technical failure.",{tasks:tasks.length,jobId:job.rows[0].id});
+    res.status(202).json({status:job.rows[0].status,job:{id:job.rows[0].id,status:job.rows[0].status,completedTasks:job.rows[0].task_index,totalTasks:tasks.length},executionMode:"device"});
   }catch(e){next(e);}
 });
+
+function isPublicIpv4(address) {
+  const parts=String(address||'').split('.').map(Number);
+  if(parts.length!==4||parts.some(x=>!Number.isInteger(x)||x<0||x>255))return false;
+  const [a,b]=parts;
+  return !(a===0||a===10||a===127||a>=224||(a===100&&b>=64&&b<=127)||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===0)||(a===192&&b===168)||(a===198&&(b===18||b===19))||(a===198&&b===51)||(a===203&&b===0));
+}
+function isPublicIpv6(address) {
+  const value=String(address||'').toLowerCase().split('%')[0];
+  const first=parseInt(value.split(':')[0]||'0',16);
+  return Number.isFinite(first)&&first>=0x2000&&first<=0x3fff&&!value.startsWith('2001:db8:');
+}
+async function fetchPublicCandidateHtml(rawUrl) {
+  let target; try { target=new URL(String(rawUrl||'')); } catch { return {ok:false,reason:'invalid_url'}; }
+  if(target.protocol!=='https:'||target.username||target.password||(target.port&&target.port!=='443'))return {ok:false,reason:'unsupported_url'};
+  const host=target.hostname.toLowerCase().replace(/^\[|\]$/g,'');
+  if(!host||host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||host.endsWith('.internal'))return {ok:false,reason:'private_host'};
+  let addresses; try { addresses=await dns.lookup(host,{all:true,verbatim:true}); } catch { return {ok:false,reason:'dns_failed'}; }
+  const publicAddresses=addresses.filter(x=>x.family===4?isPublicIpv4(x.address):x.family===6?isPublicIpv6(x.address):false);
+  if(!publicAddresses.length||publicAddresses.length!==addresses.length)return {ok:false,reason:'non_public_address'};
+  const selected=publicAddresses[0],address=selected.address,family=selected.family;
+  return new Promise(resolve=>{
+    let settled=false; const finish=value=>{if(!settled){settled=true;resolve(value);}};
+    const request=https.request({hostname:host,port:443,path:target.pathname+target.search,method:'GET',headers:{'User-Agent':'FlowBotPublicResearch/1.0','Accept':'text/html,application/xhtml+xml'},servername:host,rejectUnauthorized:true,timeout:7000,lookup:(_hostname,_options,callback)=>callback(null,address,family)},response=>{
+      const type=String(response.headers['content-type']||'').toLowerCase();
+      if(response.statusCode!==200||!type.includes('text/html')){response.resume();return finish({ok:false,reason:'not_html_or_unavailable'});}
+      let body='',size=0; response.setEncoding('utf8');
+      response.on('data',chunk=>{size+=Buffer.byteLength(chunk,'utf8');if(size>500000){request.destroy();finish({ok:false,reason:'page_too_large'});return;}body+=chunk;});
+      response.on('end',()=>finish({ok:true,html:body})); response.on('error',()=>finish({ok:false,reason:'read_failed'}));
+    });
+    request.on('timeout',()=>request.destroy(new Error('timeout'))); request.on('error',()=>finish({ok:false,reason:'fetch_failed'})); request.end();
+  });
+}
+
+router.post("/campaigns/:id/device/claim", async (req,res,next) => {
+  const client=await store.pool.connect();
+  try{
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    await client.query("BEGIN");
+    const found=await client.query("SELECT * FROM global_lead_jobs WHERE campaign_id=$1 FOR UPDATE",[campaign.id]);
+    const job=found.rows[0];
+    if(!job||job.execution_mode!=="device"||!job.consent_at){await client.query("ROLLBACK");return res.status(409).json({error:"This job has no active device-consent record."});}
+    if(job.status==="running" && job.lease_until && new Date(job.lease_until)>new Date()){
+      await client.query("ROLLBACK");return res.json({status:"busy"});
+    }
+    if(job.status==="running" && job.lease_until && new Date(job.lease_until)<=new Date()){
+      await client.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now(),last_error='Browser lease expired; waiting for the user to resume.' WHERE id=$1",[job.id]);
+      await client.query("UPDATE global_lead_campaigns SET status='paused',updated_at=now() WHERE id=$1",[campaign.id]);
+      await client.query("COMMIT");
+      await event(campaign.id,"device_paused","Browser session ended or went offline. Research paused at the last checkpoint; no backend fallback was started.",{reason:"device_unavailable"});
+      return res.json({status:"paused",reason:"device_unavailable"});
+    }
+    if(job.status==="paused"){await client.query("COMMIT");return res.json({status:"paused"});}
+    if(job.status!=="queued"){await client.query("COMMIT");return res.json({status:job.status});}
+    const tasks=safeJson(job.tasks,[]),task=tasks[Number(job.task_index)||0];
+    if(!task){await client.query("UPDATE global_lead_jobs SET status='completed',lease_until=NULL WHERE id=$1",[job.id]);await client.query("UPDATE global_lead_campaigns SET status='completed',updated_at=now() WHERE id=$1",[campaign.id]);await client.query("COMMIT");return res.json({status:"completed"});}
+    await client.query("UPDATE global_lead_jobs SET status='running',lease_until=now()+interval '5 minutes',updated_at=now() WHERE id=$1",[job.id]);
+    await client.query("UPDATE global_lead_campaigns SET status='running',updated_at=now() WHERE id=$1",[campaign.id]);
+    await client.query("COMMIT");
+    const results=await serper(task.query,task.locale);
+    const candidateUrls=results.slice(0,10).map(item=>String(item.link||'')).filter(Boolean);
+    await store.pool.query("UPDATE global_lead_jobs SET device_candidate_urls=$2 WHERE id=$1 AND status='running'",[job.id,JSON.stringify(candidateUrls)]);
+    res.json({status:'running',taskIndex:Number(job.task_index)||0,totalTasks:tasks.length,task,results:results.slice(0,10)});
+  }catch(error){try{await client.query("ROLLBACK");}catch{}next(error);}
+  finally{client.release();}
+});
+router.post("/campaigns/:id/device/page", async (req,res,next) => {
+  try {
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    let target; try { target=new URL(String(req.body?.url||"")); } catch { return res.status(400).json({error:"A valid candidate URL is required."}); }
+    const jobResult=await store.pool.query("SELECT status,lease_until,device_candidate_urls,execution_mode,consent_at FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
+    const job=jobResult.rows[0], candidates=safeJson(job?.device_candidate_urls,[]);
+    if(!job||job.execution_mode!=="device"||job.status!=="running"||!job.consent_at||!job.lease_until||new Date(job.lease_until)<=new Date())return res.status(409).json({error:"The device research lease is not active."});
+    if(!candidates.includes(target.href)&&!candidates.includes(String(req.body?.url||"")))return res.status(403).json({error:"This URL was not returned by the active search task."});
+    const result=await fetchPublicCandidateHtml(target.href);
+    if(!result.ok)return res.status(422).json({error:"The public page could not be fetched.",reason:result.reason});
+    res.json({html:result.html});
+  } catch(error) { next(error); }
+});
+
+router.post("/campaigns/:id/device/complete", async (req,res,next) => {
+  const client=await store.pool.connect();
+  try{
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const leads=Array.isArray(req.body?.leads)?req.body.leads.slice(0,10):[];
+    await client.query("BEGIN");
+    const result=await client.query("SELECT * FROM global_lead_jobs WHERE campaign_id=$1 FOR UPDATE",[campaign.id]);
+    const job=result.rows[0];
+    if(!job||job.execution_mode!=="device"||job.status!=="running"||!job.consent_at){await client.query("ROLLBACK");return res.status(409).json({error:"The device task lease is no longer active."});}
+    for(const raw of leads){
+      const buyer=raw?.evidence?.entityType==="individual_buyer_intent";
+      const lead={
+        countryCode:String(raw.countryCode||"").slice(0,2).toUpperCase(),
+        businessName:norm(raw.businessName),
+        website:String(raw.website||"").slice(0,500),
+        email:String(raw.email||"").slice(0,254).toLowerCase(),
+        phone:String(raw.phone||"").slice(0,40),
+        sourceUrl:String(raw.sourceUrl||"").slice(0,1000),
+        sourceName:"Browser research",
+        evidence:{...(raw.evidence||{}),entityType:buyer?"individual_buyer_intent":"business",validationStatus:buyer?"not_applicable":"passed",executionMode:"device"},
+        emailStatus:String(raw.emailStatus||"unknown"),
+        score:Math.max(0,Math.min(100,Number(raw.score)||0))
+      };
+      if(!lead.countryCode||!lead.businessName||!/^https?:\/\//i.test(lead.sourceUrl))continue;
+      const saved=await saveLeadWithinQuota(campaign,lead);
+      if(saved.quotaReached)break;
+    }
+    const tasks=safeJson(job.tasks,[]),next=(Number(job.task_index)||0)+1;
+    const count=await client.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1 AND ((evidence->>'entityType'='business' AND evidence->>'validationStatus'='passed') OR (evidence->>'entityType'='individual_buyer_intent' AND score>=25))",[campaign.id]);
+    const config=safeJson(campaign.config,{}),target=Math.max(1,Math.min(10000,Number(config.targetCount)||100));
+    const leadCount=Number(count.rows[0]?.count||0),quota=await getLeadQuota(campaign.user_id);
+    const reached=leadCount>=target,exhausted=next>=tasks.length,quotaReached=quota.remaining<=0;
+    const nextStatus=reached?"completed":(exhausted?"partial":(quotaReached?"paused":"queued"));
+    await client.query("UPDATE global_lead_jobs SET task_index=$2,task_attempts=0,status=$3,lease_until=NULL,last_error='',updated_at=now() WHERE id=$1",[job.id,next,nextStatus]);
+    await client.query("UPDATE global_lead_campaigns SET status=$2,progress=$3,updated_at=now() WHERE id=$1",[campaign.id,nextStatus,JSON.stringify({completedTasks:next,totalTasks:tasks.length,leadCount,targetCount:target,executionMode:"device"})]);
+    await client.query("COMMIT");
+    await event(campaign.id,"device_task_completed","Browser processed a research task and submitted its qualified results.",{taskIndex:Number(job.task_index)||0,leadsReceived:leads.length,leadCount,targetCount:target});
+    res.json({status:nextStatus,completedTasks:next,totalTasks:tasks.length,leadCount,targetCount:target});
+  }catch(error){try{await client.query("ROLLBACK");}catch{}next(error);}
+  finally{client.release();}
+});
+router.post("/campaigns/:id/device/fail", async (req,res,next) => {
+  try{
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const reason=String(req.body?.reason||"Browser worker reported a technical failure.").slice(0,400);
+    const result=await store.pool.query("UPDATE global_lead_jobs SET status='queued',execution_mode='backend',fallback_eligible=true,lease_until=NULL,last_error=$2,updated_at=now() WHERE campaign_id=$1 AND status IN ('queued','running') AND execution_mode='device' AND consent_at IS NOT NULL RETURNING id,task_index",[campaign.id,reason]);
+    if(!result.rowCount)return res.status(409).json({error:"No active device task can be transferred to technical fallback."});
+    await store.pool.query("UPDATE global_lead_campaigns SET status='queued',updated_at=now() WHERE id=$1",[campaign.id]);
+    await event(campaign.id,"device_technical_fallback","Browser worker reported a technical error. The existing backend worker was enabled for this consented job.",{reason,taskIndex:result.rows[0].task_index});
+    res.json({status:"fallback_queued",executionMode:"backend"});
+  }catch(error){next(error);}
+});
+
 router.post("/campaigns/:id/pause",async(req,res,next)=>{
   try{await ensureTables();const c=await getCampaign(req.params.id,req.user.id);if(!c)return res.status(404).json({error:"Campaign not found."});
     const r=await store.pool.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE campaign_id=$1 AND status IN ('queued','running') RETURNING id",[c.id]);
@@ -928,14 +1087,15 @@ router.get("/campaigns/:id/buyer-export", async (req,res,next) => {
 router.get("/campaigns/:id", async (req,res,next) => {
   try {
     await ensureTables(); const c=await getCampaign(req.params.id,req.user.id); if(!c)return res.status(404).json({error:"Campaign not found."});
-    const [sources,leads,events,mapsExport,quota]=await Promise.all([
+    const [sources,leads,events,mapsExport,quota,job]=await Promise.all([
       store.pool.query("SELECT * FROM global_lead_sources WHERE campaign_id=$1 ORDER BY country_code,name",[c.id]),
       store.pool.query("SELECT * FROM global_leads WHERE campaign_id=$1 ORDER BY score DESC,created_at DESC LIMIT 1000",[c.id]),
       store.pool.query("SELECT event_type,message,detail,created_at FROM global_agent_events WHERE campaign_id=$1 ORDER BY id DESC LIMIT 100",[c.id]),
       store.pool.query("SELECT id,row_count,created_at FROM global_maps_exports WHERE campaign_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 1",[c.id,req.user.id]),
-      getLeadQuota(req.user.id)
+      getLeadQuota(req.user.id),
+      store.pool.query("SELECT id,status,task_index,execution_mode,fallback_eligible FROM global_lead_jobs WHERE campaign_id=$1",[c.id])
     ]);
-    res.json({campaign:{...c,countries:safeJson(c.countries,[]),config:safeJson(c.config,{}),plan:safeJson(c.plan,{}),progress:safeJson(c.progress,{})},sources:sources.rows,leads:leads.rows,events:events.rows,mapsExport:mapsExport.rows[0]||null,quota});
+    res.json({campaign:{...c,countries:safeJson(c.countries,[]),config:safeJson(c.config,{}),plan:safeJson(c.plan,{}),progress:safeJson(c.progress,{})},job:job.rows[0]||null,sources:sources.rows,leads:leads.rows,events:events.rows,mapsExport:mapsExport.rows[0]||null,quota});
   } catch(e){next(e);}
 });
 router.get("/countries", (_req,res) => res.json({countries:Object.entries(COUNTRY_NAMES).map(([code,name])=>({code,name,hasSeededSources:!!COUNTRY_SOURCES[code]})),note:"The agent can research other countries too; seeded portals are starting points, not a country allowlist."}));

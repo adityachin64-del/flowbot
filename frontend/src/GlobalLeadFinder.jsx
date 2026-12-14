@@ -1,5 +1,5 @@
 import React from "react";
-import { api } from "./api.js";
+import { api, getToken } from "./api.js";
 
 const card={background:"#fff",border:"1px solid #e5ebe6",borderRadius:14,padding:18};
 const field={width:"100%",boxSizing:"border-box",border:"1px solid #dce5df",borderRadius:9,padding:"11px 12px",font:"12px/1.5 inherit",color:"#24382b",background:"#fff"};
@@ -15,18 +15,54 @@ export default function GlobalLeadFinder(){
   const [notice,setNotice]=React.useState("");
   const [mapsBusy,setMapsBusy]=React.useState(false);
   const [buyerExportBusy,setBuyerExportBusy]=React.useState(false);
+  const [consentOpen,setConsentOpen]=React.useState(false);
+  const workerRef=React.useRef(null);
   const [quota,setQuota]=React.useState(null);
   const buyerMode=/\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(detail?.campaign?.sop||sop);
   const refresh=async()=>{const r=await api.globalLeadCampaigns();setCampaigns(r.campaigns||[]);setQuota(r.quota||null);};
-  React.useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
+  React.useEffect(()=>{refresh().catch(e=>setError(e.message));return ()=>{workerRef.current?.terminate();workerRef.current=null;};},[]);
   const open=async id=>{setBusy("load");setError("");try{const d=await api.globalLeadCampaign(id);setActive(id);setDetail(d);if(d.quota)setQuota(d.quota);}catch(e){setError(e.message);}finally{setBusy("");}};
   const create=async()=>{setBusy("create");setError("");setNotice("");try{
     const safeTarget=Math.min(Number(targetCount)||1,quota?.remaining??(Number(targetCount)||1));
     const r=await api.createGlobalLeadCampaign({countries: countries.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean),sop,targetCount:safeTarget});
     await refresh();await open(r.campaign.id);setNotice("Campaign created. Next, ask the agent to build its country plan.");
   }catch(e){setError(e.message);}finally{setBusy("");}};
-  const plan=async()=>{setBusy("plan");setError("");setNotice("");try{await api.planGlobalLeadCampaign(active);await Promise.all([open(active),refresh()]);setNotice("Country plan saved successfully. Now run discovery to create the background job.");}catch(e){setError(e.message);}finally{setBusy("");}};
-  const run=async()=>{setBusy("run");setError("");setNotice("");try{const r=await api.runGlobalLeadCampaign(active);await open(active);await refresh();setNotice(`Research queued in the background (${r.job?.totalTasks||0} tasks). You can close this page; the worker will continue and save checkpoints.`);}catch(e){setError(e.message);}finally{setBusy("");}};
+  const plan=async()=>{setBusy("plan");setError("");setNotice("");try{await api.planGlobalLeadCampaign(active);await Promise.all([open(active),refresh()]);setNotice("Country plan saved successfully. Now run discovery to start processing on your device.");}catch(e){setError(e.message);}finally{setBusy("");}};
+  const run=()=>setConsentOpen(true);
+  const startDeviceWorker=()=>{
+    if(!active||workerRef.current)return;
+    const token=getToken();if(!token){setError("Your session expired. Please sign in again.");return;}
+    let worker;
+    try{worker=new Worker(new URL("./globalLeadResearch.worker.js",import.meta.url),{type:"module"});}
+    catch(error){
+      fetch(`/api/global-leads/campaigns/${encodeURIComponent(active)}/device/fail`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({reason:String(error?.message||"Browser does not support the research worker").slice(0,400)})})
+        .then(()=>{setNotice("This browser could not start the research worker. The existing backend worker has taken over this consented job.");open(active).catch(()=>{});refresh().catch(()=>{});})
+        .catch(e=>setError(e.message||"Could not report the browser worker error."));
+      return;
+    }
+    workerRef.current=worker;
+    worker.onmessage=event=>{
+      const data=event.data||{};
+      if(data.type==="progress")setNotice(`Your device is processing task ${data.taskIndex}/${data.totalTasks}.`);
+      if(data.type==="checkpoint"){open(active).catch(e=>setError(e.message));refresh().catch(()=>{});}
+      if(data.type==="fallback"){worker.terminate();workerRef.current=null;setNotice("A browser processing error occurred. The existing backend worker has taken over this consented job.");open(active).catch(()=>{});refresh().catch(()=>{});}
+      if(data.type==="network_error"){worker.terminate();workerRef.current=null;setNotice("Browser network connection was interrupted. The job will pause at its checkpoint; reconnect and Resume to continue.");}
+      if(["completed","partial","paused","cancelled","idle","busy"].includes(data.type)){worker.terminate();workerRef.current=null;open(active).catch(()=>{});refresh().catch(()=>{});setNotice(data.type==="completed"?"Research completed on your device.":data.type==="partial"?"Device research finished; some requested leads could not be found.":data.type==="paused"?"Research is paused. Resume when your device is ready.":data.type==="busy"?"Another browser tab is currently processing this task.":"Device research stopped.");}
+      if(data.type==="error"){worker.terminate();workerRef.current=null;setError(data.error||"Browser worker failed.");}
+    };
+    worker.onerror=async event=>{
+      worker.terminate();workerRef.current=null;
+      try{await fetch(`/api/global-leads/campaigns/${encodeURIComponent(active)}/device/fail`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({reason:String(event.message||"Browser worker runtime error").slice(0,400)})});setNotice("Browser worker encountered a technical error. Backend fallback has been enabled.");}
+      catch(e){setError(e.message||"Could not report the browser worker error.");}
+      open(active).catch(()=>{});refresh().catch(()=>{});
+    };
+    worker.postMessage({type:"start",campaignId:active,token});
+  };
+  const confirmDeviceResearch=async()=>{
+    setBusy("run");setError("");setNotice("");
+    try{await api.runGlobalLeadCampaign(active,{consent:true});setConsentOpen(false);await Promise.all([open(active),refresh()]);startDeviceWorker();setNotice("Device research started. You can switch tabs, but keep this browser open; closing it or going offline pauses the job.");}
+    catch(e){setError(e.message);}finally{setBusy("");}
+  };
   const downloadBuyerExcel=async()=>{setBuyerExportBusy(true);setError("");try{
     const blob=await api.downloadBuyerIntentExcel(active);
     const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="flowbot-buyer-intent.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
@@ -37,7 +73,7 @@ export default function GlobalLeadFinder(){
     const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="flowbot-google-maps.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
     setNotice("Google Maps Excel workbook downloaded.");
   }catch(e){setError(e.message);}finally{setMapsBusy(false);}};
-  const jobAction=async(action)=>{setBusy(action);setError("");setNotice("");try{await api[action](active);await open(active);await refresh();setNotice(action==="pauseGlobalLeadCampaign"?"Research paused; checkpoint saved.":action==="resumeGlobalLeadCampaign"?"Research resumed from its saved checkpoint.":"Research stopped permanently; already saved leads are retained.");}catch(e){setError(e.message);}finally{setBusy("");}};
+  const jobAction=async(action)=>{setBusy(action);setError("");setNotice("");try{if(action!=="resumeGlobalLeadCampaign"&&workerRef.current){workerRef.current.terminate();workerRef.current=null;}await api[action](active);await open(active);await refresh();if(action==="resumeGlobalLeadCampaign")startDeviceWorker();setNotice(action==="pauseGlobalLeadCampaign"?"Research paused; checkpoint saved.":action==="resumeGlobalLeadCampaign"?"Device research resumed from its saved checkpoint.":"Research stopped permanently; already saved leads are retained.");}catch(e){setError(e.message);}finally{setBusy("");}};
   return <div className="fbw-page" style={{maxWidth:1320}}>
     {quota&&<div style={{...card,marginBottom:14,display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}>
       <div><div style={{fontSize:12,fontWeight:800}}>Global Lead Finder quota · {String(quota.plan||"free").toUpperCase()}</div>
@@ -69,8 +105,8 @@ export default function GlobalLeadFinder(){
     <div className="fbw-section-head"><div><h3>Your research missions</h3><p>Saved country plans, discovery status and lead evidence.</p></div><button className="fbw-secondary" onClick={()=>refresh().catch(e=>setError(e.message))}>Refresh</button></div>
     <div className="fbw-list">{campaigns.map(c=><button key={c.id} className="fbw-list-row" onClick={()=>open(c.id)}><span className="fbw-bot-mark">◎</span><span className="fbw-list-main"><b>{c.name}</b><small>{(c.countries||[]).join(", ")} · {c.status}</small></span><span className="fbw-status">{c.status.toUpperCase()}</span><span>→</span></button>)}{!campaigns.length&&<div className="fbw-empty">No missions yet. Create one above.</div>}</div>
     {detail&&<section style={{...card,marginTop:16}}>
-      <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><div style={{fontSize:16,fontWeight:850}}>{detail.campaign.name}</div><div style={{fontSize:10,color:"#87938a",marginTop:4}}>Status: {detail.campaign.status} · Countries: {detail.campaign.countries.join(", ")}</div></div><button className="fbw-secondary" disabled={!!busy} onClick={()=>open(active)}>Refresh progress</button><div className="fbw-actions" style={{margin:0,flexWrap:"wrap"}}><button className="fbw-secondary" disabled={!!busy} onClick={plan}>{busy==="plan"?"Planning…":"Build / refresh plan"}</button><button className="fbw-primary" disabled={!!busy||!detail.campaign.plan?.countries?.length||["queued","running","paused"].includes(detail.campaign.status)} onClick={run}>{busy==="run"?"Queueing…":"Run discovery →"}</button>{["queued","running"].includes(detail.campaign.status)?<><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("pauseGlobalLeadCampaign")}>Pause</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:detail.campaign.status==="paused"?<><button className="fbw-primary" disabled={!!busy} onClick={()=>jobAction("resumeGlobalLeadCampaign")}>Resume</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:null}</div></div>
-      <div style={{marginTop:12,padding:12,borderRadius:10,background:"#f7faf8",fontSize:11,color:"#58675d"}}><b>Background worker:</b> {detail.campaign.status} {detail.campaign.progress?.totalTasks?`· ${detail.campaign.progress.completedTasks||0}/${detail.campaign.progress.totalTasks} tasks completed`:""}<div style={{color:"#87938a",marginTop:4}}>Progress and checkpoints are stored in PostgreSQL. Research continues independently of this page when a worker/cron runner is configured.</div></div>
+      <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><div style={{fontSize:16,fontWeight:850}}>{detail.campaign.name}</div><div style={{fontSize:10,color:"#87938a",marginTop:4}}>Status: {detail.campaign.status} · Countries: {detail.campaign.countries.join(", ")}</div></div><button className="fbw-secondary" disabled={!!busy} onClick={()=>open(active)}>Refresh progress</button><div className="fbw-actions" style={{margin:0,flexWrap:"wrap"}}><button className="fbw-secondary" disabled={!!busy} onClick={plan}>{busy==="plan"?"Planning…":"Build / refresh plan"}</button><button className="fbw-primary" disabled={!!busy||!detail.campaign.plan?.countries?.length||["queued","running","paused"].includes(detail.campaign.status)} onClick={run}>{busy==="run"?"Starting…":"Run discovery →"}</button>{detail.job?.execution_mode==="device"&&detail.job?.status==="queued"?<button className="fbw-primary" disabled={!!busy||!!workerRef.current} onClick={startDeviceWorker}>Continue on this device</button>:null}{["queued","running"].includes(detail.campaign.status)?<><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("pauseGlobalLeadCampaign")}>Pause</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:detail.campaign.status==="paused"?<><button className="fbw-primary" disabled={!!busy} onClick={()=>jobAction("resumeGlobalLeadCampaign")}>Resume</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:null}</div></div>
+      <div style={{marginTop:12,padding:12,borderRadius:10,background:"#f7faf8",fontSize:11,color:"#58675d"}}><b>Device processing:</b> {detail.campaign.status} {detail.campaign.progress?.totalTasks?`· ${detail.campaign.progress.completedTasks||0}/${detail.campaign.progress.totalTasks} tasks completed`:""}<div style={{color:"#87938a",marginTop:4}}>Progress and checkpoints are stored in PostgreSQL. Your browser performs the lead research; closing the browser or going offline pauses the job.</div></div>
       <div className="fbw-grid fbw-grid-2" style={{marginTop:16}}>
         <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Leads discovered</div><div style={{fontSize:23,fontWeight:850}}>{detail.leads?.length||0}</div></div>
         <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Public emails found</div><div style={{fontSize:23,fontWeight:850}}>{detail.leads?.filter(x=>x.email).length||0}</div></div>
@@ -85,5 +121,22 @@ export default function GlobalLeadFinder(){
       <div className="fbw-section-head"><div><h3>Agent activity</h3><p>What the agent did and why.</p></div></div>
       <div className="fbw-list">{(detail.events||[]).map((e,i)=><div key={i} className="fbw-list-row" style={{cursor:"default"}}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{e.message}</b><small>{e.event_type} · {new Date(e.created_at).toLocaleString()}</small></span></div>)}{!detail.events?.length&&<div className="fbw-empty">Agent events will appear here.</div>}</div>
     </section>}
+
+    {consentOpen&&<div role="dialog" aria-modal="true" aria-labelledby="device-consent-title" style={{position:"fixed",inset:0,zIndex:10000,background:"rgba(15,23,42,.55)",display:"grid",placeItems:"center",padding:18}}>
+      <div style={{...card,width:"min(520px,100%)",boxShadow:"0 24px 80px rgba(0,0,0,.25)"}}>
+        <div style={{fontSize:18,fontWeight:850}} id="device-consent-title">Allow device-based research?</div>
+        <p style={{fontSize:12,color:"#58675d",lineHeight:1.7}}>FlowBot will use your browser to process search results, inspect accessible public pages, extract and qualify leads, and prepare batches. Your browser does the research processing; secure search requests and saving qualified leads are handled by FlowBot's backend.</p>
+        <ul style={{fontSize:11,color:"#58675d",lineHeight:1.8,paddingLeft:20}}>
+          <li>Keep this browser open. Switching tabs is okay, but background work may be throttled.</li>
+          <li>If you close the browser or go offline, the job pauses at its last checkpoint. Backend fallback will not start for this.</li>
+          <li>Only a reported browser-worker technical error can enable the existing backend fallback.</li>
+          <li>If you decline, no research starts.</li>
+        </ul>
+        <div style={{display:"flex",justifyContent:"flex-end",gap:9,marginTop:18}}>
+          <button className="fbw-secondary" disabled={busy==="run"} onClick={()=>setConsentOpen(false)}>Decline</button>
+          <button className="fbw-primary" disabled={busy==="run"} onClick={confirmDeviceResearch}>{busy==="run"?"Starting…":"I agree — Start on my device"}</button>
+        </div>
+      </div>
+    </div>}
   </div>;
 }
