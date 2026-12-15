@@ -59,7 +59,13 @@ async function run({campaignId,token,workerId}){
       const completed=await api("/api/global-leads/campaigns/"+encodeURIComponent(campaignId)+"/browser/complete",token,{task:activeTask,workerId,results,pageEvidence,contacts});
       post("progress",{completedTasks:completed.completedTasks,totalTasks:completed.totalTasks,leadCount:completed.leadCount,status:completed.status});
     }catch(error){
-      post("task-error",{message:error.message,taskId:activeTask.taskId});
+      post("task-error",{message:error.message,taskId:activeTask.taskId,attempt:activeTask.attempt});
+      if(Number(activeTask.attempt||0)>=2){
+        try{
+          const completed=await api("/api/global-leads/campaigns/"+encodeURIComponent(campaignId)+"/browser/complete",token,{task:activeTask,workerId,failed:true});
+          post("progress",{completedTasks:completed.completedTasks,totalTasks:completed.totalTasks,leadCount:completed.leadCount,status:completed.status});
+        }catch(completionError){post("error",{message:completionError.message});}
+      }
       await sleep(1200);
     }finally{clearInterval(heartbeat);activeTask=null;}
   }
