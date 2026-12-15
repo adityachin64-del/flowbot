@@ -371,7 +371,7 @@ async function fetchLeadPage(url, countryCode) {
     const zone = process.env.BRIGHTDATA_UNLOCKER_ZONE;
     if (apiKey && zone) {
       try {
-        const response = await withBrightDataSlot(() => fetch("https://api.brightdata.com/request", {
+        const response = await withBrightDataSlot(() => fetch("https://ub.api.brightdata.com/request", {
           method:"POST",
           headers:{"Authorization":"Bearer " + apiKey,"Content-Type":"application/json"},
           body:JSON.stringify({zone,url:target.href,format:"raw",...(countryCode ? {country:String(countryCode).toLowerCase()} : {})}),
