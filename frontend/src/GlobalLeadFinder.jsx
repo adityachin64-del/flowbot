@@ -275,7 +275,7 @@ Start by checking whether my requirements contain enough information to build th
   };
   React.useEffect(()=>()=>{for(const worker of (browserWorkerRef.current||[])){try{worker.terminate();}catch{}}browserWorkerRef.current=[];},[]);
   React.useEffect(()=>{
-    if(detail?.campaign?.config?.researchMode==="browser"&&detail.campaign.status==="running"&&!browserWorkerRef.current&&getToken()){
+    if(detail?.campaign?.config?.researchMode==="browser"&&detail.campaign.status==="running"&&!(browserWorkerRef.current||[]).length&&getToken()){
       startBrowserWorker(detail.campaign.id);
     }
   },[detail?.campaign?.id,detail?.campaign?.status]);
