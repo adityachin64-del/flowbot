@@ -16,7 +16,7 @@ The browser receives only a campaign task and the search results. It does not re
 
 1. Campaign planning produces the existing country/SOP search tasks.
 2. The browser queue is created in Upstash Redis.
-3. A dedicated Web Worker claims a task with a 45-second lease.
+3. The page starts one Web Worker on lower-core devices and up to two on desktop-class devices. Each worker claims a task with a 45-second lease.
 4. The backend performs the Google search through Serper and returns the organic result records.
 5. The browser worker reads up to ten result pages. It first tries browser `fetch()`; if the browser blocks the response because of CORS, it uses the temporary same-origin proxy endpoint.
 6. The worker sends page text, public contact evidence and the original search results to the backend.
@@ -37,5 +37,5 @@ The browser receives only a campaign task and the search results. It does not re
 
 - Google Search result discovery still uses the existing Serper API; the browser reads the result pages returned by that search.
 - The browser worker is tied to an open Columbus Leads page. Background-tab throttling and mobile browser suspension can slow or pause it.
-- The proxy is temporary prototype infrastructure, not a production hardened proxy. Security hardening is intentionally a separate follow-up.
+- The proxy is temporary prototype infrastructure, not a production hardened proxy. Security hardening is intentionally a separate follow-up. The reader extracts text from returned HTML; pages that require client-side JavaScript rendering may provide incomplete evidence.
 - Browser tasks are at-least-once: a lease expiry can cause a task to be retried. Existing lead deduplication remains the final duplicate guard.
