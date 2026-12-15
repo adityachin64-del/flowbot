@@ -766,16 +766,8 @@ async function redisCommand(command) {
 }
 function browserQueueKeys(campaignId){const prefix="columbus:browser:"+campaignId;return {pending:prefix+":pending",processing:prefix+":processing",completed:prefix+":completed",total:prefix+":total",lease:prefix+":lease:"};}
 async function reclaimExpiredBrowserTasks(keys){
-  const processing=await redisCommand(["LRANGE",keys.processing,"0","99"])||[];
-  for(const raw of processing){
-    let task;try{task=JSON.parse(raw);}catch{await redisCommand(["LREM",keys.processing,"1",raw]);continue;}
-    if(!task.taskId)continue;
-    const alive=await redisCommand(["EXISTS",keys.lease+task.taskId]);
-    if(!Number(alive)) {
-      await redisCommand(["LREM",keys.processing,"1",raw]);
-      await redisCommand(["LPUSH",keys.pending,raw]);
-    }
-  }
+  const script=`local rows=redis.call('LRANGE',KEYS[1],0,-1); local moved=0; for _,raw in ipairs(rows) do local ok,task=pcall(cjson.decode,raw); if ok and task.taskId and redis.call('EXISTS',KEYS[3]..task.taskId)==0 then redis.call('LREM',KEYS[1],1,raw); redis.call('LPUSH',KEYS[2],raw); moved=moved+1; end end; return moved`;
+  return redisCommand(["EVAL",script,"3",keys.processing,keys.pending,keys.lease]);
 }
 async function startBrowserResearch(campaign){
   if(!process.env.SERPER_API_KEY)throw new Error("Live Google Search discovery needs SERPER_API_KEY.");
@@ -821,15 +813,11 @@ router.post("/campaigns/:id/browser/claim",async(req,res,next)=>{
     if(!["browser_running"].includes(state.rows[0]?.status))return res.json({task:null,status:state.rows[0]?.status||"idle"});
     const keys=browserQueueKeys(campaign.id);
     await reclaimExpiredBrowserTasks(keys);
-    const raw=await redisCommand(["RPOPLPUSH",keys.pending,keys.processing]);
-    if(!raw)return res.json({task:null,status:"idle"});
-    const task=JSON.parse(raw);
-    task.attempt=Number(task.attempt||0)+1;
-    const leasedRaw=JSON.stringify(task);
-    await redisCommand(["LREM",keys.processing,"1",raw]);
-    await redisCommand(["LPUSH",keys.processing,leasedRaw]);
     const workerId=String(req.body?.workerId||"").slice(0,100)||id();
-    await redisCommand(["SET",keys.lease+task.taskId,workerId,"EX","45"]);
+    const claimScript=`local raw=redis.call('RPOPLPUSH',KEYS[1],KEYS[2]); if not raw then return nil end; local task=cjson.decode(raw); task.attempt=(task.attempt or 0)+1; local leased=cjson.encode(task); redis.call('LREM',KEYS[2],1,raw); redis.call('LPUSH',KEYS[2],leased); redis.call('SET',KEYS[3]..task.taskId,ARGV[1],'EX',ARGV[2]); return leased`;
+    const leasedRaw=await redisCommand(["EVAL",claimScript,"3",keys.pending,keys.processing,keys.lease,workerId,"45"]);
+    if(!leasedRaw)return res.json({task:null,status:"idle"});
+    const task=JSON.parse(leasedRaw);
     res.json({task,workerId,leaseSeconds:45});
   }catch(error){next(error);}
 });
