@@ -234,31 +234,46 @@ Start by checking whether my requirements contain enough information to build th
   const [browserWorkerActive,setBrowserWorkerActive]=React.useState(false);
   const browserWorkerRef=React.useRef(null);
   const stopBrowserWorker=()=>{
-    if(browserWorkerRef.current){try{browserWorkerRef.current.postMessage({type:"stop"});browserWorkerRef.current.terminate();}catch{}browserWorkerRef.current=null;}
+    const workers=Array.isArray(browserWorkerRef.current)?browserWorkerRef.current:[];
+    for(const worker of workers){try{worker.postMessage({type:"stop"});worker.terminate();}catch{}}
+    browserWorkerRef.current=[];
     setBrowserWorkerActive(false);
   };
   const startBrowserWorker=(campaignId)=>{
-    if(!campaignId||browserWorkerRef.current)return;
+    if(!campaignId||(browserWorkerRef.current||[]).length)return;
     try{
-      const worker=createGlobalLeadBrowserWorker();
-      browserWorkerRef.current=worker;
+      const count=Number(navigator.hardwareConcurrency||2)>=4?2:1;
+      const workers=[];
+      browserWorkerRef.current=workers;
       setBrowserWorkerActive(true);
-      worker.onmessage=event=>{
-        const message=event.data||{};
-        if(message.type==="progress"){
-          setNotice(`Browser research: ${message.completedTasks}/${message.totalTasks} tasks · ${message.leadCount} leads found.`);
-          if(message.status==="completed"||message.status==="partial"){stopBrowserWorker();open(campaignId).catch(()=>{});refresh().catch(()=>{});}
-        }else if(message.type==="finished"){
-          stopBrowserWorker();open(campaignId).catch(()=>{});refresh().catch(()=>{});
-        }else if(message.type==="error"){
-          setError(message.message||"Browser worker encountered an error.");
-        }
-      };
-      worker.onerror=event=>{setError(event.message||"Browser worker failed.");stopBrowserWorker();};
-      worker.postMessage({type:"start",campaignId,token:getToken(),workerId:"browser-"+Date.now()+"-"+Math.random().toString(36).slice(2,8)});
-    }catch(error){setBrowserWorkerActive(false);setError("Could not start the browser worker: "+error.message);}
+      for(let index=0;index<count;index++){
+        const worker=createGlobalLeadBrowserWorker();
+        workers.push(worker);
+        worker.onmessage=event=>{
+          const message=event.data||{};
+          if(message.type==="progress"){
+            setNotice(`Browser research: ${message.completedTasks}/${message.totalTasks} tasks · ${message.leadCount} leads found.`);
+            if(message.status==="completed"||message.status==="partial"){stopBrowserWorker();open(campaignId).catch(()=>{});refresh().catch(()=>{});}
+          }else if(message.type==="finished"){
+            const remaining=(browserWorkerRef.current||[]).filter(item=>item!==worker);
+            browserWorkerRef.current=remaining;
+            if(!remaining.length){setBrowserWorkerActive(false);open(campaignId).catch(()=>{});refresh().catch(()=>{});}
+          }else if(message.type==="error"){
+            setError(message.message||"Browser worker encountered an error.");
+          }
+        };
+        worker.onerror=event=>{
+          setError(event.message||"Browser worker failed.");
+          const remaining=(browserWorkerRef.current||[]).filter(item=>item!==worker);
+          browserWorkerRef.current=remaining;
+          if(!remaining.length)setBrowserWorkerActive(false);
+          try{worker.terminate();}catch{}
+        };
+        worker.postMessage({type:"start",campaignId,token:getToken(),workerId:"browser-"+Date.now()+"-"+index+"-"+Math.random().toString(36).slice(2,8)});
+      }
+    }catch(error){setBrowserWorkerActive(false);setError("Could not start the browser workers: "+error.message);}
   };
-  React.useEffect(()=>()=>{if(browserWorkerRef.current){try{browserWorkerRef.current.terminate();}catch{}browserWorkerRef.current=null;}},[]);
+  React.useEffect(()=>()=>{for(const worker of (browserWorkerRef.current||[])){try{worker.terminate();}catch{}}browserWorkerRef.current=[];},[]);
   React.useEffect(()=>{
     if(detail?.campaign?.config?.researchMode==="browser"&&detail.campaign.status==="running"&&!browserWorkerRef.current&&getToken()){
       startBrowserWorker(detail.campaign.id);
