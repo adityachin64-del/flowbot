@@ -774,7 +774,7 @@ async function startBrowserResearch(campaign){
   const tasks=campaignTasks(campaign,safeJson(campaign.plan,{}));
   if(!tasks.length)throw new Error("No browser research tasks were generated.");
   const keys=browserQueueKeys(campaign.id);
-  const queueCommands=[["DEL",keys.pending,keys.processing,keys.completed,keys.total]];
+  const queueCommands=[["DEL",keys.pending,keys.processing,keys.completed,keys.total,keys.owner,keys.state]];
   for(let i=0;i<tasks.length;i++){
     const task={...tasks[i],taskId:id(),attempt:0};
     queueCommands.push(["LPUSH",keys.pending,JSON.stringify(task)]);
