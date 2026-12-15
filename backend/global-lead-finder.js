@@ -878,6 +878,13 @@ router.post("/campaigns/:id/browser/complete",async(req,res,next)=>{
     if(!task?.taskId||!workerId)return res.status(400).json({error:"Task and worker ID are required."});
     const keys=browserQueueKeys(campaign.id),raw=await redisCommand(["GET",keys.lease+task.taskId]);
     if(raw!==workerId)return res.status(409).json({error:"Task lease expired or was reassigned."});
+    const jobState=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
+    if(jobState.rows[0]?.status!=="browser_running"){
+      const processingItems=await redisCommand(["LRANGE",keys.processing,"0","-1"])||[];
+      for(const item of processingItems){try{if(JSON.parse(item).taskId===task.taskId){await redisCommand(["LREM",keys.processing,"1",item]);if(jobState.rows[0]?.status==="paused")await redisCommand(["LPUSH",keys.pending,item]);break;}}catch{}}
+      await redisCommand(["DEL",keys.lease+task.taskId]);
+      return res.status(409).json({error:"Campaign is no longer accepting browser results.",status:jobState.rows[0]?.status||"missing"});
+    }
     const outcome=req.body?.failed
       ? {found:0,results:0,failed:true}
       : await processLeadTask(campaign,task,{results:Array.isArray(req.body?.results)?req.body.results:[],pageEvidence:req.body?.pageEvidence||{},contacts:req.body?.contacts||{}});
