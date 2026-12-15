@@ -9,25 +9,25 @@ async function api(path,token,body){
   return data;
 }
 function pageText(html){
-  return String(html||"").replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi," ")
-    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi," ")
-    .replace(/<(br|\\/p|\\/div|\\/li|\\/h[1-6])\\b[^>]*>/gi," ")
+  return String(html||"").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi," ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi," ")
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6])\b[^>]*>/gi," ")
     .replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&")
     .replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'")
-    .replace(/&#(\\d+);/g,(_,n)=>String.fromCharCode(Number(n)))
-    .replace(/\\s+/g," ").trim().slice(0,6000);
+    .replace(/&#(\d+);/g,(_,n)=>String.fromCharCode(Number(n)))
+    .replace(/\s+/g," ").trim().slice(0,6000);
 }
 function pageContacts(html){
   const source=String(html||"");
-  const emails=[...new Set((source.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi)||[]).map(x=>x.toLowerCase()))].slice(0,8);
-  const phones=[...new Set([...source.matchAll(/href\\s*=\\s*["']tel:([^"']+)["']/gi)].map(m=>decodeURIComponent(m[1]).replace(/[^+\\d]/g,"")).filter(x=>/^\\+?\\d{7,15}$/.test(x)))].slice(0,5);
-  const socials=[...new Set([...source.matchAll(/href\\s*=\\s*["'](https?:\\/\\/[^"'\\s]+)["']/gi)].map(m=>m[1]).filter(x=>/(linkedin\\.com|instagram\\.com|facebook\\.com|x\\.com|twitter\\.com|youtube\\.com|tiktok\\.com)/i.test(x)))].slice(0,8);
+  const emails=[...new Set((source.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)||[]).map(x=>x.toLowerCase()))].slice(0,8);
+  const phones=[...new Set([...source.matchAll(/href\s*=\s*["']tel:([^"']+)["']/gi)].map(m=>decodeURIComponent(m[1]).replace(/[^+\d]/g,"")).filter(x=>/^\+?\d{7,15}$/.test(x)))].slice(0,5);
+  const socials=[...new Set([...source.matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s]+)["']/gi)].map(m=>m[1]).filter(x=>/(linkedin\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|youtube\.com|tiktok\.com)/i.test(x)))].slice(0,8);
   return {emails,phones,socials};
 }
 async function readPage(url,campaignId,token){
   try{
     const direct=await fetch(url,{method:"GET",credentials:"omit",redirect:"follow"});
-    if(direct.ok&&/text\\/html/i.test(direct.headers.get("content-type")||"")){
+    if(direct.ok&&/text\/html/i.test(direct.headers.get("content-type")||"")){
       const html=(await direct.text()).slice(0,500000);
       return {text:pageText(html),contacts:pageContacts(html)};
     }
@@ -51,7 +51,7 @@ async function run({campaignId,token,workerId}){
       for(const item of results){
         if(stopped)break;
         const url=String(item.link||"");
-        if(!/^https?:\\/\\//i.test(url))continue;
+        if(!/^https?:\/\//i.test(url))continue;
         try{const page=await readPage(url,campaignId,token);pageEvidence[url]=page.text;contacts[url]=page.contacts;}
         catch(error){pageEvidence[url]="";contacts[url]={emails:[],phones:[],socials:[]};}
       }
