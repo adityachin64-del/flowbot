@@ -907,7 +907,7 @@ router.post("/campaigns/:id/browser/complete",async(req,res,next)=>{
     await event(campaign.id,"browser_task_completed","Browser read and processed a Google Search task.",{taskId:task.taskId,completedTasks:completed,totalTasks:total,...outcome});
     if(done){
       await redisCommand(["SET",keys.state,status]);
-      await redisPipeline([["EXPIRE",keys.pending,"86400"],["EXPIRE",keys.processing,"86400"],["EXPIRE",keys.completed,"86400"],["EXPIRE",keys.total,"86400"],["EXPIRE",keys.owner,"86400"],["EXPIRE",keys.state,"86400"]]);
+      await redisPipeline([["EXPIRE",keys.pending,"86400"],["EXPIRE",keys.processing,"86400"],["EXPIRE",keys.completed,"86400"],["EXPIRE",keys.total,"86400"],["EXPIRE",keys.owner,"86400"],["EXPIRE",keys.state,"86400"],["EXPIRE",keys.leases,"86400"],["EXPIRE",keys.leaseOwners,"86400"]]);
     }
     res.json({ok:true,completedTasks:completed,totalTasks:total,leadCount,status,outcome});
   }catch(error){next(error);}
