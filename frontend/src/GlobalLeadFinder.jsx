@@ -317,6 +317,7 @@ Start by checking whether my requirements contain enough information to build th
     refresh().catch(e=>setError(e.message));
   };
   const handleLogout=async()=>{
+    stopBrowserWorker();
     try{await api.logout();}catch{}
     setToken(null);
     setUser(null);
