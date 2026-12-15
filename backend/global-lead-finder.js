@@ -549,8 +549,8 @@ async function autoQueueOneDraft() {
     throw error;
   }
 }
-async function processLeadTask(campaign, task) {
-  const results=await serper(task.query,task.locale);
+async function processLeadTask(campaign, task, browserData = null) {
+  const results=Array.isArray(browserData?.results)?browserData.results:await serper(task.query,task.locale);
   const candidates=[];
   for(const item of results.slice(0,10)){
     const title=norm(item.title),link=String(item.link||"");if(!title||!link)continue;
@@ -562,9 +562,11 @@ async function processLeadTask(campaign, task) {
     candidates.push({item,title,link,origin:u.origin});
   }
   const buyerMode=!!task.buyerIntent;
+  const pageEvidence=browserData?.pageEvidence||{};
+  const pageContacts=browserData?.contacts||{};
   const enriched=await Promise.all(candidates.map(async x=>buyerMode
-    ?({...x,pageEvidence:await readPublicPageEvidence(x.link),contacts:{emails:[],phones:[],socials:[]}})
-    :({...x,pageEvidence:await readPublicPageEvidence(x.link),contacts:await extractPublicContacts(x.link)})));
+    ?({...x,pageEvidence:String(pageEvidence[x.link]||await readPublicPageEvidence(x.link)),contacts:{emails:[],phones:[],socials:[]}})
+    :({...x,pageEvidence:String(pageEvidence[x.link]||await readPublicPageEvidence(x.link)),contacts:pageContacts[x.link]||await extractPublicContacts(x.link)})));
   let found=0,quotaReached=false;
   for(const x of enriched){
     const jobControl=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
@@ -739,6 +741,145 @@ async function runWorkerOnce() {
     return {worked:true,jobId:job.id,campaignId:campaign.id,taskIndex:index+1,totalTasks:tasks.length,retry:!skip,skipped:skip,error:String(error.message||error).slice(0,240)};
   }
 }
+
+async function redisCommand(command) {
+  const url=String(process.env.UPSTASH_REDIS_REST_URL||"").replace(/\/$/,"");
+  const token=String(process.env.UPSTASH_REDIS_REST_TOKEN||"");
+  if(!url||!token)throw new Error("Browser workers require UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.");
+  const response=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(command),signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw new Error("Redis request failed with HTTP "+response.status);
+  const data=await response.json();
+  if(data.error)throw new Error(String(data.error));
+  return data.result;
+}
+function browserQueueKeys(campaignId){const prefix="columbus:browser:"+campaignId;return {pending:prefix+":pending",processing:prefix+":processing",completed:prefix+":completed",total:prefix+":total",lease:prefix+":lease:"};}
+async function reclaimExpiredBrowserTasks(keys){
+  const processing=await redisCommand(["LRANGE",keys.processing,"0","99"])||[];
+  for(const raw of processing){
+    let task;try{task=JSON.parse(raw);}catch{await redisCommand(["LREM",keys.processing,"1",raw]);continue;}
+    if(!task.taskId)continue;
+    const alive=await redisCommand(["EXISTS",keys.lease+task.taskId]);
+    if(!Number(alive)) {
+      await redisCommand(["LREM",keys.processing,"1",raw]);
+      await redisCommand(["LPUSH",keys.pending,raw]);
+    }
+  }
+}
+async function startBrowserResearch(campaign){
+  if(!process.env.SERPER_API_KEY)throw new Error("Live Google Search discovery needs SERPER_API_KEY.");
+  const tasks=campaignTasks(campaign,safeJson(campaign.plan,{}));
+  if(!tasks.length)throw new Error("No browser research tasks were generated.");
+  const keys=browserQueueKeys(campaign.id);
+  await redisCommand(["DEL",keys.pending,keys.processing,keys.completed,keys.total]);
+  for(let i=0;i<tasks.length;i++){
+    const task={...tasks[i],taskId:id(),attempt:0};
+    await redisCommand(["LPUSH",keys.pending,JSON.stringify(task)]);
+  }
+  await redisCommand(["SET",keys.total,String(tasks.length)]);
+  await redisCommand(["SET",keys.completed,"0"]);
+  await store.pool.query(`INSERT INTO global_lead_jobs(id,campaign_id,status,tasks,task_index,task_attempts,attempts,next_attempt_at)
+    VALUES($1,$2,'browser_running',$3,0,0,0,now())
+    ON CONFLICT(campaign_id) DO UPDATE SET status='browser_running',tasks=EXCLUDED.tasks,task_index=0,task_attempts=0,attempts=0,next_attempt_at=now(),lease_until=NULL,last_error=''`,
+    [id(),campaign.id,JSON.stringify(tasks)]);
+  await store.pool.query("UPDATE global_lead_campaigns SET status='running',error='',config=config || '{"researchMode":"browser"}'::jsonb,progress=$2,updated_at=now() WHERE id=$1",
+    [campaign.id,JSON.stringify({completedTasks:0,totalTasks:tasks.length,mode:"browser"})]);
+  await event(campaign.id,"browser_workers_started","Browser-based research queue started. Google results will be read by connected user browsers.",{totalTasks:tasks.length});
+  return {status:"running",totalTasks:tasks.length,mode:"browser"};
+}
+router.post("/campaigns/:id/browser/start",async(req,res,next)=>{
+  try{
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const quota=await getLeadQuota(req.user.id);
+    if(quota.remaining<=0)return res.status(403).json({error:"You are out of lead credits.",code:"GLOBAL_LEAD_QUOTA_REACHED",quota});
+    if(!safeJson(campaign.plan,{}).countries?.length)return res.status(409).json({error:"Prepare the campaign before starting browser research."});
+    const existing=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
+    if(["queued","running","browser_running"].includes(existing.rows[0]?.status))return res.status(409).json({error:"This campaign already has an active research job."});
+    const result=await startBrowserResearch(campaign);
+    res.status(202).json(result);
+  }catch(error){next(error);}
+});
+router.post("/campaigns/:id/browser/claim",async(req,res,next)=>{
+  try{
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const state=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
+    if(!["browser_running"].includes(state.rows[0]?.status))return res.json({task:null,status:state.rows[0]?.status||"idle"});
+    const keys=browserQueueKeys(campaign.id);
+    await reclaimExpiredBrowserTasks(keys);
+    const raw=await redisCommand(["RPOPLPUSH",keys.pending,keys.processing]);
+    if(!raw)return res.json({task:null,status:"idle"});
+    const task=JSON.parse(raw);
+    const workerId=String(req.body?.workerId||"").slice(0,100)||id();
+    await redisCommand(["SET",keys.lease+task.taskId,workerId,"EX","45"]);
+    res.json({task,workerId,leaseSeconds:45});
+  }catch(error){next(error);}
+});
+router.post("/campaigns/:id/browser/heartbeat",async(req,res,next)=>{
+  try{
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const taskId=String(req.body?.taskId||"").slice(0,100),workerId=String(req.body?.workerId||"").slice(0,100);
+    if(!taskId||!workerId)return res.status(400).json({error:"taskId and workerId are required."});
+    const keys=browserQueueKeys(campaign.id),current=await redisCommand(["GET",keys.lease+taskId]);
+    if(current!==workerId)return res.status(409).json({error:"Worker lease expired or was reassigned."});
+    await redisCommand(["EXPIRE",keys.lease+taskId,"45"]);
+    res.json({ok:true,leaseSeconds:45});
+  }catch(error){next(error);}
+});
+router.post("/campaigns/:id/browser/search",async(req,res,next)=>{
+  try{
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const query=norm(req.body?.query);
+    if(!query)return res.status(400).json({error:"Search query is required."});
+    const results=await serper(query,String(req.body?.locale||"us"));
+    res.json({results:results.slice(0,10)});
+  }catch(error){next(error);}
+});
+router.post("/campaigns/:id/browser/proxy",async(req,res,next)=>{
+  try{
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const url=String(req.body?.url||"");
+    let target;try{target=new URL(url);}catch{return res.status(400).json({error:"A valid page URL is required."});}
+    if(!["http:","https:"].includes(target.protocol)||privateHost(target.hostname)||target.username||target.password)return res.status(400).json({error:"Unsupported page URL."});
+    const response=await fetch(target.href,{redirect:"manual",signal:AbortSignal.timeout(9000),headers:{"User-Agent":"FlowBotBrowserResearch/1.0 (+https://flochatbot.com)"}});
+    if(!response.ok||!/^text\/html/i.test(response.headers.get("content-type")||""))return res.status(422).json({error:"The page did not return readable HTML.",status:response.status});
+    const html=(await response.text()).slice(0,500000);
+    res.json({html,url:target.href});
+  }catch(error){next(error);}
+});
+router.post("/campaigns/:id/browser/complete",async(req,res,next)=>{
+  try{
+    await ensureTables();
+    const campaign=await getCampaign(req.params.id,req.user.id);
+    if(!campaign)return res.status(404).json({error:"Campaign not found."});
+    const task=req.body?.task,workerId=String(req.body?.workerId||"").slice(0,100);
+    if(!task?.taskId||!workerId)return res.status(400).json({error:"Task and worker ID are required."});
+    const keys=browserQueueKeys(campaign.id),raw=await redisCommand(["GET",keys.lease+task.taskId]);
+    if(raw!==workerId)return res.status(409).json({error:"Task lease expired or was reassigned."});
+    const outcome=await processLeadTask(campaign,task,{results:Array.isArray(req.body?.results)?req.body.results:[],pageEvidence:req.body?.pageEvidence||{},contacts:req.body?.contacts||{}});
+    const serialized=await redisCommand(["LRANGE",keys.processing,"0","-1"])||[];
+    for(const item of serialized){try{if(JSON.parse(item).taskId===task.taskId){await redisCommand(["LREM",keys.processing,"1",item]);break;}}catch{}}
+    await redisCommand(["DEL",keys.lease+task.taskId]);
+    const completed=Number(await redisCommand(["INCR",keys.completed])||0),total=Number(await redisCommand(["GET",keys.total])||0);
+    const leadCountResult=await store.pool.query("SELECT count(*)::int AS count FROM global_leads WHERE campaign_id=$1",[campaign.id]);
+    const leadCount=Number(leadCountResult.rows[0]?.count||0),config=safeJson(campaign.config,{});
+    const targetCount=Math.max(1,Math.min(10000,Number(config.targetCount)||100));
+    const done=completed>=total||leadCount>=targetCount;
+    const status=done?(leadCount>=targetCount?"completed":"partial"):"browser_running";
+    await store.pool.query("UPDATE global_lead_jobs SET task_index=$2,status=$3,lease_until=NULL,updated_at=now() WHERE campaign_id=$1",[campaign.id,completed,status]);
+    await store.pool.query("UPDATE global_lead_campaigns SET status=$2,progress=$3,updated_at=now() WHERE id=$1",
+      [campaign.id,status==="browser_running"?"running":status,JSON.stringify({completedTasks:completed,totalTasks:total,leadCount,targetCount,mode:"browser"})]);
+    await event(campaign.id,"browser_task_completed","Browser read and processed a Google Search task.",{taskId:task.taskId,completedTasks:completed,totalTasks:total,...outcome});
+    res.json({ok:true,completedTasks:completed,totalTasks:total,leadCount,status,outcome});
+  }catch(error){next(error);}
+});
+
 async function getCampaign(campaignId, userId) {
   const r = await store.pool.query("SELECT * FROM global_lead_campaigns WHERE id=$1 AND user_id=$2", [campaignId,userId]);
   return r.rows[0] || null;
@@ -815,21 +956,23 @@ router.post("/campaigns/:id/run", async (req,res,next) => {
 });
 router.post("/campaigns/:id/pause",async(req,res,next)=>{
   try{await ensureTables();const c=await getCampaign(req.params.id,req.user.id);if(!c)return res.status(404).json({error:"Campaign not found."});
-    const r=await store.pool.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE campaign_id=$1 AND status IN ('queued','running') RETURNING id",[c.id]);
+    const r=await store.pool.query("UPDATE global_lead_jobs SET status='paused',lease_until=NULL,updated_at=now() WHERE campaign_id=$1 AND status IN ('queued','running','browser_running') RETURNING id",[c.id]);
     if(!r.rowCount)return res.status(409).json({error:"No active job to pause."});
     await store.pool.query("UPDATE global_lead_campaigns SET status='paused',updated_at=now() WHERE id=$1",[c.id]);await event(c.id,"agent_paused","Background research paused. Its checkpoint is preserved.",{});res.json({status:"paused"});
   }catch(e){next(e);}
 });
 router.post("/campaigns/:id/resume",async(req,res,next)=>{
   try{await ensureTables();const c=await getCampaign(req.params.id,req.user.id);if(!c)return res.status(404).json({error:"Campaign not found."});
-    const r=await store.pool.query("UPDATE global_lead_jobs SET status='queued',lease_until=NULL,next_attempt_at=now(),updated_at=now() WHERE campaign_id=$1 AND status='paused' RETURNING id,task_index,tasks",[c.id]);
-    if(!r.rowCount)return res.status(409).json({error:"No paused job to resume."});
-    await store.pool.query("UPDATE global_lead_campaigns SET status='queued',updated_at=now() WHERE id=$1",[c.id]);await event(c.id,"agent_resumed","Background research resumed from its saved checkpoint.",{});res.json({status:"queued",completedTasks:r.rows[0].task_index,totalTasks:safeJson(r.rows[0].tasks,[]).length});
+    const prior=await store.pool.query("SELECT tasks FROM global_lead_jobs WHERE campaign_id=$1 AND status='paused'",[c.id]);
+    if(!prior.rowCount)return res.status(409).json({error:"No paused job to resume."});
+    const browserMode=String(safeJson(c.config,{}).researchMode||"")==="browser";
+    const r=await store.pool.query("UPDATE global_lead_jobs SET status=$2,lease_until=NULL,next_attempt_at=now(),updated_at=now() WHERE campaign_id=$1 AND status='paused' RETURNING id,task_index,tasks",[c.id,browserMode?"browser_running":"queued"]);
+    await store.pool.query("UPDATE global_lead_campaigns SET status='running',updated_at=now() WHERE id=$1",[c.id]);await event(c.id,"agent_resumed","Background research resumed from its saved checkpoint.",{});res.json({status:browserMode?"running":"queued",completedTasks:r.rows[0].task_index,totalTasks:safeJson(r.rows[0].tasks,[]).length});
   }catch(e){next(e);}
 });
 router.post("/campaigns/:id/cancel",async(req,res,next)=>{
   try{await ensureTables();const c=await getCampaign(req.params.id,req.user.id);if(!c)return res.status(404).json({error:"Campaign not found."});
-    const r=await store.pool.query("UPDATE global_lead_jobs SET status='cancelled',lease_until=NULL,updated_at=now() WHERE campaign_id=$1 AND status IN ('queued','running','paused') RETURNING id",[c.id]);
+    const r=await store.pool.query("UPDATE global_lead_jobs SET status='cancelled',lease_until=NULL,updated_at=now() WHERE campaign_id=$1 AND status IN ('queued','running','browser_running','paused') RETURNING id",[c.id]);
     if(!r.rowCount)return res.status(409).json({error:"No active job to cancel."});
     await store.pool.query("UPDATE global_lead_campaigns SET status='cancelled',updated_at=now() WHERE id=$1",[c.id]);await event(c.id,"agent_cancelled","Background research cancelled. Already saved leads remain available.",{});res.json({status:"cancelled"});
   }catch(e){next(e);}
