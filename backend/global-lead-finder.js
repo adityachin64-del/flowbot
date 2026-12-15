@@ -743,6 +743,17 @@ async function runWorkerOnce() {
 }
 
 router.use(auth.requireAuth);
+async function redisPipeline(commands) {
+  const url=String(process.env.UPSTASH_REDIS_REST_URL||"").replace(/\/$/,"");
+  const token=String(process.env.UPSTASH_REDIS_REST_TOKEN||"");
+  if(!url||!token)throw new Error("Browser workers require UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.");
+  const response=await fetch(url+"/pipeline",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(commands),signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new Error("Redis pipeline failed with HTTP "+response.status);
+  const data=await response.json();
+  const failed=(Array.isArray(data)?data:[]).find(x=>x.error);
+  if(failed)throw new Error(String(failed.error));
+  return data;
+}
 async function redisCommand(command) {
   const url=String(process.env.UPSTASH_REDIS_REST_URL||"").replace(/\/$/,"");
   const token=String(process.env.UPSTASH_REDIS_REST_TOKEN||"");
@@ -771,13 +782,13 @@ async function startBrowserResearch(campaign){
   const tasks=campaignTasks(campaign,safeJson(campaign.plan,{}));
   if(!tasks.length)throw new Error("No browser research tasks were generated.");
   const keys=browserQueueKeys(campaign.id);
-  await redisCommand(["DEL",keys.pending,keys.processing,keys.completed,keys.total]);
+  const queueCommands=[["DEL",keys.pending,keys.processing,keys.completed,keys.total]];
   for(let i=0;i<tasks.length;i++){
     const task={...tasks[i],taskId:id(),attempt:0};
-    await redisCommand(["LPUSH",keys.pending,JSON.stringify(task)]);
+    queueCommands.push(["LPUSH",keys.pending,JSON.stringify(task)]);
   }
-  await redisCommand(["SET",keys.total,String(tasks.length)]);
-  await redisCommand(["SET",keys.completed,"0"]);
+  queueCommands.push(["SET",keys.total,String(tasks.length)],["SET",keys.completed,"0"]);
+  await redisPipeline(queueCommands);
   await store.pool.query(`INSERT INTO global_lead_jobs(id,campaign_id,status,tasks,task_index,task_attempts,attempts,next_attempt_at)
     VALUES($1,$2,'browser_running',$3,0,0,0,now())
     ON CONFLICT(campaign_id) DO UPDATE SET status='browser_running',tasks=EXCLUDED.tasks,task_index=0,task_attempts=0,attempts=0,next_attempt_at=now(),lease_until=NULL,last_error=''`,
@@ -813,6 +824,10 @@ router.post("/campaigns/:id/browser/claim",async(req,res,next)=>{
     const raw=await redisCommand(["RPOPLPUSH",keys.pending,keys.processing]);
     if(!raw)return res.json({task:null,status:"idle"});
     const task=JSON.parse(raw);
+    task.attempt=Number(task.attempt||0)+1;
+    const leasedRaw=JSON.stringify(task);
+    await redisCommand(["LREM",keys.processing,"1",raw]);
+    await redisCommand(["LPUSH",keys.processing,leasedRaw]);
     const workerId=String(req.body?.workerId||"").slice(0,100)||id();
     await redisCommand(["SET",keys.lease+task.taskId,workerId,"EX","45"]);
     res.json({task,workerId,leaseSeconds:45});
@@ -863,7 +878,9 @@ router.post("/campaigns/:id/browser/complete",async(req,res,next)=>{
     if(!task?.taskId||!workerId)return res.status(400).json({error:"Task and worker ID are required."});
     const keys=browserQueueKeys(campaign.id),raw=await redisCommand(["GET",keys.lease+task.taskId]);
     if(raw!==workerId)return res.status(409).json({error:"Task lease expired or was reassigned."});
-    const outcome=await processLeadTask(campaign,task,{results:Array.isArray(req.body?.results)?req.body.results:[],pageEvidence:req.body?.pageEvidence||{},contacts:req.body?.contacts||{}});
+    const outcome=req.body?.failed
+      ? {found:0,results:0,failed:true}
+      : await processLeadTask(campaign,task,{results:Array.isArray(req.body?.results)?req.body.results:[],pageEvidence:req.body?.pageEvidence||{},contacts:req.body?.contacts||{}});
     const serialized=await redisCommand(["LRANGE",keys.processing,"0","-1"])||[];
     for(const item of serialized){try{if(JSON.parse(item).taskId===task.taskId){await redisCommand(["LREM",keys.processing,"1",item]);break;}}catch{}}
     await redisCommand(["DEL",keys.lease+task.taskId]);
