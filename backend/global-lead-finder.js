@@ -774,7 +774,7 @@ async function redisCommand(command) {
   if(data.error)throw new Error(String(data.error));
   return data.result;
 }
-function browserQueueKeys(campaignId){const prefix="columbus:browser:"+campaignId;return {pending:prefix+":pending",processing:prefix+":processing",completed:prefix+":completed",total:prefix+":total",owner:prefix+":owner",state:prefix+":state",leases:prefix+":leases",leaseOwners:prefix+":lease-owners"};}
+function browserQueueKeys(campaignId){const prefix="columbus:browser:{"+campaignId+"}";return {pending:prefix+":pending",processing:prefix+":processing",completed:prefix+":completed",total:prefix+":total",owner:prefix+":owner",state:prefix+":state",leases:prefix+":leases",leaseOwners:prefix+":lease-owners"};}
 async function reclaimExpiredBrowserTasks(keys){
   const script=`local expired=redis.call('ZRANGEBYSCORE',KEYS[3],'-inf',ARGV[1]); local rows=redis.call('LRANGE',KEYS[1],0,-1); local moved=0; for _,taskId in ipairs(expired) do for _,raw in ipairs(rows) do local ok,task=pcall(cjson.decode,raw); if ok and task.taskId==taskId then redis.call('LREM',KEYS[1],1,raw); redis.call('LPUSH',KEYS[2],raw); moved=moved+1; break end end; redis.call('ZREM',KEYS[3],taskId); redis.call('HDEL',KEYS[4],taskId); end; return moved`;
   return redisCommand(["EVAL",script,"4",keys.processing,keys.pending,keys.leases,keys.leaseOwners,String(Date.now())]);
