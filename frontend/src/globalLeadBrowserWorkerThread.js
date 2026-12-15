@@ -42,7 +42,7 @@ async function run({campaignId,token,workerId}){
     let claim;
     try{claim=await api("/api/global-leads/campaigns/"+encodeURIComponent(campaignId)+"/browser/claim",token,{workerId});}
     catch(error){post("error",{message:error.message});await sleep(3000);continue;}
-    if(!claim.task){if(["completed","partial","cancelled","paused"].includes(claim.status)){post("finished",{status:claim.status});break;}await sleep(1400);continue;}
+    if(!claim.task){if(["completed","partial","cancelled","paused"].includes(claim.status)){post("finished",{status:claim.status});break;}await sleep(3500);continue;}
     activeTask=claim.task;
     const heartbeat=setInterval(()=>api("/api/global-leads/campaigns/"+encodeURIComponent(campaignId)+"/browser/heartbeat",token,{taskId:activeTask.taskId,workerId}).catch(()=>{}),12000);
     try{
