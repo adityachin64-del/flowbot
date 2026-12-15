@@ -574,9 +574,14 @@ async function processLeadTask(campaign, task, browserData = null) {
   const buyerMode=!!task.buyerIntent;
   const pageEvidence=browserData?.pageEvidence||{};
   const pageContacts=browserData?.contacts||{};
-  const enriched=await Promise.all(candidates.map(async x=>buyerMode
-    ?({...x,pageEvidence:String(pageEvidence[x.link]||await readPublicPageEvidence(x.link)),contacts:{emails:[],phones:[],socials:[]}})
-    :({...x,pageEvidence:String(pageEvidence[x.link]||await readPublicPageEvidence(x.link)),contacts:pageContacts[x.link]?normalizeBrowserContacts(x.link,pageContacts[x.link]):await extractPublicContacts(x.link)})));
+  const enriched=await Promise.all(candidates.map(async x=>{
+    const browserRead=!!browserData&&Object.prototype.hasOwnProperty.call(pageEvidence,x.link);
+    const browserContacts=!!browserData&&Object.prototype.hasOwnProperty.call(pageContacts,x.link);
+    const evidence=browserRead?String(pageEvidence[x.link]||""):await readPublicPageEvidence(x.link);
+    const contacts=buyerMode?{emails:[],phones:[],socials:[]}:browserContacts
+      ?normalizeBrowserContacts(x.link,pageContacts[x.link]):await extractPublicContacts(x.link);
+    return {...x,pageEvidence:evidence,contacts};
+  }));
   let found=0,quotaReached=false;
   for(const x of enriched){
     const jobControl=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
