@@ -742,6 +742,7 @@ async function runWorkerOnce() {
   }
 }
 
+router.use(auth.requireAuth);
 async function redisCommand(command) {
   const url=String(process.env.UPSTASH_REDIS_REST_URL||"").replace(/\/$/,"");
   const token=String(process.env.UPSTASH_REDIS_REST_TOKEN||"");
@@ -885,7 +886,6 @@ async function getCampaign(campaignId, userId) {
   return r.rows[0] || null;
 }
 
-router.use(auth.requireAuth);
 router.get("/campaigns", async (req,res,next) => {
   try {
     await ensureTables();
