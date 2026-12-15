@@ -894,6 +894,7 @@ router.post("/campaigns/:id/browser/complete",async(req,res,next)=>{
     await store.pool.query("UPDATE global_lead_campaigns SET status=$2,progress=$3,updated_at=now() WHERE id=$1",
       [campaign.id,status==="browser_running"?"running":status,JSON.stringify({completedTasks:completed,totalTasks:total,leadCount,targetCount,mode:"browser"})]);
     await event(campaign.id,"browser_task_completed","Browser read and processed a Google Search task.",{taskId:task.taskId,completedTasks:completed,totalTasks:total,...outcome});
+    if(done)await redisPipeline([["EXPIRE",keys.pending,"86400"],["EXPIRE",keys.processing,"86400"],["EXPIRE",keys.completed,"86400"],["EXPIRE",keys.total,"86400"]]);
     res.json({ok:true,completedTasks:completed,totalTasks:total,leadCount,status,outcome});
   }catch(error){next(error);}
 });
@@ -991,7 +992,9 @@ router.post("/campaigns/:id/cancel",async(req,res,next)=>{
   try{await ensureTables();const c=await getCampaign(req.params.id,req.user.id);if(!c)return res.status(404).json({error:"Campaign not found."});
     const r=await store.pool.query("UPDATE global_lead_jobs SET status='cancelled',lease_until=NULL,updated_at=now() WHERE campaign_id=$1 AND status IN ('queued','running','browser_running','paused') RETURNING id",[c.id]);
     if(!r.rowCount)return res.status(409).json({error:"No active job to cancel."});
-    await store.pool.query("UPDATE global_lead_campaigns SET status='cancelled',updated_at=now() WHERE id=$1",[c.id]);await event(c.id,"agent_cancelled","Background research cancelled. Already saved leads remain available.",{});res.json({status:"cancelled"});
+    await store.pool.query("UPDATE global_lead_campaigns SET status='cancelled',updated_at=now() WHERE id=$1",[c.id]);
+    if(safeJson(c.config,{}).researchMode==="browser"){const keys=browserQueueKeys(c.id);await redisCommand(["DEL",keys.pending,keys.processing,keys.completed,keys.total]);}
+    await event(c.id,"agent_cancelled","Background research cancelled. Already saved leads remain available.",{});res.json({status:"cancelled"});
   }catch(e){next(e);}
 });
 router.post("/campaigns/:id/retry-failed",async(req,res,next)=>{
