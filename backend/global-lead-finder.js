@@ -377,11 +377,11 @@ function extractSearchContacts(items) {
 }
 function normalizeBrowserContacts(url, contacts) {
   try {
-    const host=new URL(url).hostname.toLowerCase().replace(/^www\\./,"");
+    const host=new URL(url).hostname.toLowerCase().replace(/^www\./,"");
     const emails=[...new Set((Array.isArray(contacts?.emails)?contacts.emails:[]).map(x=>String(x||"").toLowerCase().trim())
-      .filter(x=>/^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$/i.test(x)&&((x.split("@")[1]||"")===host||(x.split("@")[1]||"").endsWith("."+host))))].slice(0,8);
-    const phones=[...new Set((Array.isArray(contacts?.phones)?contacts.phones:[]).map(x=>String(x||"").replace(/[^+\\d]/g,"")).filter(x=>/^\\+?\\d{7,15}$/.test(x)))].slice(0,5);
-    const socials=[...new Set((Array.isArray(contacts?.socials)?contacts.socials:[]).map(String).filter(x=>/^https?:\\/\\//i.test(x)&&/(linkedin\\.com|instagram\\.com|facebook\\.com|x\\.com|twitter\\.com|youtube\\.com|tiktok\\.com)/i.test(x)))].slice(0,8);
+      .filter(x=>/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(x)&&((x.split("@")[1]||"")===host||(x.split("@")[1]||"").endsWith("."+host))))].slice(0,8);
+    const phones=[...new Set((Array.isArray(contacts?.phones)?contacts.phones:[]).map(x=>String(x||"").replace(/[^+\d]/g,"")).filter(x=>/^\+?\d{7,15}$/.test(x)))].slice(0,5);
+    const socials=[...new Set((Array.isArray(contacts?.socials)?contacts.socials:[]).map(String).filter(x=>/^https?:\/\//i.test(x)&&/(linkedin\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|youtube\.com|tiktok\.com)/i.test(x)))].slice(0,8);
     return {emails,phones,socials};
   } catch { return {emails:[],phones:[],socials:[]}; }
 }
