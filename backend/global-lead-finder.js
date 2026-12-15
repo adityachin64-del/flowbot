@@ -793,8 +793,8 @@ async function startBrowserResearch(campaign){
     VALUES($1,$2,'browser_running',$3,0,0,0,now())
     ON CONFLICT(campaign_id) DO UPDATE SET status='browser_running',tasks=EXCLUDED.tasks,task_index=0,task_attempts=0,attempts=0,next_attempt_at=now(),lease_until=NULL,last_error=''`,
     [id(),campaign.id,JSON.stringify(tasks)]);
-  await store.pool.query("UPDATE global_lead_campaigns SET status='running',error='',config=config || '{"researchMode":"browser"}'::jsonb,progress=$2,updated_at=now() WHERE id=$1",
-    [campaign.id,JSON.stringify({completedTasks:0,totalTasks:tasks.length,mode:"browser"})]);
+  await store.pool.query("UPDATE global_lead_campaigns SET status='running',error='',config=config || $3::jsonb,progress=$2,updated_at=now() WHERE id=$1",
+    [campaign.id,JSON.stringify({completedTasks:0,totalTasks:tasks.length,mode:"browser"}),JSON.stringify({researchMode:"browser"})]);
   await event(campaign.id,"browser_workers_started","Browser-based research queue started. Google results will be read by connected user browsers.",{totalTasks:tasks.length});
   return {status:"running",totalTasks:tasks.length,mode:"browser"};
 }
