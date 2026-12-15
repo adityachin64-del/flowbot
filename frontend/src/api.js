@@ -118,6 +118,7 @@ export const api = {
   createGlobalLeadCampaign: (body) => send("/api/global-leads/campaigns", "POST", body).then(j),
   planGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/plan`, "POST", {}).then(j),
   runGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/run`, "POST", {}).then(j),
+  startGlobalLeadBrowserCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/browser/start`, "POST", {}).then(j),
   pauseGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/pause`, "POST", {}).then(j),
   resumeGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/resume`, "POST", {}).then(j),
   cancelGlobalLeadCampaign: (id) => send(`/api/global-leads/campaigns/${encodeURIComponent(id)}/cancel`, "POST", {}).then(j),

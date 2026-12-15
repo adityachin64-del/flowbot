@@ -1,6 +1,7 @@
 import React from "react";
 import { api, getToken, setToken } from "./api.js";
 import AuthPage from "./Auth.jsx";
+import { createGlobalLeadBrowserWorker } from "./globalLeadBrowserWorker.js";
 
 const RAZORPAY_SCRIPT = "https://checkout.razorpay.com/v1/checkout.js";
 function loadRazorpay() {
@@ -230,6 +231,54 @@ Start by checking whether my requirements contain enough information to build th
   const [purchaseOpen,setPurchaseOpen]=React.useState(false);
   const [purchaseBusy,setPurchaseBusy]=React.useState("");
   const [purchaseError,setPurchaseError]=React.useState("");
+  const [browserWorkerActive,setBrowserWorkerActive]=React.useState(false);
+  const browserWorkerRef=React.useRef(null);
+  const stopBrowserWorker=()=>{
+    const workers=Array.isArray(browserWorkerRef.current)?browserWorkerRef.current:[];
+    for(const worker of workers){try{worker.postMessage({type:"stop"});worker.terminate();}catch{}}
+    browserWorkerRef.current=[];
+    setBrowserWorkerActive(false);
+  };
+  const startBrowserWorker=(campaignId)=>{
+    if(!campaignId||(browserWorkerRef.current||[]).length)return;
+    try{
+      const count=Number(navigator.hardwareConcurrency||2)>=4?2:1;
+      const workers=[];
+      browserWorkerRef.current=workers;
+      setBrowserWorkerActive(true);
+      for(let index=0;index<count;index++){
+        const worker=createGlobalLeadBrowserWorker();
+        workers.push(worker);
+        worker.onmessage=event=>{
+          const message=event.data||{};
+          if(message.type==="progress"){
+            setNotice(`Browser research: ${message.completedTasks}/${message.totalTasks} tasks · ${message.leadCount} leads found.`);
+            if(message.status==="completed"||message.status==="partial"){stopBrowserWorker();open(campaignId).catch(()=>{});refresh().catch(()=>{});}
+          }else if(message.type==="finished"){
+            const remaining=(browserWorkerRef.current||[]).filter(item=>item!==worker);
+            browserWorkerRef.current=remaining;
+            if(!remaining.length){setBrowserWorkerActive(false);open(campaignId).catch(()=>{});refresh().catch(()=>{});}
+          }else if(message.type==="error"){
+            setError(message.message||"Browser worker encountered an error.");
+          }
+        };
+        worker.onerror=event=>{
+          setError(event.message||"Browser worker failed.");
+          const remaining=(browserWorkerRef.current||[]).filter(item=>item!==worker);
+          browserWorkerRef.current=remaining;
+          if(!remaining.length)setBrowserWorkerActive(false);
+          try{worker.terminate();}catch{}
+        };
+        worker.postMessage({type:"start",campaignId,token:getToken(),workerId:"browser-"+Date.now()+"-"+index+"-"+Math.random().toString(36).slice(2,8)});
+      }
+    }catch(error){setBrowserWorkerActive(false);setError("Could not start the browser workers: "+error.message);}
+  };
+  React.useEffect(()=>()=>{for(const worker of (browserWorkerRef.current||[])){try{worker.terminate();}catch{}}browserWorkerRef.current=[];},[]);
+  React.useEffect(()=>{
+    if(detail?.campaign?.config?.researchMode==="browser"&&detail.campaign.status==="running"&&!(browserWorkerRef.current||[]).length&&getToken()){
+      startBrowserWorker(detail.campaign.id);
+    }
+  },[detail?.campaign?.id,detail?.campaign?.status]);
   const maxTargetCount=10000;
   const buyerMode=/\b(flat|flats|apartment|apartments|2bhk|3bhk|property|properties|home buyer|house buyer|buy a home|buying a home|purchase a flat|real estate buyer)\b/i.test(detail?.campaign?.sop||sop);
   const refresh=async()=>{
@@ -268,6 +317,7 @@ Start by checking whether my requirements contain enough information to build th
     refresh().catch(e=>setError(e.message));
   };
   const handleLogout=async()=>{
+    stopBrowserWorker();
     try{await api.logout();}catch{}
     setToken(null);
     setUser(null);
@@ -291,7 +341,11 @@ Start by checking whether my requirements contain enough information to build th
     await refresh();await open(r.campaign.id);setNotice("Campaign created. Your campaign is ready.");
   }catch(e){setError(e.message);}finally{setBusy("");}};
   const plan=async()=>{setBusy("plan");setError("");setNotice("");try{await api.planGlobalLeadCampaign(active);await Promise.all([open(active),refresh()]);setNotice("Campaign prepared successfully. You can start finding leads now.");}catch(e){setError(e.message);}finally{setBusy("");}};
-  const run=async()=>{setBusy("run");setError("");setNotice("");try{const r=await api.runGlobalLeadCampaign(active);await open(active);await refresh();setNotice(`Your campaign has started. You can return here anytime to check its progress.`);}catch(e){setError(e.message);}finally{setBusy("");}};
+  const run=async()=>{setBusy("run");setError("");setNotice("");try{
+    const r=await api.startGlobalLeadBrowserCampaign(active);
+    await open(active);await refresh();startBrowserWorker(active);
+    setNotice(`Browser research started. Keep this Columbus Leads tab open while it reads Google Search results and business websites.`);
+  }catch(e){setError(e.message);}finally{setBusy("");}};
   const downloadBuyerExcel=async()=>{setBuyerExportBusy(true);setError("");try{
     const blob=await api.downloadBuyerIntentExcel(active);
     const url=window.URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="columbus-leads-buyer-intent.xlsx";document.body.appendChild(a);a.click();a.remove();window.URL.revokeObjectURL(url);
@@ -341,7 +395,13 @@ Start by checking whether my requirements contain enough information to build th
       checkout.open();
     }catch(e){setPurchaseBusy("");setPurchaseError(e.message);}
   };
-  const jobAction=async(action)=>{setBusy(action);setError("");setNotice("");try{await api[action](active);await open(active);await refresh();setNotice(action==="pauseGlobalLeadCampaign"?"Research paused; checkpoint saved.":action==="resumeGlobalLeadCampaign"?"Research resumed from its saved checkpoint.":"Research stopped permanently; already saved leads are retained.");}catch(e){setError(e.message);}finally{setBusy("");}};
+  const jobAction=async(action)=>{setBusy(action);setError("");setNotice("");try{
+    if(action==="pauseGlobalLeadCampaign"||action==="cancelGlobalLeadCampaign")stopBrowserWorker();
+    await api[action](active);
+    await open(active);await refresh();
+    if(action==="resumeGlobalLeadCampaign"&&detail?.campaign?.config?.researchMode==="browser")startBrowserWorker(active);
+    setNotice(action==="pauseGlobalLeadCampaign"?"Research paused; checkpoint saved.":action==="resumeGlobalLeadCampaign"?"Research resumed from its saved checkpoint.":"Research stopped permanently; already saved leads are retained.");
+  }catch(e){setError(e.message);}finally{setBusy("");}};
   return <div className="fbw-page" style={{maxWidth:1320,margin:"0 auto",paddingBottom:36}}>
     <div style={{position:"relative",overflow:"hidden",borderRadius:20,padding:"26px 28px",marginBottom:18,background:"linear-gradient(120deg,#073b2b 0%,#0b6546 58%,#13845a 100%)",color:"#fff",boxShadow:"0 12px 32px rgba(8,75,49,.16)"}}>
       <div style={{position:"absolute",width:220,height:220,borderRadius:"50%",right:-55,top:-105,background:"rgba(255,255,255,.08)"}}/>
@@ -458,11 +518,12 @@ Start by checking whether my requirements contain enough information to build th
       <div style={{display:"grid",gap:11}}><div className="fbw-loader-line" style={{width:"42%",height:18}}/><div className="fbw-loader-line" style={{width:"68%"}}/><div className="fbw-loader-line" style={{width:"100%",height:76,borderRadius:12}}/><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}><div className="fbw-loader-line" style={{height:66,borderRadius:10}}/><div className="fbw-loader-line" style={{height:66,borderRadius:10}}/></div><div className="fbw-loader-line" style={{height:110,borderRadius:10}}/></div>
     </section>}
     {detail&&<section style={{...card,marginTop:16}}>
-      <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><div style={{fontSize:16,fontWeight:850}}>{detail.campaign.name}</div><div style={{fontSize:10,color:"#87938a",marginTop:4}}>{detail.campaign.countries.join(", ")}</div></div><button className="fbw-secondary" disabled={!!busy} onClick={()=>open(active,leadPage)}>Refresh progress</button><div className="fbw-actions" style={{margin:0,flexWrap:"wrap"}}><button className="fbw-secondary" disabled={!!busy} onClick={plan}>{busy==="plan"?"Preparing…":"Prepare campaign"}</button><button className="fbw-primary" disabled={!!busy||!detail.campaign.plan?.countries?.length||["queued","running","paused"].includes(detail.campaign.status)} onClick={run}>{busy==="run"?"Queueing…":"Find leads →"}</button>{["queued","running"].includes(detail.campaign.status)?<><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("pauseGlobalLeadCampaign")}>Pause</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:detail.campaign.status==="paused"?<><button className="fbw-primary" disabled={!!busy} onClick={()=>jobAction("resumeGlobalLeadCampaign")}>Resume</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:null}</div></div>
+      <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><div style={{fontSize:16,fontWeight:850}}>{detail.campaign.name}</div><div style={{fontSize:10,color:"#87938a",marginTop:4}}>{detail.campaign.countries.join(", ")}</div></div><button className="fbw-secondary" disabled={!!busy} onClick={()=>open(active,leadPage)}>Refresh progress</button><div className="fbw-actions" style={{margin:0,flexWrap:"wrap"}}><button className="fbw-secondary" disabled={!!busy} onClick={plan}>{busy==="plan"?"Preparing…":"Prepare campaign"}</button><button className="fbw-primary" disabled={!!busy||!detail.campaign.plan?.countries?.length||["queued","running","paused"].includes(detail.campaign.status)} onClick={run}>{busy==="run"?"Queueing…":"Start browser research →"}</button>{["queued","running"].includes(detail.campaign.status)?<><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("pauseGlobalLeadCampaign")}>Pause</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:detail.campaign.status==="paused"?<><button className="fbw-primary" disabled={!!busy} onClick={()=>jobAction("resumeGlobalLeadCampaign")}>Resume</button><button className="fbw-secondary" disabled={!!busy} onClick={()=>jobAction("cancelGlobalLeadCampaign")}>Stop</button></>:null}</div></div>
       <div style={{marginTop:16,padding:15,borderRadius:12,background:"#f5faf7",border:"1px solid #e3efe7"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10}}><div style={{fontSize:12,fontWeight:800,color:"#234b34"}}>Campaign progress</div><span style={{fontSize:10,fontWeight:800,color:"#087447",textTransform:"capitalize"}}>{detail.campaign.status}</span></div>
         <div style={{height:7,borderRadius:10,background:"#e2ebe5",overflow:"hidden",marginTop:11}}><div style={{height:"100%",width:`${detail.campaign.progress?.totalTasks?Math.min(100,Math.round((detail.campaign.progress.completedTasks||0)/detail.campaign.progress.totalTasks*100)):detail.campaign.status==="done"?100:0}%`,background:"linear-gradient(90deg,#0b8755,#42b883)",borderRadius:10,transition:"width .3s"}}/></div>
-        <div style={{fontSize:10,color:"#819087",marginTop:7}}>Your campaign status and saved results will appear here.</div>
+        <div style={{fontSize:10,color:"#819087",marginTop:7}}>Google Search results are fetched through the configured search provider; the browser worker reads the result pages and extracts relevant evidence.</div>
+        {browserWorkerActive&&<div style={{fontSize:10,fontWeight:750,color:"#087447",marginTop:7}}>● This browser is actively researching. Keep this tab open; switching tabs may slow background processing.</div>}
       </div>
       <div className="fbw-grid fbw-grid-2" style={{marginTop:16}}>
         <div style={{background:"#f7faf8",borderRadius:10,padding:13}}><div style={{fontSize:10,color:"#87938a"}}>Leads discovered</div><div style={{fontSize:23,fontWeight:850}}>{detail.leadCount??detail.leads?.length??0}</div></div>
