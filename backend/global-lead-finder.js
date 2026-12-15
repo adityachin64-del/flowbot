@@ -375,6 +375,16 @@ function extractSearchContacts(items) {
   const addresses=[...new Set((items||[]).map(x=>String(x.snippet||"")).filter(t=>/\b(address|located at|location|street|road|avenue|boulevard|postcode|postal code|zip code|alamat|jalan|jl\.?)\b|kecamatan|kelurahan|provinsi|kode pos/i.test(t)).map(t=>t.slice(0,500)))].slice(0,5);
   return {emails,phones,addresses};
 }
+function normalizeBrowserContacts(url, contacts) {
+  try {
+    const host=new URL(url).hostname.toLowerCase().replace(/^www\\./,"");
+    const emails=[...new Set((Array.isArray(contacts?.emails)?contacts.emails:[]).map(x=>String(x||"").toLowerCase().trim())
+      .filter(x=>/^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$/i.test(x)&&((x.split("@")[1]||"")===host||(x.split("@")[1]||"").endsWith("."+host))))].slice(0,8);
+    const phones=[...new Set((Array.isArray(contacts?.phones)?contacts.phones:[]).map(x=>String(x||"").replace(/[^+\\d]/g,"")).filter(x=>/^\\+?\\d{7,15}$/.test(x)))].slice(0,5);
+    const socials=[...new Set((Array.isArray(contacts?.socials)?contacts.socials:[]).map(String).filter(x=>/^https?:\\/\\//i.test(x)&&/(linkedin\\.com|instagram\\.com|facebook\\.com|x\\.com|twitter\\.com|youtube\\.com|tiktok\\.com)/i.test(x)))].slice(0,8);
+    return {emails,phones,socials};
+  } catch { return {emails:[],phones:[],socials:[]}; }
+}
 async function enrichBusinessFromSearch(name,country,locale) {
   const query='"'+String(name||"").replace(/["\\\\]/g," ").trim()+'" "'+String(country||"").trim()+'" (email OR phone OR address OR contact)';
   const searchUrl=googleSearchUrl(String(name||"")+" "+String(country||""));
@@ -566,7 +576,7 @@ async function processLeadTask(campaign, task, browserData = null) {
   const pageContacts=browserData?.contacts||{};
   const enriched=await Promise.all(candidates.map(async x=>buyerMode
     ?({...x,pageEvidence:String(pageEvidence[x.link]||await readPublicPageEvidence(x.link)),contacts:{emails:[],phones:[],socials:[]}})
-    :({...x,pageEvidence:String(pageEvidence[x.link]||await readPublicPageEvidence(x.link)),contacts:pageContacts[x.link]||await extractPublicContacts(x.link)})));
+    :({...x,pageEvidence:String(pageEvidence[x.link]||await readPublicPageEvidence(x.link)),contacts:pageContacts[x.link]?normalizeBrowserContacts(x.link,pageContacts[x.link]):await extractPublicContacts(x.link)})));
   let found=0,quotaReached=false;
   for(const x of enriched){
     const jobControl=await store.pool.query("SELECT status FROM global_lead_jobs WHERE campaign_id=$1",[campaign.id]);
