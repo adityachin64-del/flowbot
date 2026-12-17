@@ -127,6 +127,12 @@ async function init() {
   );`);
   await pool.query(`CREATE INDEX IF NOT EXISTS human_handoff_open_idx ON human_handoff_tickets (bot_id, resolver_phone, status, id);`);
 
+  // Bot-wide pause state is persisted separately from flow drafts and survives serverless restarts.
+  await pool.query(`CREATE TABLE IF NOT EXISTS bot_pause_states (
+    bot_id TEXT PRIMARY KEY, is_paused BOOLEAN NOT NULL DEFAULT false,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );`);
+
   // auth: user accounts + bearer-token sessions; flows are owned per user
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
@@ -1762,6 +1768,19 @@ module.exports = {
       totalSessions: total.rows[0].sessions,
       nodes: Object.fromEntries(perNode.rows.map((r) => [r.node_id, { sessions: r.sessions, visits: r.visits }])),
     };
+  },
+
+  isBotPaused: async (botId) => {
+    const { rows } = await pool.query(`SELECT is_paused FROM bot_pause_states WHERE bot_id=$1`, [String(botId)]);
+    return rows[0]?.is_paused === true;
+  },
+
+  setBotPaused: async (botId, paused) => {
+    await pool.query(`INSERT INTO bot_pause_states (bot_id,is_paused,updated_at)
+      VALUES ($1,$2,now())
+      ON CONFLICT (bot_id) DO UPDATE SET is_paused=EXCLUDED.is_paused,updated_at=now()`,
+      [String(botId), paused === true]);
+    return paused === true;
   },
 
   createHandoffTicket: async (botId, sessionKey, resolverPhone, resolverName) => {
