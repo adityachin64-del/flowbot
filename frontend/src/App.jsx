@@ -2683,7 +2683,7 @@ function Builder({ user, onAuthed, onLogout }) {
                     <Field label="Owner WhatsApp number (with country code)">
                       <input style={S.input} type="tel" inputMode="tel" autoComplete="tel" placeholder="+919876543210"
                         value={selNode.config.humanHandoffPhone || ""}
-                        onChange={(e) => updateConfig(selNode.id, { humanHandoffPhone: e.target.value.replace(/[^\\d+]/g, "") })} />
+                        onChange={(e) => updateConfig(selNode.id, { humanHandoffPhone: e.target.value.replace(/[^\d+]/g, "") })} />
                     </Field>
                     <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 5 }}>
                       Send <b>#0000#</b> from this number to pause the entire bot. Send <b>#1111#</b> to resume all flows and AI replies. These commands are silently intercepted and never appear in customer chats.
