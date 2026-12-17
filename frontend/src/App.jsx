@@ -2226,7 +2226,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
                 {selNode.type === "human_handoff_resolver" && (<>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginBottom: 12, padding: 10, background: "#fff7ed", borderRadius: 8 }}>
-                    On handover, FlowBot pauses this customer’s bot and sends the resolver a WhatsApp ticket notification. To resolve, the resolver sends <b>#TICKET_ID</b> (for example <b>#12345</b>) to this bot’s WhatsApp number. The command is private, is not passed to the flow engine, and gets no bot reply. Only this configured resolver can resolve tickets created by this block.
+                    On handover, FlowBot sends the resolver a WhatsApp notification with the customer’s phone number. Send <b>stop919876543210</b> to pause that customer’s bot, or <b>restart919876543210</b> to resume it. Include the country code. Commands are handled privately and never enter the flow engine. Only the resolver number configured in this block can use them.
                   </div>
                   <Field label="Resolver Name"><input style={S.input} value={selNode.config.resolverName || ""} onChange={(e) => updateConfig(selNode.id, { resolverName: e.target.value })} /></Field>
                   <Field label="Country Code"><input style={S.input} placeholder="+91" value={selNode.config.countryCode || "+91"} onChange={(e) => updateConfig(selNode.id, { countryCode: e.target.value.replace(/[^+\d]/g, "") })} /></Field>
@@ -2686,7 +2686,6 @@ function Builder({ user, onAuthed, onLogout }) {
                         onChange={(e) => updateConfig(selNode.id, { humanHandoffPhone: e.target.value.replace(/[^\d+]/g, "") })} />
                     </Field>
                     <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 5 }}>
-                      Send <b>#0000#</b> from this number to pause the entire bot. Send <b>#1111#</b> to resume all flows and AI replies. These commands are silently intercepted and never appear in customer chats.
                     </div>
                   </div>
                 )}
