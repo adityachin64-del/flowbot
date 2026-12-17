@@ -62,7 +62,7 @@ async function requireAuth(req, res, next) {
     const token = header.startsWith("Bearer ") ? header.slice(7) : null;
     if (!token) return res.status(401).json({ error: "login required" });
     const { rows } = await store.pool.query(
-      `SELECT u.id, u.email, u.name, u.status FROM sessions s
+      `SELECT u.id, u.email, u.name, u.status, u.country_code, u.phone, u.tz_offset_minutes FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = $1 AND s.expires_at > now()`,
       [token]
@@ -72,6 +72,19 @@ async function requireAuth(req, res, next) {
     if (rows[0].status === "deletion_pending") return res.status(403).json({ error: "This account is scheduled for deletion. Log in again within 30 days to restore it." });
     req.user = rows[0];
     req.token = token;
+
+    // Keep existing sessions valid, but require phone onboarding before any
+    // authenticated product API can be used.
+    const phoneRouteAllowed =
+      (req.method === "PUT" && req.path === "/api/auth/phone") ||
+      (req.method === "GET" && req.path === "/api/auth/me") ||
+      (req.method === "POST" && (req.path === "/api/auth/logout" || req.path === "/api/auth/delete-account"));
+    if (!String(req.user.phone || "").replace(/\D/g, "") && !phoneRouteAllowed) {
+      return res.status(403).json({
+        code: "PHONE_REQUIRED",
+        error: "Please add your phone number to continue using FlowBot.",
+      });
+    }
     next();
   } catch (e) {
     next(e);
@@ -193,7 +206,7 @@ async function requestAccountDeletion(req, res) {
 }
 
 async function me(req, res) {
-  res.json({ user: req.user });
+  res.json({ user: publicUser(req.user) });
 }
 
 module.exports = { requireAuth, signup, login, googleLogin, updatePhone, logout, me, requestAccountDeletion };
