@@ -389,6 +389,7 @@ async function recordVariables(botId, channel, from, vars, profileName) {
 // excluded from all logging). When the owner has taken a conversation over
 // from the inbox (session.agentMode), the bot stays silent.
 async function runBot(flow, channel, from, text, profileName, opts = {}) {
+  if (await store.isBotPaused(flow.id)) return [];
   const key = `${flow.id}|${from}`;
   let effectivePlan = null;
   if (flow.userId) {
