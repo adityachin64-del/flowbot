@@ -7,6 +7,7 @@
 // ============================================================
 
 const CANONICAL = "https://flochatbot.com";
+const SEO_LOCALES = require("./seo-locales");
 const WHATSAPP_MINI_STORE = require("./seo-mini-store");
 const SHOPIFY_PAGE = require("./seo-shopify");
 const GLOBAL_LEAD_SEO_PAGES = require("./seo-global-lead-pages");
@@ -281,6 +282,8 @@ const CTA_BAND = `
 
 function renderPage(page) {
   const url = `${CANONICAL}${page.path}`;
+  const languageAlternates = page.path === "/" ? SEO_LOCALES.LANGUAGES.map((language) => `<link rel="alternate" hreflang="${language.code}" href="${CANONICAL}${language.path}">`).join("\\n") + `\\n<link rel="alternate" hreflang="x-default" href="${CANONICAL}/">` : "";
+  const languageNav = page.path === "/" ? `<div style="font-size:13px;color:#526b5c;margin-left:8px;white-space:nowrap">Languages: <a href="/es/">Español</a> · <a href="/hi/">हिन्दी</a> · <a href="/fr/">Français</a></div>` : "";
   const faviconHref = page.path === "/global-lead-finder" ? "/columbus-leads-favicon.svg" : "/favicon.svg";
   const jsonLd = [];
   if (page.path === "/") jsonLd.push(appJsonLd, websiteJsonLd, orgJsonLd, videoJsonLd);
@@ -306,6 +309,7 @@ function renderPage(page) {
 <title>${esc(page.title)}</title>
 <meta name="description" content="${esc(page.desc)}">
 <link rel="canonical" href="${url}">
+${languageAlternates}
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#25D366">
 <link rel="icon" type="image/svg+xml" href="${faviconHref}">
@@ -331,6 +335,7 @@ ${jsonLd.map((o) => `<script type="application/ld+json">${JSON.stringify(o)}</sc
 <header class="site"><div class="wrap">
   <a class="logo" href="/">${LOGO_SVG} FlowBot</a>
   ${NAV}
+  ${languageNav}
 </div></header>
 ${crumbs}
 <main class="wrap">
