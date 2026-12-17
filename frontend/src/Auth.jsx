@@ -500,7 +500,7 @@ export function RequiredPhoneStep({ onComplete }) {
   const submit = async (event) => {
     event.preventDefault();
     setError("");
-    const digits = phone.replace(/\\D/g, "");
+    const digits = phone.replace(/\D/g, "");
     if (digits.length < 5 || digits.length > 15) {
       setError("Please enter a valid phone number.");
       return;
