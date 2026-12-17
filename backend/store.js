@@ -143,7 +143,8 @@ async function init() {
   // Signup phone details (safe for existing databases).
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS country_code TEXT NOT NULL DEFAULT '+91';`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';`);
-  // Timezone offset from UTC in minutes (e.g. IST = 330), derived at signup from device time vs server time.
+  // Device timezone: IANA name (e.g. Asia/Kolkata) plus current UTC offset in minutes.
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS tz_name TEXT;`);
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS tz_offset_minutes INTEGER NOT NULL DEFAULT 0;`);
   // Shared account-wide Sarvam token usage counters (daily and monthly).
   await pool.query(`CREATE TABLE IF NOT EXISTS sarvam_token_usage_daily (

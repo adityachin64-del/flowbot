@@ -9,16 +9,29 @@ const store = require("./store");
 const SESSION_DAYS = 30;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/* ---------- timezone: device local time minus server UTC time ----------
-   offset = deviceLocalMs - serverNowMs. Network delay and small clock drift add
-   a few seconds of noise, so the result is rounded to the nearest 15 minutes
-   (the granularity real timezones use). Positive = ahead of UTC (IST = +330). */
-function tzOffsetFromDevice(deviceLocalMs) {
-  const n = Number(deviceLocalMs);
-  if (!Number.isFinite(n)) return 0;
-  const diffMin = (n - Date.now()) / 60000;
-  const rounded = Math.round(diffMin / 15) * 15;
-  return Math.max(-720, Math.min(840, rounded)); // valid range UTC-12 to UTC+14
+/* Capture and validate the browser's IANA timezone and UTC offset. */
+function timezoneFromRequest(body = {}) {
+  let timeZone = String(body.timeZone || "").trim().slice(0, 100);
+  if (timeZone) {
+    try { new Intl.DateTimeFormat("en-US", { timeZone }).format(); }
+    catch { timeZone = ""; }
+  }
+  let offset = Number(body.tzOffsetMinutes);
+  if (!Number.isFinite(offset)) {
+    const deviceLocalMs = Number(body.deviceLocalMs);
+    offset = Number.isFinite(deviceLocalMs) ? Math.round(((deviceLocalMs - Date.now()) / 60000) / 15) * 15 : NaN;
+  }
+  if (!Number.isInteger(offset) || offset < -720 || offset > 840) offset = null;
+  return { timeZone: timeZone || null, offset };
+}
+async function saveUserTimezone(userId, body) {
+  const { timeZone, offset } = timezoneFromRequest(body);
+  if (!timeZone && offset === null) return null;
+  const { rows } = await store.pool.query(
+    "UPDATE users SET tz_name = COALESCE($1, tz_name), tz_offset_minutes = COALESCE($2, tz_offset_minutes) WHERE id = $3 RETURNING id, email, name, country_code, phone, tz_name, tz_offset_minutes",
+    [timeZone, offset, userId]
+  );
+  return rows[0] || null;
 }
 
 /* ---------- password hashing (crypto.scrypt, salt:hash hex) ---------- */
@@ -53,7 +66,7 @@ async function createSession(userId) {
   return token;
 }
 
-const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, countryCode: u.country_code, phone: u.phone, tzOffsetMinutes: u.tz_offset_minutes });
+const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, countryCode: u.country_code, phone: u.phone, timeZone: u.tz_name || null, tzOffsetMinutes: u.tz_offset_minutes });
 
 /* ---------- middleware: attaches req.user or replies 401 ---------- */
 async function requireAuth(req, res, next) {
@@ -62,7 +75,7 @@ async function requireAuth(req, res, next) {
     const token = header.startsWith("Bearer ") ? header.slice(7) : null;
     if (!token) return res.status(401).json({ error: "login required" });
     const { rows } = await store.pool.query(
-      `SELECT u.id, u.email, u.name, u.status, u.country_code, u.phone, u.tz_offset_minutes FROM sessions s
+      `SELECT u.id, u.email, u.name, u.status, u.country_code, u.phone, u.tz_name, u.tz_offset_minutes FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = $1 AND s.expires_at > now()`,
       [token]
@@ -106,13 +119,13 @@ async function signup(req, res) {
   const existing = await store.pool.query(`SELECT 1 FROM users WHERE email = $1`, [email]);
   if (existing.rows[0]) return res.status(409).json({ error: "an account with this email already exists" });
 
-  const tzOffsetMinutes = tzOffsetFromDevice(req.body.deviceLocalMs);
+  const { timeZone, offset: tzOffsetMinutes } = timezoneFromRequest(req.body);
   const id = crypto.randomBytes(6).toString("hex");
   const passwordHash = await hashPassword(password);
   const { rows } = await store.pool.query(
-    `INSERT INTO users (id, email, name, password_hash, country_code, phone, tz_offset_minutes) VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING id, email, name, country_code, phone, tz_offset_minutes`,
-    [id, email, name || email.split("@")[0], passwordHash, countryCode, phone, tzOffsetMinutes]
+    `INSERT INTO users (id, email, name, password_hash, country_code, phone, tz_name, tz_offset_minutes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     RETURNING id, email, name, country_code, phone, tz_name, tz_offset_minutes`,
+    [id, email, name || email.split("@")[0], passwordHash, countryCode, phone, timeZone, tzOffsetMinutes ?? 0]
   );
   const token = await createSession(id);
   res.status(201).json({ token, user: publicUser(rows[0]) });
@@ -137,8 +150,9 @@ async function login(req, res) {
     await store.pool.query(`UPDATE flows SET active=COALESCE(deletion_was_active,false), deletion_was_active=NULL WHERE user_id=$1`, [user.id]);
     accountRestored = true;
   }
+  const timezoneUser = await saveUserTimezone(user.id, req.body);
   const token = await createSession(user.id);
-  res.json({ token, user: publicUser(user), accountRestored });
+  res.json({ token, user: publicUser(timezoneUser || user), accountRestored });
 }
 
 /* Google Identity Services sign-in */
@@ -173,7 +187,8 @@ async function googleLogin(req, res) {
   } catch(error) { await client.query("ROLLBACK").catch(()=>{}); if(error.code==="23505") return res.status(409).json({error:"This Google account is already linked. Please log in again."}); throw error; } finally { client.release(); }
   if(user.status==="suspended") return res.status(403).json({error:"This account is suspended. Contact FlowBot support."});
   if(user.status==="deletion_pending") { const restored=await store.pool.query("UPDATE users SET status='active',deletion_requested_at=NULL WHERE id=$1 AND status='deletion_pending' AND deletion_requested_at > now()-interval '30 days' RETURNING id",[user.id]); if(!restored.rows[0]) return res.status(403).json({error:"The 30-day recovery period has expired. This account is no longer available."}); await store.pool.query("UPDATE flows SET active=COALESCE(deletion_was_active,false),deletion_was_active=NULL WHERE user_id=$1",[user.id]); }
-  const token=await createSession(user.id); res.json({token,user:publicUser(user)});
+  const timezoneUser = await saveUserTimezone(user.id, req.body);
+  const token=await createSession(user.id); res.json({token,user:publicUser(timezoneUser || user)});
 }
 async function updatePhone(req, res) {
   const countryCode = String(req.body.countryCode || "").trim();
@@ -181,7 +196,7 @@ async function updatePhone(req, res) {
   if (!/^\+[1-9]\d{0,3}$/.test(countryCode)) return res.status(400).json({ error: "Choose a valid country calling code." });
   if (phone.length < 5 || phone.length > 15) return res.status(400).json({ error: "Please enter a valid phone number." });
   const { rows } = await store.pool.query(
-    "UPDATE users SET country_code=$1, phone=$2 WHERE id=$3 RETURNING id,email,name,country_code,phone,tz_offset_minutes",
+    "UPDATE users SET country_code=$1, phone=$2 WHERE id=$3 RETURNING id,email,name,country_code,phone,tz_name,tz_offset_minutes",
     [countryCode, phone, req.user.id]
   );
   if (!rows[0]) return res.status(404).json({ error: "Account not found." });
