@@ -1,4 +1,5 @@
 import React from "react";
+import "./workspace-responsive.css";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import PaymentSettings from "./PaymentSettings.jsx";
 import GlobalLeadFinder from "./GlobalLeadFinder.jsx";
@@ -82,6 +83,7 @@ export default function WorkspaceShell({
   bookings = [], bookingMonth = null, onChangeBookingMonth, onSetBookingStatus,
   wording = null, onSaveWording, botLanguage = "en", onChangeBotLanguage,
 }) {
+  const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const [historyByRecord, setHistoryByRecord] = React.useState({});
   const [historyBusy, setHistoryBusy] = React.useState({});
   const [learningAnswers, setLearningAnswers] = React.useState({});
@@ -108,6 +110,7 @@ export default function WorkspaceShell({
   useUiLanguage();   // re-render this shell when the site language changes
   const meta = pageMeta[page] || pageMeta.overview;
   const go = (next) => {
+    setMobileNavOpen(false);
     setPage(next);
     try { window.history.replaceState({}, "", next === "overview" ? "/app" : "/app#" + next); } catch {}
   };
@@ -850,7 +853,15 @@ export default function WorkspaceShell({
       @media(max-width:900px){.fbb-split{grid-template-columns:minmax(0,1fr)}}
       @media(max-width:850px){.fbw-shell{grid-template-columns:66px minmax(0,1fr)}.fbw-sidebar{padding:17px 8px;align-items:center}.fbw-brand{padding:0}.fbw-brand>div,.fbw-nav-label,.fbw-nav-item:not(.active){font-size:0}.fbw-nav-group{width:100%}.fbw-nav-item{justify-content:center;padding:0}.fbw-nav-item span:first-child{font-size:17px}.fbw-nav-item span:last-child{display:none}.fbw-sidebar-foot{padding:12px 0 0}.fbw-user{display:none}.fbw-pagehead{padding:22px 20px 0}.fbw-page{padding:20px}.fbw-top{padding:0 18px}.fbw-grid{grid-template-columns:1fr}.fbw-grid-2{grid-template-columns:1fr}.fbw-orbit{display:none}.fbw-welcome{padding:25px}.fbw-welcome h2{font-size:23px}}
     `}</style>
-    <aside className="fbw-sidebar">
+    <button
+      type="button"
+      className="fbw-mobile-menu"
+      aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}
+      aria-expanded={mobileNavOpen}
+      onClick={() => setMobileNavOpen(open => !open)}
+    >{mobileNavOpen ? "×" : "☰"}</button>
+    {mobileNavOpen && <button type="button" className="fbw-mobile-backdrop" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
+    <aside className={"fbw-sidebar" + (mobileNavOpen ? " mobile-open" : "")}>
       <div className="fbw-brand"><span className="fbw-brand-mark">F</span><div><b>FlowBot</b><small>WORKSPACE</small></div></div>
       {NAV.map(group => <div className="fbw-nav-group" key={group.group}><div className="fbw-nav-label">{t(group.group)}</div>{group.items.map(([id, icon, label]) => <button key={id} className={"fbw-nav-item" + (page === id || (id === "analytics" && ["heatmap","broadcasts","data","ai-data","time-machine"].includes(page)) ? " active" : "")} onClick={() => go(id)}><span>{icon}</span><span>{t(label)}</span></button>)}</div>)}
       <div className="fbw-sidebar-foot"><span className="fbw-avatar">{(user?.name || user?.email || "U").slice(0,1).toUpperCase()}</span><div className="fbw-user"><b>{user?.name || "Your account"}</b><small>{user?.email || "Guest workspace"}</small></div></div>
