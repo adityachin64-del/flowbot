@@ -880,6 +880,28 @@ async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn, failCtx)
 // the message. Fire-and-forget keeps each inbound handled exactly once.
 function normalizePhone(value) { return String(value || "").replace(/\D/g, ""); }
 
+function botOwnerPhone(flow) {
+  const owner = (flow.nodes || []).find((node) =>
+    ["ai_reply", "ai_takeover", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_shopping_assistant", "image_reader"].includes(node?.type)
+    && normalizePhone(node?.config?.humanHandoffPhone)
+  );
+  return normalizePhone(owner?.config?.humanHandoffPhone);
+}
+
+// Intercept global bot controls before sessions, analytics, chat history or AI.
+// Exact control messages from other senders are swallowed too, never shown to customers.
+async function handleBotPauseCommand(flow, incoming) {
+  const clean = String(incoming?.text || "").replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "").trim();
+  if (clean !== "#0000#" && clean !== "#1111#") return false;
+  const configuredOwner = botOwnerPhone(flow);
+  const sender = normalizePhone(incoming?.from);
+  if (configuredOwner && sender && sender === configuredOwner) {
+    await store.setBotPaused(flow.id, clean === "#0000#");
+    console.log(`bot ${flow.id} ${clean === "#0000#" ? "paused" : "resumed"} by configured owner`);
+  }
+  return true;
+}
+
 // Resolver command: "#<ticket id>" sent to the bot's number. Tolerates stray spaces,
 // zero-width characters and a missing country code on the sender (suffix match in store).
 async function handleResolverCommand(f, incoming, sendFn) {
@@ -981,6 +1003,8 @@ async function transcribeProviderAudio(incoming, provider, creds, flow) {
 
 function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
   (async () => {
+    if (await handleBotPauseCommand(f, incoming)) return;
+    if (await store.isBotPaused(f.id)) return;
     if (await handleResolverCommand(f, incoming, sendFn)) return; // resolver command
     // Owner teaching the AI Employee (#a<id>, #learn, #q). Like resolver commands these
     // are checked before the echo guard, because the owner may well be messaging from
@@ -1865,6 +1889,8 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
   const hasAudio = Number(req.body.NumMedia || 0) > 0 && String(req.body.MediaContentType0 || "").startsWith("audio/");
   res.type("text/xml").send(twiml([]));
   (async () => {
+    if (await handleBotPauseCommand(f, { text: incomingText, from })) return;
+    if (await store.isBotPaused(f.id)) return;
     let text = incomingText;
     let isVoice = false;
     if (hasAudio) {
@@ -1915,6 +1941,8 @@ app.post("/meta/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
+        if (await handleBotPauseCommand(f, incoming)) return;
+        if (await store.isBotPaused(f.id)) return;
         incoming.text = await transcribeProviderAudio(incoming, "meta", f.meta, f);
         incoming.isVoice = true;
         handleInbound(f, "meta", incoming,
@@ -1946,6 +1974,8 @@ app.post("/green/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
+        if (await handleBotPauseCommand(f, incoming)) return;
+        if (await store.isBotPaused(f.id)) return;
         incoming.text = await transcribeProviderAudio(incoming, "green", f.green, f);
         incoming.isVoice = true;
         handleInbound(f, "green", incoming, sendText, null, (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
@@ -1971,6 +2001,8 @@ app.post("/whapi/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
+        if (await handleBotPauseCommand(f, incoming)) return;
+        if (await store.isBotPaused(f.id)) return;
         incoming.text = await transcribeProviderAudio(incoming, "whapi", f.whapi, f);
         incoming.isVoice = true;
         handleInbound(f, "whapi", incoming, sendText, null, (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
@@ -2003,6 +2035,8 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
+        if (await handleBotPauseCommand(f, incoming)) return;
+        if (await store.isBotPaused(f.id)) return;
         incoming.text = await transcribeProviderAudio(incoming, "whinta", f.whinta, f);
         incoming.isVoice = true;
         handleInbound(f, "whinta", incoming,
