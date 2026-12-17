@@ -48,7 +48,7 @@ export default function App() {
       </div>
     );
   }
-  if (user && !String(user.phone || "").replace(/\\D/g, "")) {
+  if (user && !String(user.phone || "").replace(/\D/g, "")) {
     return <RequiredPhoneStep onComplete={(updatedUser) => setUser(updatedUser)} />;
   }
   return <Builder user={user} onAuthed={setUser} onLogout={logout} />;
@@ -576,7 +576,7 @@ function Builder({ user, onAuthed, onLogout }) {
     pendingAuth.current = null;
     // If phone is missing, the app-level required-phone step appears first.
     // The user can retry the interrupted action after completing onboarding.
-    if (fn && String(u?.phone || "").replace(/\\D/g, "")) setTimeout(fn, 0);
+    if (fn && String(u?.phone || "").replace(/\D/g, "")) setTimeout(fn, 0);
   };
   const handleLogout = () => {
     onLogout();
