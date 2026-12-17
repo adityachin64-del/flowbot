@@ -880,7 +880,15 @@ function Builder({ user, onAuthed, onLogout }) {
     setSel(null); setConnecting(null); markDirty();
   };
   const updateConfig = (id, patch) => {
-    setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, config: { ...n.config, ...patch } } : n)));
+    const sharedHumanHandoff = Object.prototype.hasOwnProperty.call(patch, "humanHandoffPhone");
+    const aiBlockTypes = ["ai_reply", "ai_takeover", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_shopping_assistant", "image_reader"];
+    setNodes((ns) => ns.map((n) => {
+      if (n.id === id) return { ...n, config: { ...n.config, ...patch } };
+      if (sharedHumanHandoff && aiBlockTypes.includes(n.type)) {
+        return { ...n, config: { ...n.config, humanHandoffPhone: patch.humanHandoffPhone } };
+      }
+      return n;
+    }));
     markDirty();
   };
   // Removing option i: drop its edge and shift edges on higher ports down one,
@@ -2662,6 +2670,26 @@ function Builder({ user, onAuthed, onLogout }) {
                     Wire dot 1 (success) and dot 2 (error) to different branches.
                   </div>
                 </>)}
+
+                {["ai_reply", "ai_takeover", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_shopping_assistant", "image_reader"].includes(selNode.type) && (
+                  <div style={{ border: "1px solid #fecaca", background: "linear-gradient(145deg, #fff7f7 0%, #ffffff 100%)", borderRadius: 12, padding: 13, marginBottom: 14 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                      <span style={{ fontSize: 18 }}>🙋</span>
+                      <div style={{ fontSize: 13, fontWeight: 800, color: "#991b1b" }}>Human Handoff · Bot Owner</div>
+                    </div>
+                    <div style={{ fontSize: 11, color: "#7f1d1d", lineHeight: 1.5, marginBottom: 10 }}>
+                      Enter the owner's WhatsApp number with country code. This single number is shared across every AI block in this bot.
+                    </div>
+                    <Field label="Owner WhatsApp number (with country code)">
+                      <input style={S.input} type="tel" inputMode="tel" autoComplete="tel" placeholder="+919876543210"
+                        value={selNode.config.humanHandoffPhone || ""}
+                        onChange={(e) => updateConfig(selNode.id, { humanHandoffPhone: e.target.value.replace(/[^\d+]/g, "") })} />
+                    </Field>
+                    <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 5 }}>
+                      Send <b>#0000#</b> from this number to pause the entire bot. Send <b>#1111#</b> to resume all flows and AI replies. These commands are silently intercepted and never appear in customer chats.
+                    </div>
+                  </div>
+                )}
 
                 {selNode.type === "ai_shopping_assistant" && (<>
                   <div style={{ fontSize: 11, color: "#0f766e", background: "#f0fdfa", border: "1px solid #99f6e4", borderRadius: 8, padding: 10, marginBottom: 10, lineHeight: 1.5 }}>
