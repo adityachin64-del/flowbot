@@ -282,7 +282,7 @@ const CTA_BAND = `
 
 function renderPage(page) {
   const url = `${CANONICAL}${page.path}`;
-  const languageAlternates = page.path === "/" ? SEO_LOCALES.LANGUAGES.map((language) => `<link rel="alternate" hreflang="${language.code}" href="${CANONICAL}${language.path}">`).join("\\n") + `\\n<link rel="alternate" hreflang="x-default" href="${CANONICAL}/">` : "";
+  const languageAlternates = page.path === "/" ? SEO_LOCALES.LANGUAGES.map((language) => `<link rel="alternate" hreflang="${language.code}" href="${CANONICAL}${language.path}">`).join("\n") + `\n<link rel="alternate" hreflang="x-default" href="${CANONICAL}/">` : "";
   const languageNav = page.path === "/" ? `<div style="font-size:13px;color:#526b5c;margin-left:8px;white-space:nowrap">Languages: <a href="/es/">Español</a> · <a href="/hi/">हिन्दी</a> · <a href="/fr/">Français</a></div>` : "";
   const faviconHref = page.path === "/global-lead-finder" ? "/columbus-leads-favicon.svg" : "/favicon.svg";
   const jsonLd = [];
