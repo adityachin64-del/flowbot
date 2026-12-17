@@ -21,6 +21,7 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [pendingGoogleUser, setPendingGoogleUser] = useState(null);
+  const [pendingGoogleToken, setPendingGoogleToken] = useState("");
   const [googlePhone, setGooglePhone] = useState("");
   const [googleCountryCode, setGoogleCountryCode] = useState("+91");
   const [phoneSaving, setPhoneSaving] = useState(false);
@@ -36,11 +37,14 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
         if(!credential || !active) return; setError(null); setBusy(true);
         try {
           const result=await api.googleLogin({credential});
-          setToken(result.token);
           if (!result.user.phone) {
+            // Keep the session in memory until the required phone number is saved.
+            // Do not dispatch the global auth-change event or mount the dashboard yet.
+            setPendingGoogleToken(result.token);
             setGoogleCountryCode(result.user.countryCode || "+91");
             setPendingGoogleUser(result.user);
           } else {
+            setToken(result.token);
             onAuth({...result.user,accountRestored:result.accountRestored===true});
           }
         }
@@ -87,7 +91,14 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
     }
     setPhoneSaving(true);
     try {
-      const result = await api.updatePhone({ countryCode: googleCountryCode, phone: digits });
+      if (!pendingGoogleToken) throw new Error("Your Google sign-in session expired. Please sign in again.");
+      const result = await api.updatePhone(
+        { countryCode: googleCountryCode, phone: digits },
+        pendingGoogleToken
+      );
+      // Activate the session only after the phone number has been saved successfully.
+      setToken(pendingGoogleToken);
+      setPendingGoogleToken("");
       setPendingGoogleUser(null);
       onAuth({ ...pendingGoogleUser, ...result.user, accountRestored: false });
     } catch (err) {
