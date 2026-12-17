@@ -2886,7 +2886,8 @@ for (const page of localizedSeo.pages) {
   app.get(page.path, (_req, res) => {
     res.set("Cache-Control", "public, max-age=300").type("html").send(html);
   });
-  app.get(page.path.replace(/\\/$/, ""), (_req, res) => res.redirect(301, page.path));
+  const noSlashPath = page.path.endsWith("/") ? page.path.slice(0, -1) : page.path;
+  app.get(noSlashPath, (_req, res) => res.redirect(301, page.path));
 }
 
 // Documentation pages — same treatment.
