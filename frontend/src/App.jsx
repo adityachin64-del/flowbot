@@ -2226,7 +2226,7 @@ function Builder({ user, onAuthed, onLogout }) {
 
                 {selNode.type === "human_handoff_resolver" && (<>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginBottom: 12, padding: 10, background: "#fff7ed", borderRadius: 8 }}>
-                    On handover, FlowBot sends the resolver a WhatsApp notification with the customer’s phone number. Send <b>stop919876543210</b> to pause that customer’s bot, or <b>restart919876543210</b> to resume it. Include the country code. Commands are handled privately and never enter the flow engine. Only the resolver number configured in this block can use them.
+                    On handover, FlowBot sends the resolver a WhatsApp notification with the customer’s full phone number, including country code. Send <b>stop+919876543210</b> or <b>stop919876543210</b> to pause that customer’s bot. Send <b>restart+919876543210</b> or <b>restart919876543210</b> to resume it. The + is optional. Commands are handled privately and never enter the flow engine. Only the resolver number configured in this block can use them.
                   </div>
                   <Field label="Resolver Name"><input style={S.input} value={selNode.config.resolverName || ""} onChange={(e) => updateConfig(selNode.id, { resolverName: e.target.value })} /></Field>
                   <Field label="Country Code"><input style={S.input} placeholder="+91" value={selNode.config.countryCode || "+91"} onChange={(e) => updateConfig(selNode.id, { countryCode: e.target.value.replace(/[^+\d]/g, "") })} /></Field>
