@@ -8,6 +8,12 @@ import { api, setToken } from "./api.js";
    On success stores the bearer token and hands the user up.
    ============================================================ */
 
+const deviceTimezone = () => {
+  let timeZone = null;
+  try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { /* unavailable */ }
+  return { timeZone, tzOffsetMinutes: -new Date().getTimezoneOffset() };
+};
+
 export default function AuthPage({ onAuth, modal = false, onClose }) {
   const [mode, setMode] = useState("login"); // "login" | "signup"
   const [name, setName] = useState("");
@@ -30,7 +36,7 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
       window.google.accounts.id.initialize({client_id:googleClientId,callback:async ({credential})=>{
         if(!credential || !active) return; setError(null); setBusy(true);
         try {
-          const result=await api.googleLogin({credential});
+          const result=await api.googleLogin({credential,...deviceTimezone()});
           // Complete Google sign-in first. App-level onboarding will require a phone
           // number before rendering any authenticated workspace.
           setToken(result.token);
@@ -54,12 +60,8 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
     try {
       const res =
         mode === "signup"
-          ? await api.signup({
-              name, email, password, countryCode, phone: phone.trim(),
-              // device wall-clock time (ms) written as if it were UTC; server subtracts its own UTC time
-              deviceLocalMs: Date.now() - new Date().getTimezoneOffset() * 60000,
-            })
-          : await api.login({ email, password });
+          ? await api.signup({ name, email, password, countryCode, phone: phone.trim(), ...deviceTimezone() })
+          : await api.login({ email, password, ...deviceTimezone() });
       setToken(res.token);
       onAuth({ ...res.user, accountRestored: res.accountRestored === true });
     } catch (err) {
