@@ -127,11 +127,12 @@ async function init() {
   );`);
   await pool.query(`CREATE INDEX IF NOT EXISTS human_handoff_open_idx ON human_handoff_tickets (bot_id, resolver_phone, status, id);`);
 
-  // Bot-wide pause state is persisted separately from flow drafts and survives serverless restarts.
-  await pool.query(`CREATE TABLE IF NOT EXISTS bot_pause_states (
-    bot_id TEXT PRIMARY KEY, is_paused BOOLEAN NOT NULL DEFAULT false,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  // Per-customer pause state survives serverless restarts and is isolated by bot + phone.
+  await pool.query(`CREATE TABLE IF NOT EXISTS customer_pause_states (
+    bot_id TEXT NOT NULL, customer_phone TEXT NOT NULL, is_paused BOOLEAN NOT NULL DEFAULT true,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (bot_id, customer_phone)
   );`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS customer_pause_lookup_idx ON customer_pause_states (bot_id, customer_phone) WHERE is_paused=true;`);
 
   // auth: user accounts + bearer-token sessions; flows are owned per user
   await pool.query(`
@@ -1770,17 +1771,35 @@ module.exports = {
     };
   },
 
-  isBotPaused: async (botId) => {
-    const { rows } = await pool.query(`SELECT is_paused FROM bot_pause_states WHERE bot_id=$1`, [String(botId)]);
-    return rows[0]?.is_paused === true;
+  isCustomerPaused: async (botId, customerPhone) => {
+    const phone = String(customerPhone || "").replace(/\D/g, "");
+    if (!phone) return false;
+    const { rows } = await pool.query(
+      `SELECT 1 FROM customer_pause_states WHERE bot_id=$1 AND customer_phone=$2 AND is_paused=true LIMIT 1`,
+      [String(botId), phone]
+    );
+    return !!rows.length;
   },
 
-  setBotPaused: async (botId, paused) => {
-    await pool.query(`INSERT INTO bot_pause_states (bot_id,is_paused,updated_at)
-      VALUES ($1,$2,now())
-      ON CONFLICT (bot_id) DO UPDATE SET is_paused=EXCLUDED.is_paused,updated_at=now()`,
-      [String(botId), paused === true]);
-    return paused === true;
+  setCustomerPaused: async (botId, customerPhone, paused) => {
+    const phone = String(customerPhone || "").replace(/\D/g, "");
+    if (!phone || phone.length < 7 || phone.length > 15) throw new Error("A valid customer phone number is required.");
+    if (paused === true) {
+      await pool.query(
+        `INSERT INTO customer_pause_states (bot_id,customer_phone,is_paused,updated_at)
+         VALUES ($1,$2,true,now())
+         ON CONFLICT (bot_id,customer_phone) DO UPDATE SET is_paused=true,updated_at=now()`,
+        [String(botId), phone]
+      );
+      return true;
+    }
+    await pool.query(`DELETE FROM customer_pause_states WHERE bot_id=$1 AND customer_phone=$2`, [String(botId), phone]);
+    await pool.query(
+      `UPDATE chat_sessions SET data=jsonb_set(COALESCE(data,'{}'::jsonb), '{agentMode}', 'false'::jsonb, true), last_seen=now()
+       WHERE bot_id=$1 AND regexp_replace(split_part(key,'|',2), '\\D', '', 'g')=$2`,
+      [String(botId), phone]
+    );
+    return false;
   },
 
   createHandoffTicket: async (botId, sessionKey, resolverPhone, resolverName) => {
