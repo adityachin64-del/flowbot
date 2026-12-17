@@ -389,7 +389,7 @@ async function recordVariables(botId, channel, from, vars, profileName) {
 // excluded from all logging). When the owner has taken a conversation over
 // from the inbox (session.agentMode), the bot stays silent.
 async function runBot(flow, channel, from, text, profileName, opts = {}) {
-  if (await store.isBotPaused(flow.id)) return [];
+  if (await store.isCustomerPaused(flow.id, normalizePhone(from))) return [];
   const key = `${flow.id}|${from}`;
   let effectivePlan = null;
   if (flow.userId) {
@@ -889,41 +889,37 @@ function botOwnerPhone(flow) {
   return normalizePhone(owner?.config?.humanHandoffPhone);
 }
 
-// Intercept global bot controls before sessions, analytics, chat history or AI.
-// Exact control messages from other senders are swallowed too, never shown to customers.
-async function handleBotPauseCommand(flow, incoming) {
-  const clean = String(incoming?.text || "").replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "").trim();
-  if (clean !== "#0000#" && clean !== "#1111#") return false;
-  const configuredOwner = botOwnerPhone(flow);
-  const sender = normalizePhone(incoming?.from);
-  if (configuredOwner && sender && sender === configuredOwner) {
-    await store.setBotPaused(flow.id, clean === "#0000#");
-    console.log(`bot ${flow.id} ${clean === "#0000#" ? "paused" : "resumed"} by configured owner`);
-  }
-  return true;
+// Resolver controls: "stop<customer phone>" and "restart<customer phone>".
+// Commands are sent to the bot's WhatsApp number and never enter the flow engine.
+function isConfiguredHandoffResolver(flow, senderPhone) {
+  const sender = normalizePhone(senderPhone);
+  if (!sender) return false;
+  return (flow.nodes || []).some((node) => {
+    if (node?.type !== "human_handoff_resolver") return false;
+    const config = node.config || {};
+    const countryCode = normalizePhone(config.countryCode || "+91");
+    const configured = normalizePhone(config.phone);
+    const full = configured.startsWith(countryCode) ? configured : countryCode + configured;
+    return full && (sender === full || (sender.length >= 7 && full.endsWith(sender)) || (full.length >= 7 && sender.endsWith(full)));
+  });
 }
 
-// Resolver command: "#<ticket id>" sent to the bot's number. Tolerates stray spaces,
-// zero-width characters and a missing country code on the sender (suffix match in store).
 async function handleResolverCommand(f, incoming, sendFn) {
-  const clean = String(incoming.text || "").replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "").trim();
-  const match = /^#\s*(\d{1,15})$/.exec(clean);
+  const clean = String(incoming?.text || "").replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "").replace(/[\s().-]/g, "").trim().toLowerCase();
+  const match = /^(stop|restart)(\+?\d{7,15})$/.exec(clean);
   if (!match) return false;
-  const phone = normalizePhone(incoming.from);
-  // Only configured resolver numbers (with an open ticket) may use ticket commands.
-  // A customer's ordinary text such as #123 remains a normal customer message.
-  if (!(await store.isHandoffResolver(f.id, phone))) {
-    console.warn(`resolver command "${clean}" ignored: no open ticket for sender ${phone} on bot ${f.id}`);
-    return false;
-  }
-  const key = await store.resolveHandoffTicket(f.id, match[1], phone);
-  console.log(key ? `handoff ticket #${match[1]} resolved by ${phone}` : `handoff ticket #${match[1]} not found/open for ${phone}`);
+  const resolverPhone = normalizePhone(incoming?.from);
+  if (!isConfiguredHandoffResolver(f, resolverPhone)) return false;
+  const customerPhone = normalizePhone(match[2]);
+  const paused = match[1] === "stop";
+  await store.setCustomerPaused(f.id, customerPhone, paused);
+  console.log(`customer ${customerPhone} ${paused ? "paused" : "restarted"} by resolver ${resolverPhone} on bot ${f.id}`);
   try {
-    await sendFn(key
-      ? `✅ Ticket #${match[1]} resolved. The bot is active again for this customer.`
-      : `⚠️ Ticket #${match[1]} was not found or is already closed for your number.`, incoming.from);
-  } catch (e) { console.error("resolver confirmation failed:", e.message); }
-  return true; // authorized resolver commands never enter the engine
+    await sendFn(paused
+      ? `✅ Bot paused for customer +${customerPhone}.`
+      : `✅ Bot restarted for customer +${customerPhone}.`, incoming.from);
+  } catch (e) { console.error("resolver control confirmation failed:", e.message); }
+  return true;
 }
 
 const providerCredsFor = (flow, channel) =>
@@ -1004,8 +1000,6 @@ async function transcribeProviderAudio(incoming, provider, creds, flow) {
 
 function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
   (async () => {
-    if (await handleBotPauseCommand(f, incoming)) return;
-    if (await store.isBotPaused(f.id)) return;
     if (await handleResolverCommand(f, incoming, sendFn)) return; // resolver command
     // Owner teaching the AI Employee (#a<id>, #learn, #q). Like resolver commands these
     // are checked before the echo guard, because the owner may well be messaging from
@@ -1024,7 +1018,8 @@ function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
         const key = `${f.id}|${incoming.from}`;
         const ticketId = await store.createHandoffTicket(f.id, key, normalizePhone(spec.resolverPhone), spec.resolverName);
         customerReplies.push(spec.message);
-        const notice = `New human handover\nTicket: #${ticketId}\nCustomer: ${incoming.from}\nResolver: ${spec.resolverName}\n\nAfter resolving the customer’s query, send #${ticketId} to this bot’s WhatsApp number to resume the bot.`;
+        const customerPhone = normalizePhone(incoming.from);
+        const notice = `New human handover\nCustomer: +${customerPhone}\nResolver: ${spec.resolverName}\n\nTo pause this customer's bot, send stop${customerPhone} to this bot's WhatsApp number. To resume it, send restart${customerPhone}.`;
         try { await sendFn(notice, spec.resolverPhone); }
         catch (e) { console.error("resolver notification failed:", e.message); }
       } else customerReplies.push(reply);
@@ -1890,8 +1885,8 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
   const hasAudio = Number(req.body.NumMedia || 0) > 0 && String(req.body.MediaContentType0 || "").startsWith("audio/");
   res.type("text/xml").send(twiml([]));
   (async () => {
-    if (await handleBotPauseCommand(f, { text: incomingText, from })) return;
-    if (await store.isBotPaused(f.id)) return;
+    if (await handleResolverCommand(f, { text: incomingText, from }, (msg, to) => twilioApi.sendText(f.twilio, to, msg))) return;
+    if (await store.isCustomerPaused(f.id, normalizePhone(from))) return;
     let text = incomingText;
     let isVoice = false;
     if (hasAudio) {
@@ -1942,8 +1937,7 @@ app.post("/meta/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
-        if (await handleBotPauseCommand(f, incoming)) return;
-        if (await store.isBotPaused(f.id)) return;
+        if (await store.isCustomerPaused(f.id, normalizePhone(incoming.from))) return;
         incoming.text = await transcribeProviderAudio(incoming, "meta", f.meta, f);
         incoming.isVoice = true;
         handleInbound(f, "meta", incoming,
@@ -1975,8 +1969,7 @@ app.post("/green/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
-        if (await handleBotPauseCommand(f, incoming)) return;
-        if (await store.isBotPaused(f.id)) return;
+        if (await store.isCustomerPaused(f.id, normalizePhone(incoming.from))) return;
         incoming.text = await transcribeProviderAudio(incoming, "green", f.green, f);
         incoming.isVoice = true;
         handleInbound(f, "green", incoming, sendText, null, (menu, to = incoming.from) => greenApi.sendInteractiveMenu(f.green, to, menu));
@@ -2002,8 +1995,7 @@ app.post("/whapi/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
-        if (await handleBotPauseCommand(f, incoming)) return;
-        if (await store.isBotPaused(f.id)) return;
+        if (await store.isCustomerPaused(f.id, normalizePhone(incoming.from))) return;
         incoming.text = await transcribeProviderAudio(incoming, "whapi", f.whapi, f);
         incoming.isVoice = true;
         handleInbound(f, "whapi", incoming, sendText, null, (menu, to = incoming.from) => whapi.sendInteractiveMenu(f.whapi, to, menu));
@@ -2036,8 +2028,7 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
   if (incoming.type === "audio") {
     (async () => {
       try {
-        if (await handleBotPauseCommand(f, incoming)) return;
-        if (await store.isBotPaused(f.id)) return;
+        if (await store.isCustomerPaused(f.id, normalizePhone(incoming.from))) return;
         incoming.text = await transcribeProviderAudio(incoming, "whinta", f.whinta, f);
         incoming.isVoice = true;
         handleInbound(f, "whinta", incoming,
