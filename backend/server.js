@@ -881,14 +881,6 @@ async function deliverReplies(sendFn, replies, sendMediaFn, sendMenuFn, failCtx)
 // the message. Fire-and-forget keeps each inbound handled exactly once.
 function normalizePhone(value) { return String(value || "").replace(/\D/g, ""); }
 
-function botOwnerPhone(flow) {
-  const owner = (flow.nodes || []).find((node) =>
-    ["ai_reply", "ai_takeover", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_shopping_assistant", "image_reader"].includes(node?.type)
-    && normalizePhone(node?.config?.humanHandoffPhone)
-  );
-  return normalizePhone(owner?.config?.humanHandoffPhone);
-}
-
 // Resolver controls: "stop<customer phone>" and "restart<customer phone>".
 // Commands are sent to the bot's WhatsApp number and never enter the flow engine.
 function isConfiguredHandoffResolver(flow, senderPhone) {
@@ -1015,8 +1007,6 @@ function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
       if (typeof reply === "string" && reply.startsWith("\u0000HANDOFF:")) {
         let spec;
         try { spec = JSON.parse(reply.slice("\u0000HANDOFF:".length)); } catch { continue; }
-        const key = `${f.id}|${incoming.from}`;
-        const ticketId = await store.createHandoffTicket(f.id, key, normalizePhone(spec.resolverPhone), spec.resolverName);
         customerReplies.push(spec.message);
         const customerPhone = normalizePhone(incoming.from);
         const notice = `New human handover\nCustomer: +${customerPhone}\nResolver: ${spec.resolverName}\n\nTo pause this customer's bot, send stop${customerPhone} to this bot's WhatsApp number. To resume it, send restart${customerPhone}.`;
