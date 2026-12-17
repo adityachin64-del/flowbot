@@ -11,20 +11,16 @@ const readStorage = (key) => {
 
 export const getToken = () => readStorage(TOKEN_KEY) || readStorage("token") || volatileToken;
 
-export const setToken = (t, options = {}) => {
+export const setToken = (t) => {
   volatileToken = t || null;
-  if (options.persist !== false) {
-    try {
-      if (t) window.localStorage.setItem(TOKEN_KEY, t);
-      else {
-        window.localStorage.removeItem(TOKEN_KEY);
-        window.localStorage.removeItem("token");
-      }
-    } catch { /* Storage is optional; keep the token in memory for this page session. */ }
-  }
-  if (!options.silent) {
-    try { window.dispatchEvent(new Event("flowbot-auth-change")); } catch { /* non-browser test context */ }
-  }
+  try {
+    if (t) window.localStorage.setItem(TOKEN_KEY, t);
+    else {
+      window.localStorage.removeItem(TOKEN_KEY);
+      window.localStorage.removeItem("token");
+    }
+  } catch { /* Storage is optional; keep the token in memory for this page session. */ }
+  try { window.dispatchEvent(new Event("flowbot-auth-change")); } catch { /* non-browser test context */ }
 };
 
 function showPlanLimitWarning(message) {
