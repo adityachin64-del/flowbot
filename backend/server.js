@@ -1009,7 +1009,7 @@ function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
         try { spec = JSON.parse(reply.slice("\u0000HANDOFF:".length)); } catch { continue; }
         customerReplies.push(spec.message);
         const customerPhone = normalizePhone(incoming.from);
-        const notice = `New human handover\nCustomer: +${customerPhone}\nResolver: ${spec.resolverName}\n\nTo pause this customer's bot, send stop${customerPhone} to this bot's WhatsApp number. To resume it, send restart${customerPhone}.`;
+        const notice = `New human handover\nCustomer: +${customerPhone}\nResolver: ${spec.resolverName}\n\nPause: send stop+${customerPhone} (or stop${customerPhone}) to this bot's WhatsApp number.\nResume: send restart+${customerPhone} (or restart${customerPhone}).`;
         try { await sendFn(notice, spec.resolverPhone); }
         catch (e) { console.error("resolver notification failed:", e.message); }
       } else customerReplies.push(reply);
