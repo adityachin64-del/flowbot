@@ -20,12 +20,6 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [pendingGoogleUser, setPendingGoogleUser] = useState(null);
-  const [pendingGoogleToken, setPendingGoogleToken] = useState("");
-  const [googlePhone, setGooglePhone] = useState("");
-  const [googleCountryCode, setGoogleCountryCode] = useState("+91");
-  const [phoneSaving, setPhoneSaving] = useState(false);
-  const [phoneError, setPhoneError] = useState("");
   const googleButtonRef=useRef(null);
   const googleClientId=import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
   useEffect(() => {
@@ -37,16 +31,10 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
         if(!credential || !active) return; setError(null); setBusy(true);
         try {
           const result=await api.googleLogin({credential});
-          if (!result.user.phone) {
-            // Keep the session in memory until the required phone number is saved.
-            // Do not dispatch the global auth-change event or mount the dashboard yet.
-            setPendingGoogleToken(result.token);
-            setGoogleCountryCode(result.user.countryCode || "+91");
-            setPendingGoogleUser(result.user);
-          } else {
-            setToken(result.token);
-            onAuth({...result.user,accountRestored:result.accountRestored===true});
-          }
+          // Complete Google sign-in first. App-level onboarding will require a phone
+          // number before rendering any authenticated workspace.
+          setToken(result.token);
+          onAuth({...result.user,accountRestored:result.accountRestored===true});
         }
         catch(err) { setError(err.message || "Google sign-in failed. Please try again."); } finally { if(active) setBusy(false); }
       }});
@@ -78,33 +66,6 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
       setError(err.message);
     } finally {
       setBusy(false);
-    }
-  };
-
-  const submitGooglePhone = async (e) => {
-    e.preventDefault();
-    setPhoneError("");
-    const digits = googlePhone.replace(/\D/g, "");
-    if (digits.length < 5 || digits.length > 15) {
-      setPhoneError("Please enter a valid phone number.");
-      return;
-    }
-    setPhoneSaving(true);
-    try {
-      if (!pendingGoogleToken) throw new Error("Your Google sign-in session expired. Please sign in again.");
-      const result = await api.updatePhone(
-        { countryCode: googleCountryCode, phone: digits },
-        pendingGoogleToken
-      );
-      // Activate the session only after the phone number has been saved successfully.
-      setToken(pendingGoogleToken);
-      setPendingGoogleToken("");
-      setPendingGoogleUser(null);
-      onAuth({ ...pendingGoogleUser, ...result.user, accountRestored: false });
-    } catch (err) {
-      setPhoneError(err.message || "Could not save your phone number. Please try again.");
-    } finally {
-      setPhoneSaving(false);
     }
   };
 
@@ -250,51 +211,6 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
           )}
         </div>
       </div>
-      {pendingGoogleUser && (
-        <div
-          style={{position:"fixed",inset:0,zIndex:100000,background:"rgba(8,18,32,.68)",backdropFilter:"blur(7px)",WebkitBackdropFilter:"blur(7px)",display:"flex",alignItems:"center",justifyContent:"center",padding:18,animation:"phoneModalFade .2s ease-out"}}
-        >
-          <style>{`
-            @keyframes phoneModalFade { from { opacity: 0; } to { opacity: 1; } }
-            @keyframes phoneCardIn { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
-            .fb-phone-input:focus,.fb-phone-country:focus { outline:none!important;border-color:#16a085!important;box-shadow:0 0 0 4px rgba(22,160,133,.12)!important; }
-            .fb-phone-submit:hover:not(:disabled) { filter:brightness(1.04);transform:translateY(-1px); }
-            .fb-phone-submit:disabled { cursor:wait;opacity:.7; }
-          `}</style>
-          <div role="dialog" aria-modal="true" aria-labelledby="google-phone-title" style={{width:"min(440px,100%)",background:"#fff",borderRadius:24,overflow:"hidden",boxShadow:"0 28px 90px rgba(0,0,0,.3)",color:"#102a27",animation:"phoneCardIn .24s ease-out"}}>
-            <div style={{height:6,background:"linear-gradient(90deg,#25D366,#128C7E,#0f766e)"}} />
-            <div style={{padding:"30px 30px 26px"}}>
-              <div style={{width:58,height:58,borderRadius:18,display:"flex",alignItems:"center",justifyContent:"center",background:"linear-gradient(145deg,#e8fff2,#d5f8eb)",border:"1px solid #c8f1df",fontSize:28,marginBottom:20}}>
-                <span aria-hidden="true">☎️</span>
-              </div>
-              <div style={{fontSize:11,fontWeight:800,letterSpacing:1.2,textTransform:"uppercase",color:"#128C7E",marginBottom:8}}>One quick step</div>
-              <h2 id="google-phone-title" style={{fontSize:25,lineHeight:1.2,fontWeight:850,letterSpacing:-.7,margin:"0 0 10px",color:"#102a27"}}>Add your phone number</h2>
-              <p style={{fontSize:14,lineHeight:1.65,color:"#647b77",margin:"0 0 24px"}}>Your account is almost ready. Add a number so you can connect your WhatsApp account to FlowBot.</p>
-              <form onSubmit={submitGooglePhone} style={{display:"flex",flexDirection:"column",gap:10}}>
-                <label htmlFor="google-phone-number" style={{fontSize:12,fontWeight:800,color:"#284b45",letterSpacing:.2}}>Phone number</label>
-                <div style={{display:"flex",gap:9,alignItems:"stretch"}}>
-                  <select className="fb-phone-country" aria-label="Country calling code" value={googleCountryCode} onChange={(e)=>setGoogleCountryCode(e.target.value)} style={{boxSizing:"border-box",width:132,minWidth:112,border:"1px solid #dce8e4",borderRadius:12,padding:"0 10px",background:"#f9fcfb",color:"#183b35",fontSize:13,fontWeight:700,fontFamily:"inherit"}}>
-                    {COUNTRY_CODES.map((country)=><option key={country.name+"-"+country.code} value={country.code}>{country.name} ({country.code})</option>)}
-                  </select>
-                  <input id="google-phone-number" className="fb-phone-input" autoFocus type="tel" inputMode="numeric" autoComplete="tel-national" required value={googlePhone} onChange={(e)=>setGooglePhone(e.target.value.replace(/[^0-9]/g,""))} placeholder="Enter phone number" style={{boxSizing:"border-box",minWidth:0,flex:1,padding:"14px 13px",border:"1px solid #dce8e4",borderRadius:12,background:"#fff",color:"#102a27",fontSize:15,fontFamily:"inherit",transition:"border-color .15s,box-shadow .15s"}} />
-                </div>
-                <div style={{display:"flex",alignItems:"flex-start",gap:9,padding:"12px 13px",marginTop:5,borderRadius:12,background:"#f0fbf6",border:"1px solid #d7f2e4"}}>
-                  <span aria-hidden="true" style={{fontSize:17,lineHeight:1.2}}>💬</span>
-                  <p style={{fontSize:12,lineHeight:1.55,color:"#3d665b",margin:0}}>Please enter a correct number, as it will be used to connect WhatsApp.</p>
-                </div>
-                {phoneError && <div role="alert" style={{...S.error,marginTop:3}}>{phoneError}</div>}
-                <button className="fb-phone-submit" type="submit" disabled={phoneSaving} style={{marginTop:9,width:"100%",padding:"14px 18px",fontSize:14,fontWeight:800,letterSpacing:.15,borderRadius:12,border:"none",background:"linear-gradient(110deg,#20c875,#0f9b83)",color:"#fff",cursor:"pointer",fontFamily:"inherit",boxShadow:"0 8px 20px rgba(18,140,126,.22)",transition:"transform .15s,filter .15s"}}>
-                  {phoneSaving ? "Saving your number…" : "Continue to FlowBot"}
-                  {!phoneSaving && <span aria-hidden="true" style={{marginLeft:8}}>→</span>}
-                </button>
-              </form>
-              <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,marginTop:18,color:"#91a6a0",fontSize:11,fontWeight:600}}>
-                <span aria-hidden="true">🔒</span> Your number is saved securely to your account
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -572,3 +488,60 @@ const S = {
   primaryBtn: { padding: "11px 18px", fontSize: 14, fontWeight: 800, borderRadius: 9, border: "none", background: "linear-gradient(135deg,#25D366,#128C7E)", color: "#ffffff", cursor: "pointer", fontFamily: "inherit", boxShadow: "0 4px 14px rgba(18,140,126,.3)" },
   linkBtn: { border: "none", background: "transparent", color: "#128C7E", fontWeight: 700, fontSize: 12, cursor: "pointer", fontFamily: "inherit", padding: 0, textDecoration: "underline" },
 };
+
+
+// Mandatory post-login onboarding. The app does not render the workspace until this succeeds.
+export function RequiredPhoneStep({ onComplete }) {
+  const [countryCode, setCountryCode] = useState("+91");
+  const [phone, setPhone] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError("");
+    const digits = phone.replace(/\\D/g, "");
+    if (digits.length < 5 || digits.length > 15) {
+      setError("Please enter a valid phone number.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const result = await api.updatePhone({ countryCode, phone: digits });
+      onComplete(result.user);
+    } catch (err) {
+      setError(err.message || "Could not save your phone number. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <main style={{position:"fixed",inset:0,zIndex:2147483000,display:"flex",alignItems:"center",justifyContent:"center",padding:18,background:"radial-gradient(ellipse at top,#e7fff2 0%,#f4faf8 42%,#edf2f7 100%)",fontFamily:"Inter,system-ui,sans-serif"}}>
+      <section role="dialog" aria-modal="true" aria-labelledby="required-phone-title" style={{width:"min(460px,100%)",boxSizing:"border-box",background:"#fff",border:"1px solid #e1eee8",borderRadius:24,padding:"32px",boxShadow:"0 28px 90px rgba(15,45,35,.16)",color:"#102a27"}}>
+        <div style={{width:58,height:58,borderRadius:18,display:"flex",alignItems:"center",justifyContent:"center",background:"linear-gradient(145deg,#e8fff2,#d5f8eb)",border:"1px solid #c8f1df",fontSize:27,marginBottom:20}}>☎️</div>
+        <div style={{fontSize:11,fontWeight:800,letterSpacing:1.2,textTransform:"uppercase",color:"#128C7E",marginBottom:8}}>One required step</div>
+        <h1 id="required-phone-title" style={{fontSize:26,lineHeight:1.2,fontWeight:850,letterSpacing:-.7,margin:"0 0 10px"}}>Add your phone number</h1>
+        <p style={{fontSize:14,lineHeight:1.65,color:"#647b77",margin:"0 0 22px"}}>Your login is successful. Add your phone number to continue to FlowBot and connect your WhatsApp account.</p>
+        <form onSubmit={submit} style={{display:"flex",flexDirection:"column",gap:11}}>
+          <label htmlFor="required-phone" style={{fontSize:12,fontWeight:800,color:"#284b45"}}>Phone number</label>
+          <div style={{display:"flex",gap:9}}>
+            <select aria-label="Country calling code" value={countryCode} onChange={e=>setCountryCode(e.target.value)} style={{boxSizing:"border-box",width:145,minWidth:120,border:"1px solid #dce8e4",borderRadius:12,padding:"0 10px",background:"#f9fcfb",color:"#183b35",fontSize:13,fontWeight:700,fontFamily:"inherit"}}>
+              {COUNTRY_CODES.map(country=><option key={country.name+"-"+country.code} value={country.code}>{country.name} ({country.code})</option>)}
+            </select>
+            <input id="required-phone" autoFocus type="tel" inputMode="numeric" autoComplete="tel-national" required value={phone} onChange={e=>setPhone(e.target.value.replace(/[^0-9]/g,""))} placeholder="Enter phone number" style={{boxSizing:"border-box",minWidth:0,flex:1,padding:"14px 13px",border:"1px solid #dce8e4",borderRadius:12,background:"#fff",color:"#102a27",fontSize:15,fontFamily:"inherit"}} />
+          </div>
+          <div style={{display:"flex",alignItems:"flex-start",gap:9,padding:"12px 13px",marginTop:4,borderRadius:12,background:"#f0fbf6",border:"1px solid #d7f2e4"}}>
+            <span aria-hidden="true">💬</span>
+            <p style={{fontSize:12,lineHeight:1.55,color:"#3d665b",margin:0}}>Please enter a correct number, as it will be used to connect WhatsApp.</p>
+          </div>
+          {error && <div role="alert" style={{padding:"10px 12px",borderRadius:10,background:"#fff1f0",color:"#b42318",fontSize:13}}>{error}</div>}
+          <button type="submit" disabled={saving} style={{marginTop:8,width:"100%",padding:"14px 18px",fontSize:14,fontWeight:800,borderRadius:12,border:"none",background:"linear-gradient(110deg,#20c875,#0f9b83)",color:"#fff",cursor:saving?"wait":"pointer",fontFamily:"inherit",boxShadow:"0 8px 20px rgba(18,140,126,.22)",opacity:saving?.7:1}}>
+            {saving ? "Saving your number…" : "Continue to FlowBot"} {!saving && "→"}
+          </button>
+        </form>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,marginTop:18,color:"#91a6a0",fontSize:11,fontWeight:600}}>🔒 Your number is saved securely to your account</div>
+      </section>
+    </main>
+  );
+}
