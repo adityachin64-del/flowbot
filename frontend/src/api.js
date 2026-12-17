@@ -84,10 +84,10 @@ export const api = {
   updatePhone: (body, token) =>
     fetch("/api/auth/phone", {
       method: "PUT",
-      headers: {
+      headers: headers({
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+        ...(token ? { Authorization: \`Bearer \${token}\` } : {}),
+      }),
       body: JSON.stringify(body),
     }).then(j),
   logout: () => send("/api/auth/logout", "POST", {}).then(j),
