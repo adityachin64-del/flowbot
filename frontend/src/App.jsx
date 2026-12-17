@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import PaymentSettings from "./PaymentSettings";
 import { api, getToken, setToken } from "./api.js";
-import AuthPage from "./Auth.jsx";
+import AuthPage, { RequiredPhoneStep } from "./Auth.jsx";
 import { TEMPLATES } from "./templates.js";
 import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
@@ -47,6 +47,9 @@ export default function App() {
         Loading…
       </div>
     );
+  }
+  if (user && !String(user.phone || "").replace(/\\D/g, "")) {
+    return <RequiredPhoneStep onComplete={(updatedUser) => setUser(updatedUser)} />;
   }
   return <Builder user={user} onAuthed={setUser} onLogout={logout} />;
 }
@@ -571,7 +574,9 @@ function Builder({ user, onAuthed, onLogout }) {
     setAuthOpen(false);
     const fn = pendingAuth.current;
     pendingAuth.current = null;
-    if (fn) setTimeout(fn, 0); // let state settle, then resume what they were doing
+    // If phone is missing, the app-level required-phone step appears first.
+    // The user can retry the interrupted action after completing onboarding.
+    if (fn && String(u?.phone || "").replace(/\\D/g, "")) setTimeout(fn, 0);
   };
   const handleLogout = () => {
     onLogout();
