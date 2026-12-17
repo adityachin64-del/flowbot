@@ -21,6 +21,7 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [pendingGoogleUser, setPendingGoogleUser] = useState(null);
+  const [pendingGoogleToken, setPendingGoogleToken] = useState("");
   const [googlePhone, setGooglePhone] = useState("");
   const [googleCountryCode, setGoogleCountryCode] = useState("+91");
   const [phoneSaving, setPhoneSaving] = useState(false);
@@ -36,9 +37,11 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
         if(!credential || !active) return; setError(null); setBusy(true);
         try {
           const result=await api.googleLogin({credential});
-          setToken(result.token);
-          if (!result.user.phone) {
+          const needsPhone = !String(result.user.phone || "").trim();
+          setToken(result.token, needsPhone ? { persist: false, silent: true } : undefined);
+          if (needsPhone) {
             setGoogleCountryCode(result.user.countryCode || "+91");
+            setPendingGoogleToken(result.token);
             setPendingGoogleUser(result.user);
           } else {
             onAuth({...result.user,accountRestored:result.accountRestored===true});
@@ -88,6 +91,8 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
     setPhoneSaving(true);
     try {
       const result = await api.updatePhone({ countryCode: googleCountryCode, phone: digits });
+      setToken(pendingGoogleToken);
+      setPendingGoogleToken("");
       setPendingGoogleUser(null);
       onAuth({ ...pendingGoogleUser, ...result.user, accountRestored: false });
     } catch (err) {
