@@ -2802,6 +2802,7 @@ for (const [legalPath, legalHtml] of Object.entries(legalPages)) {
 
 /* ------------------- SEO: pages, robots.txt, sitemap.xml, llms.txt ------------------- */
 const seo = require("./seo");
+const localizedSeo = require("./seo-locales");
 
 // Consolidate ranking signals on the canonical domain: platform subdomains
 // (e.g. *.up.railway.app) 301 to flochatbot.com for page GETs. Webhook and
@@ -2859,7 +2860,7 @@ const compare = require("./compare");
 const templatePages = require("./template-pages");
 
 // docs + competitor-comparison + template-gallery pages all feed sitemap + llms.txt
-const extraEntries = [...docs.entries, ...compare.entries, ...templatePages.entries, { path: "/privacy-policy", title: "Privacy Policy", desc: "FlowBot privacy practices.", changefreq: "yearly", priority: "0.3" }, { path: "/terms-of-service", title: "Terms of Service", desc: "Terms governing FlowBot use.", changefreq: "yearly", priority: "0.3" }, { path: "/data-deletion", title: "Data Deletion Instructions", desc: "How to request FlowBot data deletion.", changefreq: "yearly", priority: "0.3" }];
+const extraEntries = [...docs.entries, ...compare.entries, ...templatePages.entries, ...localizedSeo.entries, { path: "/privacy-policy", title: "Privacy Policy", desc: "FlowBot privacy practices.", changefreq: "yearly", priority: "0.3" }, { path: "/terms-of-service", title: "Terms of Service", desc: "Terms governing FlowBot use.", changefreq: "yearly", priority: "0.3" }, { path: "/data-deletion", title: "Data Deletion Instructions", desc: "How to request FlowBot data deletion.", changefreq: "yearly", priority: "0.3" }];
 
 // Explicit short cache: without a Cache-Control header Railway's edge caches
 // these for hours, so crawlers kept getting a pre-deploy sitemap.
@@ -2877,6 +2878,15 @@ for (const page of [...seo.pages, ...compare.pages, ...templatePages.pages]) {
   app.get(page.path, (_req, res) => {
     res.set("Cache-Control", "public, max-age=300").type("html").send(html);
   });
+}
+
+// Localized marketing pages are rendered as complete HTML documents for crawlers.
+for (const page of localizedSeo.pages) {
+  const html = localizedSeo.renderPage(page);
+  app.get(page.path, (_req, res) => {
+    res.set("Cache-Control", "public, max-age=300").type("html").send(html);
+  });
+  app.get(page.path.replace(/\\/$/, ""), (_req, res) => res.redirect(301, page.path));
 }
 
 // Documentation pages — same treatment.
