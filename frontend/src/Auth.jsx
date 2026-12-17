@@ -536,7 +536,7 @@ export function RequiredPhoneStep({ onComplete }) {
             <p style={{fontSize:12,lineHeight:1.55,color:"#3d665b",margin:0}}>Please enter a correct number, as it will be used to connect WhatsApp.</p>
           </div>
           {error && <div role="alert" style={{padding:"10px 12px",borderRadius:10,background:"#fff1f0",color:"#b42318",fontSize:13}}>{error}</div>}
-          <button type="submit" disabled={saving} style={{marginTop:8,width:"100%",padding:"14px 18px",fontSize:14,fontWeight:800,borderRadius:12,border:"none",background:"linear-gradient(110deg,#20c875,#0f9b83)",color:"#fff",cursor:saving?"wait":"pointer",fontFamily:"inherit",boxShadow:"0 8px 20px rgba(18,140,126,.22)",opacity:saving?.7:1}}>
+          <button type="submit" disabled={saving} style={{marginTop:8,width:"100%",padding:"14px 18px",fontSize:14,fontWeight:800,borderRadius:12,border:"none",background:"linear-gradient(110deg,#20c875,#0f9b83)",color:"#fff",cursor:saving?"wait":"pointer",fontFamily:"inherit",boxShadow:"0 8px 20px rgba(18,140,126,.22)",opacity: saving ? 0.7 : 1}}>
             {saving ? "Saving your number…" : "Continue to FlowBot"} {!saving && "→"}
           </button>
         </form>
