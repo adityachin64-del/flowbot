@@ -2685,8 +2685,6 @@ function Builder({ user, onAuthed, onLogout }) {
                         value={selNode.config.humanHandoffPhone || ""}
                         onChange={(e) => updateConfig(selNode.id, { humanHandoffPhone: e.target.value.replace(/[^\d+]/g, "") })} />
                     </Field>
-                    <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 5 }}>
-                    </div>
                   </div>
                 )}
 
