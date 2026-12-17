@@ -514,6 +514,7 @@ body:has(.glf-support) main.wrap{width:100%;max-width:1600px;padding:0 clamp(20p
 .glf-support .eyebrow:before{content:"";width:8px;height:8px;border-radius:50%;background:#b9f66b;box-shadow:0 0 0 5px #b9f66b20}
 .glf-support h1{max-width:760px;color:#fff;font-size:clamp(42px,5.6vw,70px);line-height:1.02;letter-spacing:-3px;margin:22px 0 18px;font-weight:900}
 .glf-support .lead{font-size:clamp(16px,1.35vw,19px);line-height:1.8;color:#d0e5d8;max-width:650px;margin:0 0 24px}
+.glf-support .hero .lead{color:#fff}
 .glf-support .cta{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:58px;background:#c5ff73;color:#102718;padding:0 23px;border-radius:14px;text-decoration:none;font-weight:850;box-shadow:0 12px 32px #a8ed5a35}
 .glf-support .cta:hover{background:#d5ff98;transform:translateY(-2px)}
 .glf-hero-proof{display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:25px;color:#c3d9cb;font-size:12px;font-weight:650}
