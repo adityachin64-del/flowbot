@@ -81,6 +81,15 @@ export const api = {
   signup: (body) => send("/api/auth/signup", "POST", body).then(j),
   login: (body) => send("/api/auth/login", "POST", body).then(j),
   googleLogin: (body) => send("/api/auth/google", "POST", body).then(j),
+  updatePhone: (body, token) =>
+    fetch("/api/auth/phone", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    }).then(j),
   logout: () => send("/api/auth/logout", "POST", {}).then(j),
   me: () => get("/api/auth/me").then(j),
   requestAccountDeletion: () => send("/api/auth/delete-account", "POST", {}).then(j),
