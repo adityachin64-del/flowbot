@@ -1926,7 +1926,7 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
   if (!f || !f.active || f.provider !== "twilio") return res.type("text/xml").send(twiml(["This bot is not active."]));
   const from = req.body.From || "unknown";
   const incomingText = req.body.ButtonText || req.body.Body || req.body.ButtonPayload || "";
-  const hasAudio = Number(req.body.NumMedia || 0) > 0 && String(req.body.MediaContentType0 || "").startsWith("audio/");
+  const hasAudio = Number(req.body.NumMedia || 0) > 0 && String(req.body.MediaContentType0 || "").startsWith("audio/");\n  const hasPdf = Number(req.body.NumMedia || 0) > 0 && /pdf/i.test(String(req.body.MediaContentType0 || req.body.MediaFilename0 || ""));
   res.type("text/xml").send(twiml([]));
   (async () => {
     if (await handleResolverCommand(f, { text: incomingText, from }, (msg, to) => twilioApi.sendText(f.twilio, to, msg))) return;
@@ -1946,7 +1946,7 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
         return;
       }
     }
-    const replies = await runBot(f, "twilio", from, text, req.body.ProfileName, { voiceInput: isVoice });
+    const replies = await runBot(f, "twilio", from, text, req.body.ProfileName, {\n      voiceInput: isVoice,\n      document: hasPdf ? { documentUrl: req.body.MediaUrl0, mimeType: req.body.MediaContentType0 || "application/pdf", fileName: req.body.MediaFilename0 || "invoice.pdf" } : null,\n    });
     await deliverReplies(
       (msg, to = from) => twilioApi.sendText(f.twilio, to, msg),
       replies,
