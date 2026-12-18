@@ -1164,6 +1164,28 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           cur = next(cur.id, 0);
           break;
 
+        case "google_sheets_add_row":
+        case "google_sheets_find_row":
+        case "google_sheets_update_row":
+        case "google_sheets_get_rows": {
+          let result;
+          try {
+            result = dryRun ? DRY_STUB : await hooks?.googleSheetsAction?.(c, session.vars);
+            if (!result && !dryRun) throw new Error("Google Sheets is not connected to this FlowBot account.");
+          } catch (error) { result = { ok: false, error: error.message || "Google Sheets action failed." }; }
+          const field = c.saveAs || "googleSheetsResult";
+          if (result && result.ok !== false) {
+            session.vars[field] = result?.value ?? result;
+            if (c.successMessage && !dryRun) out.push(interp(c.successMessage, session.vars));
+            cur = next(cur.id, 0);
+          } else {
+            session.vars[field + "_error"] = result?.error || "Google Sheets action failed.";
+            out.push(interp(c.errorMessage || "Sorry, the Google Sheets action failed.", session.vars));
+            cur = next(cur.id, 1);
+          }
+          break;
+        }
+
         case "shopify_action":
         case "shopify_list_products":
         case "shopify_search_products":
