@@ -33,7 +33,7 @@ async function currentSubscription(req, res) {
                        FROM subscriptions s JOIN plans p ON p.id=s.plan_id
                       WHERE s.user_id=$1 AND p.category='standard' AND s.status='active' AND s.ends_at>now()
                       ORDER BY s.created_at DESC LIMIT 1`, [req.user.id]),
-    store.pool.query(`SELECT s.id,s.plan_id,p.name AS plan_name,s.status,s.billing_cycle,s.starts_at,s.ends_at,
+    store.pool.query(`SELECT s.id,s.plan_id,p.name AS plan_name,s.status,s.billing_cycle,s.starts_at,s.ends_at,s.notes,
                             p.limits,p.features,p.category
                        FROM subscriptions s JOIN plans p ON p.id=s.plan_id
                       WHERE s.user_id=$1 AND p.category='ai_employee' AND s.status='active' AND s.ends_at>now()
