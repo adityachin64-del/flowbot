@@ -39,7 +39,7 @@ function extractIncoming(body) {
   const file = messageData.documentMessageData || messageData.fileMessageData || {};
   const fileMime = String(file.mimeType || file.mime_type || "");
   const fileUrl = file.downloadUrl || file.url || file.directPath || "";
-  if (fileUrl && (/pdf/i.test(fileMime) || /\\.pdf(?:$|[?#])/i.test(String(file.fileName || file.filename || fileUrl)))) {
+  if (fileUrl && (/pdf/i.test(fileMime) || /\.pdf(?:$|[?#])/i.test(String(file.fileName || file.filename || fileUrl)))) {
     return { from, text: String(file.caption || ""), id: body.idMessage, name: body.senderData?.senderName || body.senderData?.chatName, type: "document", documentUrl: fileUrl, mimeType: fileMime || "application/pdf", fileName: file.fileName || file.filename || "invoice.pdf", caption: file.caption || "" };
   }
   const picture = messageData.imageMessageData || messageData.fileMessageData || {};
