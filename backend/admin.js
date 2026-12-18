@@ -88,12 +88,24 @@ router.get("/users", asyncRoute(async (req, res) => {
     store.pool.query(`
       SELECT u.id, u.email, u.name, u.phone, u.country_code, u.status, u.created_at,
              COUNT(DISTINCT f.id)::int AS bot_count, COALESCE(au.request_count, 0)::int AS ai_requests_today,
-             COALESCE(p.name, 'Free') AS plan_name, COALESCE(s.status, 'none') AS subscription_status
+             COALESCE(s.standard_plan_name, 'Free') ||
+               CASE WHEN s.ai_employee_plan_name IS NOT NULL THEN ' + ' || s.ai_employee_plan_name ELSE '' END AS plan_name,
+             COALESCE(s.subscription_status, 'none') AS subscription_status
         FROM users u LEFT JOIN flows f ON f.user_id=u.id
         LEFT JOIN ai_usage_daily au ON au.user_id=u.id AND au.usage_date>=current_date
-        LEFT JOIN LATERAL (SELECT plan_id,status FROM subscriptions WHERE user_id=u.id AND status='active' AND ends_at>now() ORDER BY created_at DESC LIMIT 1) s ON true
-        LEFT JOIN plans p ON p.id=s.plan_id WHERE ${where}
-       GROUP BY u.id, au.request_count, p.name, s.status
+        LEFT JOIN LATERAL (
+          SELECT
+            (SELECT p.name FROM subscriptions ss JOIN plans p ON p.id=ss.plan_id
+              WHERE ss.user_id=u.id AND ss.status='active' AND ss.ends_at>now() AND p.category='standard'
+              ORDER BY ss.created_at DESC LIMIT 1) AS standard_plan_name,
+            (SELECT p.name FROM subscriptions ss JOIN plans p ON p.id=ss.plan_id
+              WHERE ss.user_id=u.id AND ss.status='active' AND ss.ends_at>now() AND p.category='ai_employee'
+              ORDER BY ss.created_at DESC LIMIT 1) AS ai_employee_plan_name,
+            (SELECT ss.status FROM subscriptions ss JOIN plans p ON p.id=ss.plan_id
+              WHERE ss.user_id=u.id AND ss.status='active' AND ss.ends_at>now() AND p.category='standard'
+              ORDER BY ss.created_at DESC LIMIT 1) AS subscription_status
+        ) s ON true WHERE ${where}
+       GROUP BY u.id, au.request_count, s.standard_plan_name, s.ai_employee_plan_name, s.subscription_status
        ORDER BY u.${o.sortBy} ${o.sortDir} NULLS LAST, u.id ASC LIMIT $2 OFFSET $3
     `, [search,o.limit,o.offset]),
     store.pool.query(`SELECT COUNT(*)::int AS total FROM users u WHERE ${where}`,[search])
