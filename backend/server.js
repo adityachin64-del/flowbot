@@ -959,7 +959,7 @@ async function fetchProviderDocument(incoming, provider, creds) {
   if (provider === "meta" && incoming.documentId) return metaApi.downloadMedia(creds, incoming.documentId);
   let url = String(incoming.documentUrl || "");
   if (!url && provider === "whapi" && incoming.documentId) {
-    const base = String(creds?.apiUrl || "https://gate.whapi.cloud").replace(/\\/+$/, "");
+    const base = String(creds?.apiUrl || "https://gate.whapi.cloud").replace(/\/+$/, "");
     url = `${base}/media/${encodeURIComponent(incoming.documentId)}`;
   }
   if (!url) throw new Error("This WhatsApp provider did not supply a downloadable PDF URL.");
