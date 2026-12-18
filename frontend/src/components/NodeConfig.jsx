@@ -14,7 +14,7 @@ function GenericConfig({ node, updateConfig }) {
   return (
     <>
       {Object.entries(node.config || {}).map(([key, value]) => (
-        <Field key={key} label={key.replace(/([A-Z])/g, " $1")}>
+        <Field key={key} label={key === "pdfReading" ? "PDF Reading" : key.replace(/([A-Z])/g, " $1")}>
           {Array.isArray(value) ? (
             <ArrayEditor value={value} onChange={(next) => patch(key, next)} />
           ) : typeof value === "boolean" ? (
