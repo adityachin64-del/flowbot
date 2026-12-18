@@ -964,7 +964,7 @@ async function fetchProviderDocument(incoming, provider, creds) {
   }
   if (!url) throw new Error("This WhatsApp provider did not supply a downloadable PDF URL.");
   const headers = {};
-  if (provider === "whapi") headers.Authorization = `Bearer ${creds.token}`;
+  if (provider === "whapi" || provider === "whinta") headers.Authorization = `Bearer ${creds.token}`;
   if (provider === "wasender") headers.Authorization = `Bearer ${creds.apiKey}`;
   if (provider === "twilio") headers.Authorization = "Basic " + Buffer.from(`${creds.sid}:${creds.token}`).toString("base64");
   const response = await fetch(url, { headers, redirect: "follow" });
