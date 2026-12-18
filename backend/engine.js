@@ -1177,7 +1177,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           if (result && result.ok !== false) {
             session.vars[field] = result?.value ?? result;
             if (c.successMessage && !dryRun) out.push(interp(c.successMessage, session.vars));
-            cur = next(cur.id, 0);
+            cur = next(cur.id, c.type === "google_sheets_find_row" && result?.found === false ? 1 : 0);
           } else {
             session.vars[field + "_error"] = result?.error || "Google Sheets action failed.";
             out.push(interp(c.errorMessage || "Sorry, the Google Sheets action failed.", session.vars));
