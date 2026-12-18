@@ -165,7 +165,7 @@ router.get("/users/:id", asyncRoute(async (req, res) => {
     store.pool.query(`SELECT p.id, p.provider, p.amount, p.currency, p.status, p.is_test, p.created_at, p.paid_at, f.name AS bot_name
                         FROM payments p LEFT JOIN flows f ON f.id=p.bot_id
                        WHERE f.user_id=$1 ORDER BY p.created_at DESC LIMIT 20`, [req.params.id]),
-    store.pool.query(`SELECT s.id, s.plan_id, p.name AS plan_name, s.status, s.billing_cycle, s.starts_at, s.ends_at
+    store.pool.query(`SELECT s.id, s.plan_id, p.name AS plan_name, p.category, s.status, s.billing_cycle, s.starts_at, s.ends_at
                         FROM subscriptions s JOIN plans p ON p.id=s.plan_id
                        WHERE s.user_id=$1 ORDER BY s.created_at DESC LIMIT 10`, [req.params.id]),
   ]);
@@ -191,7 +191,7 @@ router.post("/users/:id/status", asyncRoute(async (req, res) => {
 router.get("/plans", asyncRoute(async (req, res) => {
   const o = listOptions(req, ["updated_at","name","monthly_price","yearly_price"], "monthly_price");
   const [result,count] = await Promise.all([
-    store.pool.query(`SELECT id,name,monthly_price,yearly_price,limits,features,active,updated_at FROM plans ORDER BY ${o.sortBy} ${o.sortDir} NULLS LAST,id ASC LIMIT $1 OFFSET $2`,[o.limit,o.offset]),
+    store.pool.query(`SELECT id,name,monthly_price,yearly_price,limits,features,category,active,updated_at FROM plans ORDER BY ${o.sortBy} ${o.sortDir} NULLS LAST,id ASC LIMIT $1 OFFSET $2`,[o.limit,o.offset]),
     store.pool.query("SELECT COUNT(*)::int AS total FROM plans")
   ]);
   res.json({ plans: result.rows, ...pageMeta(o,count.rows[0].total) });
@@ -205,13 +205,14 @@ router.put("/plans/:id", asyncRoute(async (req, res) => {
       !Number.isFinite(yearly) || yearly < 0 || yearly > 100000000) {
     return res.status(400).json({ error: "Enter a valid plan name and non-negative monthly/yearly prices." });
   }
+  const category = req.body && req.body.category === "ai_employee" ? "ai_employee" : "standard";
   const limits = req.body && req.body.limits && typeof req.body.limits === "object" && !Array.isArray(req.body.limits) ? req.body.limits : {};
   const features = Array.isArray(req.body && req.body.features) ? req.body.features.map((x) => String(x).slice(0, 80)).slice(0, 40) : [];
   const { rows } = await store.pool.query(
     `UPDATE plans SET name=$2, monthly_price=$3, yearly_price=$4, limits=$5::jsonb, features=$6::jsonb,
-       active=$7, updated_at=now() WHERE id=$1
-     RETURNING id, name, monthly_price, yearly_price, limits, features, active, updated_at`,
-    [req.params.id, name, monthly, yearly, JSON.stringify(limits), JSON.stringify(features), !(req.body && req.body.active === false)]
+       category=$7, active=$8, updated_at=now() WHERE id=$1
+     RETURNING id, name, monthly_price, yearly_price, limits, features, category, active, updated_at`,
+    [req.params.id, name, monthly, yearly, JSON.stringify(limits), JSON.stringify(features), category, !(req.body && req.body.active === false)]
   );
   if (!rows[0]) return res.status(404).json({ error: "Plan not found." });
   await audit(req, "plan.updated", "plan", req.params.id, { name, monthlyPrice: monthly, yearlyPrice: yearly });
@@ -222,7 +223,7 @@ router.post("/users/:id/plan", asyncRoute(async (req, res) => {
   const planId = String(req.body && req.body.planId || "");
   const cycle = req.body && req.body.billingCycle === "yearly" ? "yearly" : "monthly";
   const days = intParam(req.body && req.body.durationDays, cycle === "yearly" ? 365 : 30, 3650) || (cycle === "yearly" ? 365 : 30);
-  const plan = await store.pool.query("SELECT id FROM plans WHERE id=$1 AND active=true", [planId]);
+  const plan = await store.pool.query("SELECT id,category FROM plans WHERE id=$1 AND active=true", [planId]);
   if (!plan.rows[0]) return res.status(400).json({ error: "Choose an active plan." });
   const user = await store.pool.query("SELECT id FROM users WHERE id=$1", [req.params.id]);
   if (!user.rows[0]) return res.status(404).json({ error: "User not found." });
@@ -230,7 +231,7 @@ router.post("/users/:id/plan", asyncRoute(async (req, res) => {
   let subscription;
   try {
     await client.query("BEGIN");
-    await client.query("UPDATE subscriptions SET status='replaced', updated_at=now() WHERE user_id=$1 AND status='active'", [req.params.id]);
+    await client.query("UPDATE subscriptions SET status='replaced', updated_at=now() WHERE user_id=$1 AND status='active' AND plan_id IN (SELECT id FROM plans WHERE category=$2)", [req.params.id, plan.rows[0].category || "standard"]);
     const created = await client.query(
       `INSERT INTO subscriptions (user_id, plan_id, status, billing_cycle, starts_at, ends_at, notes)
        VALUES ($1,$2,'active',$3,now(),now()+($4 || ' days')::interval,$5)
@@ -250,7 +251,7 @@ router.post("/users/:id/plan", asyncRoute(async (req, res) => {
 router.get("/subscriptions", asyncRoute(async (req, res) => {
   const o = listOptions(req, ["created_at","starts_at","ends_at","status","billing_cycle","plan_name","email"], "created_at");
   const [result,count] = await Promise.all([
-    store.pool.query(`SELECT s.id,s.user_id,u.email,u.name AS user_name,s.plan_id,p.name AS plan_name,s.status,s.billing_cycle,s.starts_at,s.ends_at,s.created_at,s.updated_at
+    store.pool.query(`SELECT s.id,s.user_id,u.email,u.name AS user_name,s.plan_id,p.name AS plan_name,p.category,s.status,s.billing_cycle,s.starts_at,s.ends_at,s.created_at,s.updated_at
       FROM subscriptions s JOIN users u ON u.id=s.user_id JOIN plans p ON p.id=s.plan_id
       ORDER BY ${({"created_at":"s.created_at","starts_at":"s.starts_at","ends_at":"s.ends_at","status":"s.status","billing_cycle":"s.billing_cycle","plan_name":"p.name","email":"u.email"})[o.sortBy]} ${o.sortDir} NULLS LAST,s.id ASC LIMIT $1 OFFSET $2`,[o.limit,o.offset]),
     store.pool.query("SELECT COUNT(*)::int AS total FROM subscriptions")
