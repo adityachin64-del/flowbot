@@ -2762,6 +2762,26 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 9, marginBottom: 10, lineHeight: 1.5 }}>
                     ✓ FlowBot AI — managed provider. Free uses Groq; Starter and Scale use Sarvam. No API key or model setup required.
                   </div>
+                  {["ai_employee_pro", "ai_sales_employee"].includes(selNode.type) && (
+                    <Field label="Incoming PDF Reading">
+                      <button type="button"
+                        onClick={() => updateConfig(selNode.id, { pdfReading: selNode.config.pdfReading === false })}
+                        aria-pressed={selNode.config.pdfReading !== false}
+                        style={{
+                          display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%",
+                          padding: "10px 12px", borderRadius: 9, cursor: "pointer", fontSize: 12, fontWeight: 700,
+                          border: selNode.config.pdfReading !== false ? "1px solid #bbf7d0" : "1px solid #e2e8f0",
+                          background: selNode.config.pdfReading !== false ? "#ecfdf5" : "#f8fafc",
+                          color: selNode.config.pdfReading !== false ? "#166534" : "#64748b",
+                        }}>
+                        <span>Read customer PDF attachments</span>
+                        <span>{selNode.config.pdfReading !== false ? "ON" : "OFF"}</span>
+                      </button>
+                      <div style={{ fontSize: 11, color: "#64748b", marginTop: 5, lineHeight: 1.5 }}>
+                        When ON, the AI Employee reads incoming PDF documents sent by customers on WhatsApp.
+                      </div>
+                    </Field>
+                  )}
                   <Field label="Business instructions"><textarea style={S.textarea} rows={5} value={selNode.config.context || ""} onChange={(e) => updateConfig(selNode.id, { context: e.target.value })} /></Field>
                   <Field label="Greeting"><textarea style={S.textarea} rows={2} value={selNode.config.greeting || ""} onChange={(e) => updateConfig(selNode.id, { greeting: e.target.value })} /></Field>
 
