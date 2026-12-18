@@ -19,7 +19,7 @@ function paymentSignature(orderId, paymentId, secret) {
 
 async function listPlans(req, res) {
   const { rows } = await store.pool.query(
-    `SELECT id,name,monthly_price,yearly_price,limits,features,category FROM plans
+    `SELECT id,name,monthly_price,yearly_price,limits,features FROM plans
       WHERE active=true
       ORDER BY monthly_price ASC,id ASC`
   );
@@ -27,28 +27,25 @@ async function listPlans(req, res) {
 }
 
 async function currentSubscription(req, res) {
-  const [standard, aiEmployee] = await Promise.all([
-    store.pool.query(`SELECT s.id,s.plan_id,p.name AS plan_name,s.status,s.billing_cycle,s.starts_at,s.ends_at,
-                            p.limits,p.features,p.category
-                       FROM subscriptions s JOIN plans p ON p.id=s.plan_id
-                      WHERE s.user_id=$1 AND p.category='standard' AND s.status='active' AND s.ends_at>now()
-                      ORDER BY s.created_at DESC LIMIT 1`, [req.user.id]),
-    store.pool.query(`SELECT s.id,s.plan_id,p.name AS plan_name,s.status,s.billing_cycle,s.starts_at,s.ends_at,s.notes,
-                            p.limits,p.features,p.category
-                       FROM subscriptions s JOIN plans p ON p.id=s.plan_id
-                      WHERE s.user_id=$1 AND p.category='ai_employee' AND s.status='active' AND s.ends_at>now()
-                      ORDER BY s.created_at DESC LIMIT 1`, [req.user.id]),
-  ]);
-  let subscription = standard.rows[0] || null;
   if (adminPlugin.isOwnerEmail(req.user.email)) {
     const starter = await store.pool.query("SELECT limits,features FROM plans WHERE id='starter' LIMIT 1");
-    if (starter.rows[0]) subscription = {
-      id: null, plan_id: "test_1rs", plan_name: "Test Plan", status: "active",
-      billing_cycle: "monthly", starts_at: null, ends_at: null,
-      limits: starter.rows[0].limits, features: starter.rows[0].features, category: "standard",
-    };
+    if (starter.rows[0]) {
+      return res.json({ subscription: {
+        id: null, plan_id: "test_1rs", plan_name: "Test Plan", status: "active",
+        billing_cycle: "monthly", starts_at: null, ends_at: null,
+        limits: starter.rows[0].limits, features: starter.rows[0].features,
+      } });
+    }
   }
-  res.json({ subscription, aiEmployeeSubscription: aiEmployee.rows[0] || null });
+  const { rows } = await store.pool.query(
+    `SELECT s.id,s.plan_id,p.name AS plan_name,s.status,s.billing_cycle,s.starts_at,s.ends_at,
+            p.limits,p.features
+       FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+      WHERE s.user_id=$1 AND s.status='active' AND s.ends_at>now()
+      ORDER BY s.created_at DESC LIMIT 1`,
+    [req.user.id]
+  );
+  res.json({ subscription: rows[0] || null });
 }
 
 async function createOrder(req, res) {
@@ -61,7 +58,7 @@ async function createOrder(req, res) {
   if (!/^[a-z0-9_-]{1,40}$/.test(planId)) return res.status(400).json({ error: "Choose a valid plan." });
 
   const { rows } = await store.pool.query(
-    "SELECT id,name,monthly_price,yearly_price,category FROM plans WHERE id=$1 AND active=true",
+    "SELECT id,name,monthly_price,yearly_price FROM plans WHERE id=$1 AND active=true",
     [planId]
   );
   const plan = rows[0];
@@ -180,10 +177,8 @@ async function verifyPayment(req, res) {
       [order.id, paymentId]
     );
     await client.query(
-      `UPDATE subscriptions SET status='replaced',updated_at=now()
-        WHERE user_id=$1 AND status='active'
-          AND plan_id IN (SELECT id FROM plans WHERE category=$2)`,
-      [req.user.id, (await client.query("SELECT category FROM plans WHERE id=$1", [order.plan_id])).rows[0]?.category || "standard"]
+      "UPDATE subscriptions SET status='replaced',updated_at=now() WHERE user_id=$1 AND status='active'",
+      [req.user.id]
     );
     const durationDays = order.billing_cycle === "yearly" ? 365 : 30;
     await client.query(
