@@ -2539,17 +2539,17 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       delete session.salesAdded;
     }
     if (hooks?.incomingPdf) {
-      if (cur.type === "ai_employee_pro" && hooks?.readIncomingPdf) {
+      if (["ai_employee_pro", "ai_sales_employee"].includes(cur.type) && hooks?.readIncomingPdf) {
         const caption = t ? t + "\n\n" : "";
         try {
           const document = await hooks.readIncomingPdf();
           employeeText = `${caption}[The customer attached a PDF invoice/document (${document.pageCount} pages). Read content follows. Use only these extracted details to answer questions. If a value is marked [unclear] or absent, say it cannot be confirmed; never infer or invent invoice numbers, dates, tax IDs, line items, or totals.]\n\n${document.text}`;
         } catch (error) {
-          console.error("AI Employee Pro incoming PDF read failed:", error?.message || error);
+          console.error("AI Employee Pro / AI Sales incoming PDF read failed:", error?.message || error);
           employeeText = `${caption}[The customer attached a PDF, but it could not be read. Explain that the PDF could not be processed and ask them to resend a clearer/smaller PDF. Do not guess its contents.]`;
         }
       } else {
-        employeeText = `${t ? t + "\n\n" : ""}[The customer attached a PDF. PDF invoice reading is available only in AI Employee Pro. Ask them to contact the business for assistance.]`;
+        employeeText = `${t ? t + "\n\n" : ""}[The customer attached a PDF. PDF invoice reading is available only in AI Employee Pro and AI Sales. Ask them to contact the business for assistance.]`;
       }
     }
     if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) && hooks?.incomingImage) {
