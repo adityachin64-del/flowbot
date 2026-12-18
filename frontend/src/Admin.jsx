@@ -70,6 +70,8 @@ export default function AdminApp() {
   const [detail, setDetail] = useState(null);
   const [planChoice, setPlanChoice] = useState("free");
   const [aiEmployeePlanChoice, setAiEmployeePlanChoice] = useState("");
+  const [aiEmployeeBillingCycle, setAiEmployeeBillingCycle] = useState("monthly");
+  const [aiEmployeeDurationDays, setAiEmployeeDurationDays] = useState(30);
   const [billingCycle, setBillingCycle] = useState("monthly");
   const [durationDays, setDurationDays] = useState(30);
   const [actionBusy, setActionBusy] = useState(false);
@@ -127,6 +129,8 @@ export default function AdminApp() {
       if (current) { setPlanChoice(current.plan_id); setBillingCycle(current.billing_cycle); }
       else setPlanChoice("free");
       setAiEmployeePlanChoice(aiEmployee?.plan_id || planResult.plans.find((p) => p.category === "ai_employee" && p.active)?.id || "");
+      setAiEmployeeBillingCycle(aiEmployee?.billing_cycle || "monthly");
+      setAiEmployeeDurationDays(aiEmployee ? Math.max(1, Math.ceil((new Date(aiEmployee.ends_at).getTime() - Date.now()) / 86400000)) : 30);
     } catch (e) { setError(e.message); }
   };
 
@@ -190,7 +194,7 @@ export default function AdminApp() {
     setActionBusy(true);
     try {
       await send("/users/" + encodeURIComponent(selectedUser.id) + "/plan", {
-        planId: aiEmployeePlanChoice, billingCycle, durationDays: Number(durationDays),
+        planId: aiEmployeePlanChoice, billingCycle: aiEmployeeBillingCycle, durationDays: Number(aiEmployeeDurationDays),
         notes: "AI Employee plan assigned from owner admin panel",
       });
       await openUser(selectedUser); await load("users"); await load("overview");
@@ -282,8 +286,8 @@ export default function AdminApp() {
                 <option value="">Choose AI Employee plan</option>
                 {aiEmployeePlanOptions.filter((p) => p.active !== false).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select></label>
-              <div className="adm-form-row"><label>Billing<select value={billingCycle} onChange={(e) => setBillingCycle(e.target.value)}><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
-                <label>Duration (days)<input type="number" min="1" max="3650" value={durationDays} onChange={(e) => setDurationDays(e.target.value)}/></label></div>
+              <div className="adm-form-row"><label>Billing<select value={aiEmployeeBillingCycle} onChange={(e) => setAiEmployeeBillingCycle(e.target.value)}><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
+                <label>Duration (days)<input type="number" min="1" max="3650" value={aiEmployeeDurationDays} onChange={(e) => setAiEmployeeDurationDays(e.target.value)}/></label></div>
               <button className="adm-primary" disabled={actionBusy || !aiEmployeePlanChoice || !aiEmployeePlanOptions.some((p) => p.id === aiEmployeePlanChoice && p.active !== false)}>Assign AI Employee</button>
               {activeAiEmployeePlan && <button type="button" className="adm-danger" disabled={actionBusy} onClick={removeAiEmployeePlan}>Remove AI Employee plan</button>}
             </form>
