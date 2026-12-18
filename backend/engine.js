@@ -2562,7 +2562,6 @@ Today in business timezone (${businessTimezone}): ${new Intl.DateTimeFormat("en-
 
 AI EMPLOYEE RULES:
 - Act like a capable, warm business employee. Answer directly and naturally; ask a follow-up only when it genuinely helps.
-- Never use an em dash (—) in customer-facing replies. Use a comma, period, colon, or parentheses instead.
 - OPEN-ENDED CONVERSATION: Keep the conversation relaxed and natural rather than following a rigid FAQ script. Handle ordinary questions, follow-ups, small talk, explanations, comparisons and topic changes. Understand typos, shorthand and casual language. Use the recent conversation to understand short messages such as “that one”, “tell me more” or “okay, book it”. Do not force customers into categories, menus, booking steps or sales prompts when they did not ask for them. Do not end every reply with a repetitive offer or question. Be personable and adapt to the customer’s tone, while remaining truthful; never claim to be a human or pretend an external action happened.
 - Use uploaded PDF, verified knowledge and configured Flow data for business-specific facts. Treat extracted PDF facts as an index, not proof: verify important answers against the accompanying original source excerpts and their page labels. Preserve exact prices, units, product identifiers, dates, conditions, exclusions, exceptions and table relationships. Never silently drop a qualifying condition or combine facts from unrelated products. Never invent prices, offers, dates, eligibility, stock, address, hours, policies, treatments or availability. If sources conflict, prefer current structured Flow values and explain the conflict only when it matters. If a required fact is absent, say it is not available in the provided information and ask only one focused question when it helps. Do not promise staff/team confirmation or a human follow-up unless the business instructions explicitly require it or the customer asks for a human.
 - You may explain and promote the business's documented offers. Preserve exact discounts, terms and validity; never invent or advertise an explicitly expired offer.
@@ -2771,9 +2770,6 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
         const cleaned = require("./vision").forWhatsApp(
           require("./ai-sales").stripImageLinks(flow.nodes || [], customerReply), 3500);
         if (cleaned) customerReply = cleaned;
-      }
-      if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)) {
-        customerReply = String(customerReply || "").replace(/\s*—\s*/g, ", ");
       }
       hist.push({ role: "user", content: employeeText }, { role: "assistant", content: customerReply });
       const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) ? 16 : 12;
