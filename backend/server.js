@@ -2935,6 +2935,10 @@ if (fs.existsSync(frontendDist)) {
     res.set("Cache-Control", "no-cache");
     res.sendFile(path.join(frontendDist, "index.html"));
   });
+  app.get("/ai-employee", (_req, res) => {
+    res.set("Cache-Control", "no-cache");
+    res.sendFile(path.join(frontendDist, "index.html"));
+  });
 }
 
 // Real 404s (instead of soft-404ing every unknown URL with the app shell).
