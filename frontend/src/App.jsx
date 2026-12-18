@@ -2772,6 +2772,20 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 1.5 }}>
                     ✓ {selNode.type === "ai_sales_employee" ? "AI Sales Employee · GLM-5.3-Flash" : selNode.type === "ai_employee_pro" ? "AI Employee Pro · GLM-5.3-Flash" : selNode.type === "ai_employee" ? "GLM AI Employee · GLM-5.3-Flash" : "Sarvam AI Employee · Sarvam"} · Uses your existing configured provider. No separate key required.
                   </div>
+                  {selNode.type === "ai_employee_pro" && (
+                    <Field label="Incoming PDF Reading">
+                      <button type="button"
+                        onClick={() => updateConfig(selNode.id, { pdfReading: selNode.config.pdfReading === false })}
+                        aria-pressed={selNode.config.pdfReading !== false}
+                        style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 12px", borderRadius: 9, border: "1px solid #cbd5e1", background: selNode.config.pdfReading !== false ? "#ecfdf5" : "#f8fafc", color: selNode.config.pdfReading !== false ? "#047857" : "#475569", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>
+                        <span>Read customer WhatsApp PDF attachments</span>
+                        <span>{selNode.config.pdfReading !== false ? "ON" : "OFF"}</span>
+                      </button>
+                      <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 6 }}>
+                        When ON, AI Employee Pro extracts PDF content before replying. When OFF, it asks customers to share the details in text.
+                      </div>
+                    </Field>
+                  )}
                   <Field label="Business instructions">
                     <textarea style={S.textarea} rows={8} maxLength={20000} value={selNode.config.context || ""}
                       placeholder="Describe your business, products, services, prices, policies, support rules and when to hand over to a human."
