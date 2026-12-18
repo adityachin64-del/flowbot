@@ -21,6 +21,8 @@ function loadRazorpay() {
   });
 }
 
+const numberFormat = (value) => new Intl.NumberFormat("en-IN").format(Number(value || 0));
+
 const money = (value) => new Intl.NumberFormat("en-IN", {
   style: "currency", currency: "INR", maximumFractionDigits: 0,
 }).format(Number(value || 0));
@@ -47,6 +49,7 @@ const styles = {
 export default function BillingPage() {
   const [plans, setPlans] = useState([]);
   const [subscription, setSubscription] = useState(null);
+  const [aiEmployeeSubscription, setAiEmployeeSubscription] = useState(null);
   const [cycle, setCycle] = useState("monthly");
   const [loading, setLoading] = useState(true);
   const [busyPlan, setBusyPlan] = useState("");
@@ -57,6 +60,7 @@ export default function BillingPage() {
     const [planResult, currentResult] = await Promise.all([api.billingPlans(), api.currentSubscription()]);
     setPlans(planResult.plans || []);
     setSubscription(currentResult.subscription || null);
+    setAiEmployeeSubscription(currentResult.aiEmployeeSubscription || null);
   };
 
   useEffect(() => {
@@ -66,6 +70,7 @@ export default function BillingPage() {
         if (!active) return;
         setPlans(planResult.plans || []);
         setSubscription(currentResult.subscription || null);
+        setAiEmployeeSubscription(currentResult.aiEmployeeSubscription || null);
       })
       .catch((e) => active && setError(e.message))
       .finally(() => active && setLoading(false));
@@ -142,6 +147,7 @@ export default function BillingPage() {
             Current plan: <b>{subscription.plan_name}</b> · {subscription.billing_cycle} · Active until {new Date(subscription.ends_at).toLocaleDateString("en-IN")}
           </div>
         )}
+        {aiEmployeeSubscription && <div style={styles.success}>AI Employee plan: <b>{aiEmployeeSubscription.plan_name}</b> · {aiEmployeeSubscription.billing_cycle} · Active until {new Date(aiEmployeeSubscription.ends_at).toLocaleDateString("en-IN")}{String(aiEmployeeSubscription.notes || "").includes("Grandfathered free AI Employee 1") ? " · Free benefit for your existing Starter plan" : ""}</div>}
         {error && <div role="alert" style={styles.error}>{error} {error.toLowerCase().includes("login") || error.toLowerCase().includes("session") ? <a href="/app">Log in</a> : null}</div>}
         {notice && <div role="status" style={styles.success}>{notice}</div>}
 
@@ -151,8 +157,10 @@ export default function BillingPage() {
         </div>
 
         {loading ? <div style={styles.muted}>Loading plans…</div> : (
+          <>
+          <h2 style={{fontSize:20,margin:"0 0 12px"}}>FlowBot plans</h2>
           <div style={styles.grid}>
-            {plans.map((plan) => {
+            {plans.filter((plan) => (plan.category || "standard") === "standard").map((plan) => {
               const price = Number(cycle === "yearly" ? plan.yearly_price : plan.monthly_price);
               const isCurrent = subscription?.plan_id === plan.id;
               return (
@@ -179,6 +187,28 @@ export default function BillingPage() {
               );
             })}
           </div>
+          <h2 style={{fontSize:20,margin:"28px 0 12px"}}>AI Employee plans</h2>
+          <p style={{...styles.muted,margin:"0 0 14px"}}>AI Employee is a separate plan. Existing Starter customers from before this change receive AI Employee 1 free for their current Starter term.</p>
+          <div style={styles.grid}>
+            {plans.filter((plan) => plan.category === "ai_employee").map((plan) => {
+              const price = Number(cycle === "yearly" ? plan.yearly_price : plan.monthly_price);
+              const isCurrent = aiEmployeeSubscription?.plan_id === plan.id;
+              return (
+                <section key={plan.id} style={{...styles.card,borderColor:isCurrent ? "#10b981" : "#dce8e0"}}>
+                  <h2 style={styles.name}>{plan.name}</h2>
+                  <div><span style={styles.price}>{money(price)}</span><span style={styles.muted}> / {cycle === "yearly" ? "year" : "month"}</span></div>
+                  <ul style={styles.feature}>
+                    {Object.entries(plan.limits || {}).map(([key,value]) => <li key={key}>{key.replace(/([A-Z])/g," $1")}: {Number(value) === -1 ? "Unlimited" : numberFormat(value)}</li>)}
+                    {(plan.features || []).map((feature) => <li key={feature}>{feature}</li>)}
+                  </ul>
+                  <button type="button" style={{...styles.button,opacity:busyPlan ? 0.6 : 1}} disabled={!!busyPlan || isCurrent} onClick={() => checkout(plan)}>
+                    {busyPlan === plan.id ? "Opening checkout…" : isCurrent ? "Current plan" : "Continue to pay"}
+                  </button>
+                </section>
+              );
+            })}
+          </div>
+          </>
         )}
         <p style={{ ...styles.muted, fontSize: 12, marginTop: 24 }}>Payments are processed by Razorpay. This checkout currently charges once for the selected billing period; automatic recurring renewal is not enabled by this Standard Checkout flow.</p>
       </div>
