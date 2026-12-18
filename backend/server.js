@@ -471,6 +471,10 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     }
     return shopify.runAction(flow.userId, config, vars);
   };
+  hooks.googleSheetsAction = async (config, vars) => {
+    if (dryRun) return { simulated: true };
+    return googleSheets.runAction(flow.userId, config, vars);
+  };
   // All bots owned by one FlowBot account share the same daily AI allowance.
   hooks.consumeAiQuota = (inputTokens, outputTokens, cachedInputTokens) => {
     const accountId = flow.userId || `legacy-bot:${flow.id}`;
@@ -1236,6 +1240,7 @@ const validateFlow = (body, maxCatalogProducts = 3) => {
 
 /* ------------------- Shopify integration ------------------- */
 const shopify = require("./shopify");
+const googleSheets = require("./google-sheets");
 app.get("/api/shopify/connect", auth.requireAuth, requirePlanFeature("Shopify integration"), wrap(shopify.begin));
 app.get("/api/shopify/callback", wrap(shopify.callback));
 app.get("/api/shopify/status", auth.requireAuth, requirePlanFeature("Shopify integration"), wrap(shopify.status));
@@ -1243,6 +1248,12 @@ app.post("/api/shopify/:shop/products/sync", auth.requireAuth, requirePlanFeatur
 app.post("/api/shopify/:shop/webhooks/register", auth.requireAuth, requirePlanFeature("Shopify integration"), wrap(async (req, res) => res.json({ webhooks: await shopify.registerWebhooks(req.user.id, req.params.shop) })));
 app.post("/api/shopify/webhook/:shop", wrap(shopify.webhook));
 app.delete("/api/shopify/:shop", auth.requireAuth, requirePlanFeature("Shopify integration"), wrap(shopify.disconnect));
+
+/* ------------------- Google Sheets integration ------------------- */
+app.get("/api/integrations/google-sheets/connect", auth.requireAuth, wrap(googleSheets.begin));
+app.get("/api/integrations/google-sheets/callback", wrap(googleSheets.callback));
+app.get("/api/integrations/google-sheets/status", auth.requireAuth, wrap(googleSheets.status));
+app.delete("/api/integrations/google-sheets", auth.requireAuth, wrap(googleSheets.disconnect));
 
 /* ------------------- Auth ------------------- */
 app.post("/api/auth/signup", wrap(auth.signup));
