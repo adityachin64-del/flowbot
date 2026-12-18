@@ -558,7 +558,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const selNode = nodes.find((n) => n.id === sel);
 
   useEffect(() => {
-    if (!botId || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(selNode?.type)) {
+    if (!botId || !["ai_employee_pro", "ai_sales_employee"].includes(selNode?.type)) {
       setAiEmployeePdf(null);
       return undefined;
     }
@@ -2784,49 +2784,53 @@ function Builder({ user, onAuthed, onLogout }) {
                     <textarea style={S.textarea} rows={2} value={selNode.config.errorMessage || ""}
                       onChange={(e) => updateConfig(selNode.id, { errorMessage: e.target.value })} />
                   </Field>
-                  <div style={{ border: "1px solid #ddd6fe", background: "#faf5ff", borderRadius: 10, padding: 12, marginTop: 12 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: "#5b21b6", marginBottom: 5 }}>Business knowledge PDF</div>
-                    <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginBottom: 10 }}>
-                      Upload one text-based PDF (up to 4 MB). FlowBot extracts and indexes it once; only relevant passages are sent to the selected AI Employee model when customers ask questions.
-                    </div>
-                    <label style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "9px 12px", borderRadius: 8, background: aiEmployeePdfBusy ? "#94a3b8" : "#6d28d9", color: "#fff", fontSize: 12, fontWeight: 700, cursor: aiEmployeePdfBusy ? "wait" : "pointer" }}>
-                      {aiEmployeePdfBusy ? "Processing PDF…" : aiEmployeePdf ? "Replace PDF" : "Upload PDF"}
-                      <input type="file" accept="application/pdf,.pdf" disabled={aiEmployeePdfBusy} style={{ display: "none" }}
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = "";
-                          if (!file) return;
-                          if (!file.name.toLowerCase().endsWith(".pdf") || (file.type && file.type !== "application/pdf")) {
-                            flash("Please choose a PDF file.", true);
-                            return;
-                          }
-                          if (file.size > 4 * 1024 * 1024) {
-                            flash("PDF must be 4 MB or smaller.", true);
-                            return;
-                          }
-                          setAiEmployeePdfBusy(true);
-                          try {
-                            const flowId = await ensureSaved();
-                            if (!flowId) throw new Error("Save this bot before uploading its PDF.");
-                            const result = await api.uploadAiEmployeePdf(flowId, selNode.id, file);
-                            setAiEmployeePdf(result.document || null);
-                            flash("AI Employee knowledge PDF uploaded and indexed.");
-                          } catch (error) {
-                            flash(error.message || "PDF upload failed.", true);
-                          } finally {
-                            setAiEmployeePdfBusy(false);
-                          }
-                        }} />
-                    </label>
-                    {aiEmployeePdf ? (
-                      <div style={{ marginTop: 10, fontSize: 11, color: "#334155", lineHeight: 1.6 }}>
-                        <b>Uploaded:</b> {aiEmployeePdf.file_name}<br />
-                        {aiEmployeePdf.page_count} pages · {Number(aiEmployeePdf.word_count || 0).toLocaleString()} words
+                  {["ai_employee_pro", "ai_sales_employee"].includes(selNode.type) && (
+                    <div style={{ border: "1px solid #ddd6fe", background: "#faf5ff", borderRadius: 10, padding: 12, marginTop: 12 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "#5b21b6", marginBottom: 5 }}>Read PDF / Business Documents</div>
+                      <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginBottom: 10 }}>
+                        Upload a text-based PDF (up to 4 MB). FlowBot extracts page-by-page text, tables and key facts, then indexes it once. Only relevant source passages are added when customers ask questions, keeping repeat-reading token costs low.
                       </div>
-                    ) : (
-                      <div style={{ marginTop: 9, fontSize: 11, color: "#64748b" }}>No PDF uploaded yet.</div>
-                    )}
-                  </div>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "9px 12px", borderRadius: 8, background: aiEmployeePdfBusy ? "#94a3b8" : "#6d28d9", color: "#fff", fontSize: 12, fontWeight: 700, cursor: aiEmployeePdfBusy ? "wait" : "pointer" }}>
+                        {aiEmployeePdfBusy ? "Reading and indexing PDF…" : aiEmployeePdf ? "Replace PDF" : "Read PDF"}
+                        <input type="file" accept="application/pdf,.pdf" disabled={aiEmployeePdfBusy} style={{ display: "none" }}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (!file) return;
+                            if (!file.name.toLowerCase().endsWith(".pdf") || (file.type && file.type !== "application/pdf")) {
+                              flash("Please choose a PDF file.", true);
+                              return;
+                            }
+                            if (file.size > 4 * 1024 * 1024) {
+                              flash("PDF must be 4 MB or smaller.", true);
+                              return;
+                            }
+                            setAiEmployeePdfBusy(true);
+                            try {
+                              const flowId = await ensureSaved();
+                              if (!flowId) throw new Error("Save this bot before uploading its PDF.");
+                              const result = await api.uploadAiEmployeePdf(flowId, selNode.id, file);
+                              setAiEmployeePdf(result.document || null);
+                              flash("PDF read and indexed. The AI Employee can now answer from its contents.");
+                            } catch (error) {
+                              flash(error.message || "PDF reading failed.", true);
+                            } finally {
+                              setAiEmployeePdfBusy(false);
+                            }
+                          }} />
+                      </label>
+                      {aiEmployeePdf ? (
+                        <div style={{ marginTop: 10, fontSize: 11, color: "#334155", lineHeight: 1.6 }}>
+                          <b>Read:</b> {aiEmployeePdf.file_name}<br />
+                          {aiEmployeePdf.page_count} pages · {Number(aiEmployeePdf.word_count || 0).toLocaleString()} words
+                          {aiEmployeePdf.indexed_pages != null && <><br />{aiEmployeePdf.indexed_pages} pages indexed</>}
+                          {Array.isArray(aiEmployeePdf.unreadable_pages) && aiEmployeePdf.unreadable_pages.length > 0 && <><br /><span style={{ color: "#b45309" }}>Pages needing review: {aiEmployeePdf.unreadable_pages.join(", ")}</span></>}
+                        </div>
+                      ) : (
+                        <div style={{ marginTop: 9, fontSize: 11, color: "#64748b" }}>No PDF read yet.</div>
+                      )}
+                    </div>
+                  )}
                   <div style={{ border: "1px solid #dbe3ef", borderRadius: 14, padding: 14, marginTop: 12, background: "linear-gradient(145deg, #ffffff 0%, #f8faff 100%)", boxShadow: "0 2px 8px rgba(15, 23, 42, 0.04)", minWidth: 0, boxSizing: "border-box" }}>
                     <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12, minWidth: 0 }}>
                       <div style={{ width: 36, height: 36, flex: "0 0 36px", display: "grid", placeItems: "center", borderRadius: 11, background: "#eef2ff", color: "#4f46e5", fontSize: 18 }}>◷</div>

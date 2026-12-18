@@ -72,6 +72,7 @@ app.get("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth, async (req, re
     if (!flow || !owns(flow, req)) return res.status(404).json({ error: "Bot not found." });
     const node = aiEmployeeNode(flow, req.params.nodeId);
     if (!node) return res.status(404).json({ error: "AI Employee block not found." });
+    if (!employeeTypes.isProEmployee(node.type)) return res.status(403).json({ error: "PDF reading is available only for AI Employee Pro and AI Sales Employee.", code: "PRO_EMPLOYEE_REQUIRED" });
     const { rows } = await store.pool.query(
       "SELECT file_name, page_count, word_count, document_manifest, updated_at FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2",
       [flow.id, node.id]
@@ -90,6 +91,7 @@ app.post("/api/ai-employee/:flowId/:nodeId/pdf", auth.requireAuth,
       if (!flow || !owns(flow, req)) return res.status(404).json({ error: "Bot not found." });
       const node = aiEmployeeNode(flow, req.params.nodeId);
       if (!node) return res.status(404).json({ error: "AI Employee block not found." });
+    if (!employeeTypes.isProEmployee(node.type)) return res.status(403).json({ error: "PDF reading is available only for AI Employee Pro and AI Sales Employee.", code: "PRO_EMPLOYEE_REQUIRED" });
       if (!Buffer.isBuffer(req.body) || !req.body.length)
         return res.status(400).json({ error: "Choose a PDF to upload." });
       if (req.body.subarray(0, 5).toString("ascii") !== "%PDF-")
