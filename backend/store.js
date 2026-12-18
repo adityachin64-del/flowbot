@@ -409,6 +409,17 @@ async function init() {
   await pool.query(`CREATE INDEX IF NOT EXISTS admin_ai_usage_date_user ON ai_usage_daily (usage_date DESC,user_id)`);
 
 
+  // Each FlowBot user connects their own Google account for Sheets workflow blocks.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS google_sheets_connections (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      email TEXT NOT NULL DEFAULT '',
+      refresh_token_enc TEXT NOT NULL,
+      scopes TEXT NOT NULL DEFAULT '',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+
   // Shopify merchant connections use expiring offline tokens encrypted at rest.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS shopify_connections (
