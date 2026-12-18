@@ -39,7 +39,11 @@ function extractIncoming(body) {
   const audio = msg.audio || msg.voice || null;
   const audioUrl = audio?.link || audio?.url || audio?.download_url || audio?.downloadUrl || "";
   if (audio) return { from, text: "", id: msg.id, name: msg.from_name, type: "audio", audioUrl, audioId: audio.id || msg.id, mimeType: audio.mime_type || audio.mimeType || "audio/ogg" };
-  const document = msg.document || null;\n  if (document && /pdf/i.test(String(document.mime_type || document.mimeType || document.filename || document.file_name || ""))) {\n    return { from, text: String(document.caption || ""), id: msg.id, name: msg.from_name, type: "document", documentUrl: document.link || document.url || document.download_url || document.downloadUrl || "", documentId: document.id || msg.id, mimeType: document.mime_type || document.mimeType || "application/pdf", fileName: document.filename || document.file_name || "invoice.pdf", caption: document.caption || "" };\n  }\n  const image = msg.image || null;
+  const document = msg.document || null;
+  if (document && /pdf/i.test(String(document.mime_type || document.mimeType || document.filename || document.file_name || ""))) {
+    return { from, text: String(document.caption || ""), id: msg.id, name: msg.from_name, type: "document", documentUrl: document.link || document.url || document.download_url || document.downloadUrl || "", documentId: document.id || msg.id, mimeType: document.mime_type || document.mimeType || "application/pdf", fileName: document.filename || document.file_name || "invoice.pdf", caption: document.caption || "" };
+  }
+  const image = msg.image || null;
   if (image) {
     const caption = String(image.caption || "");
     return { from, text: caption, id: msg.id, name: msg.from_name, type: "image", caption,
