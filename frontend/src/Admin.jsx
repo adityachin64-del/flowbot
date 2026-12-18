@@ -235,7 +235,7 @@ export default function AdminApp() {
           <div className="adm-user-identity"><div className="adm-user-avatar">{(detail.user.name || detail.user.email).slice(0,1).toUpperCase()}</div><div><b>{detail.user.email}</b><small>{detail.user.country_code} {detail.user.phone}</small></div><Pill tone={detail.user.status === "suspended" ? "red" : "green"}>{detail.user.status}</Pill></div>
           <div className="adm-detail-grid"><div><small>BOTS</small><b>{detail.bots.length}</b></div><div><small>AI REQUEST DAYS</small><b>{detail.usage.length}</b></div><div><small>JOINED</small><b>{date(detail.user.created_at)}</b></div></div>
           <section className="adm-drawer-section"><h3>Assign a plan</h3><form className="adm-plan-form" onSubmit={assignPlan}>
-            <label>Plan<select value={planChoice} onChange={(e) => setPlanChoice(e.target.value)}>{planOptions.filter((p) => p.active !== false).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            <label>Plan<select value={planChoice} onChange={(e) => setPlanChoice(e.target.value)}>{planOptions.filter((p) => p.active !== false).map((p) => <option key={p.id} value={p.id}>{p.name} · {(p.category || "standard") === "ai_employee" ? "AI Employee add-on" : "Standard"}</option>)}</select></label>
             <div className="adm-form-row"><label>Billing<select value={billingCycle} onChange={(e) => setBillingCycle(e.target.value)}><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label><label>Duration (days)<input type="number" min="1" max="3650" value={durationDays} onChange={(e) => setDurationDays(e.target.value)}/></label></div>
             <button className="adm-primary" disabled={actionBusy}>Assign plan</button>
           </form></section>
@@ -310,7 +310,7 @@ function BillingView({ data }) {
   const payments = data.payments || [];
   const subCols = [
     { key: "user_name", label: "Customer", render: (s) => <span className="adm-strong-cell">{s.user_name}<small>{s.email}</small></span> },
-    { key: "plan_name", label: "Plan" }, { key: "billing_cycle", label: "Cycle" },
+    { key: "plan_name", label: "Plan", render: (s) => <span>{s.plan_name}<small style={{display:"block",color:"#64748b"}}>{s.category === "ai_employee" ? "AI Employee add-on" : "Standard plan"}</small></span> }, { key: "billing_cycle", label: "Cycle" },
     { key: "status", label: "Status", render: (s) => <Pill tone={s.status === "active" ? "green" : "neutral"}>{s.status}</Pill> },
     { key: "ends_at", label: "Ends", render: (s) => date(s.ends_at) },
   ];
