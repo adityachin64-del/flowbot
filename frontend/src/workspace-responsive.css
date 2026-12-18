@@ -85,3 +85,26 @@
 @media (prefers-reduced-motion:reduce){
   .fbw-sidebar{transition:none}
 }
+
+
+/* Direct WhatsApp support link in the Builder top bar. */
+.fbw-whatsapp-support{
+  display:inline-flex;align-items:center;gap:9px;padding:7px 12px;
+  border:1px solid #cce8d6;border-radius:12px;background:#f0fbf4;
+  color:#167044;text-decoration:none;white-space:nowrap;transition:background .15s,border-color .15s;
+}
+.fbw-whatsapp-support:hover{background:#e4f7eb;border-color:#9bd5b1}
+.fbw-whatsapp-support-icon{display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:50%;background:#20b866;color:#fff;font-size:17px}
+.fbw-whatsapp-support-copy{display:flex;flex-direction:column;gap:2px;line-height:1.15}
+.fbw-whatsapp-support-copy b{font-size:12px;font-weight:700}
+.fbw-whatsapp-support-copy small{font-size:10px;color:#58816a}
+@media(max-width:850px){
+  .fbw-whatsapp-support{gap:6px;padding:5px 8px;border-radius:10px}
+  .fbw-whatsapp-support-icon{width:26px;height:26px;flex-basis:26px;font-size:15px}
+  .fbw-whatsapp-support-copy b{font-size:10px}
+  .fbw-whatsapp-support-copy small{font-size:9px}
+}
+@media(max-width:520px){
+  .fbw-whatsapp-support{padding:5px 7px}
+  .fbw-whatsapp-support-copy small{display:none}
+}
