@@ -226,20 +226,24 @@ async function init() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  await pool.query(`ALTER TABLE plans ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'standard';`);
   await pool.query(`
-    INSERT INTO plans (id, name, monthly_price, yearly_price, limits, features) VALUES
+    INSERT INTO plans (id, name, monthly_price, yearly_price, limits, features, category) VALUES
       ('free', 'Free', 0, 0,
        '{"bots":-1,"aiCredits":20,"aiDailyChats":20,"catalogProductsPerBlock":3}'::jsonb,
-       '["Mini Store","Community support","Data Tab (last 4 records)"]'::jsonb),
+       '["Mini Store","Community support","Data Tab (last 4 records)"]'::jsonb, 'standard'),
       ('starter', 'Starter', 499, 4990,
        '{"bots":-1,"aiCredits":1000,"aiDailyChats":1000,"catalogProductsPerBlock":20}'::jsonb,
-       '["AI Takeover","AI Shopping Assistant","Shopify integration","Data Tab","Bot code export","20 products per catalog","No FlowBot branding","Basic analytics"]'::jsonb),
+       '["AI Takeover","AI Shopping Assistant","Shopify integration","Data Tab","Bot code export","20 products per catalog","No FlowBot branding","Basic analytics"]'::jsonb, 'standard'),
       ('scale', 'Scale', 1999, 19990,
        '{"bots":-1,"aiCredits":5000,"aiDailyChats":5000,"catalogProductsPerBlock":100}'::jsonb,
-       '["AI Takeover","AI Shopping Assistant","Shopify integration","Data Tab","Bot code export","100 products per catalog","No FlowBot branding","Basic analytics","Advanced analytics","Team access","Priority support"]'::jsonb)
+       '["AI Takeover","AI Shopping Assistant","Shopify integration","Data Tab","Bot code export","100 products per catalog","No FlowBot branding","Basic analytics","Advanced analytics","Team access","Priority support"]'::jsonb, 'standard'),
+      ('ai_employee_10k', 'AI Employee 10K', 2000, 20000, '{"aiEmployeeMessages":10000}'::jsonb, '["10,000 AI Employee messages/month"]'::jsonb, 'ai_employee'),
+      ('ai_employee_20k', 'AI Employee 20K', 3000, 30000, '{"aiEmployeeMessages":20000}'::jsonb, '["20,000 AI Employee messages/month"]'::jsonb, 'ai_employee'),
+      ('ai_employee_30k', 'AI Employee 30K', 4000, 40000, '{"aiEmployeeMessages":30000}'::jsonb, '["30,000 AI Employee messages/month"]'::jsonb, 'ai_employee')
     ON CONFLICT (id) DO UPDATE SET
       name=EXCLUDED.name, monthly_price=EXCLUDED.monthly_price, yearly_price=EXCLUDED.yearly_price,
-      limits=EXCLUDED.limits, features=EXCLUDED.features, active=true, updated_at=now()
+      limits=EXCLUDED.limits, features=EXCLUDED.features, category=EXCLUDED.category, active=true, updated_at=now()
     WHERE NOT (plans.limits ? 'aiDailyChats');
     -- Execution quotas are not part of any FlowBot plan. Remove legacy values
     -- as well, so existing accounts immediately receive unlimited executions.
@@ -251,13 +255,13 @@ async function init() {
     -- Existing Free plan rows also receive the limited Data Tab entitlement.
     UPDATE plans SET features = features || '["Data Tab (last 4 records)"]'::jsonb, updated_at=now()
       WHERE id='free' AND NOT features @> '["Data Tab (last 4 records)"]'::jsonb;
-    -- AI Employee is a premium block. Its standard add-on value is ₹2,000 per employee/month;
-    -- temporarily include it in Starter (and Scale, which includes Starter-level features).
+    -- AI Employee is sold separately; never bundle it into standard Starter or Scale.
     UPDATE plans
-       SET features = features || '["AI Employee (GLM + Sarvam; ₹2,000/employee/month; currently included in Starter)"]'::jsonb,
-           updated_at = now()
-     WHERE id IN ('starter','scale')
-       AND NOT features @> '["AI Employee (GLM + Sarvam; ₹2,000/employee/month; currently included in Starter)"]'::jsonb;
+       SET features = COALESCE((
+         SELECT jsonb_agg(item) FROM jsonb_array_elements(features) AS expanded(item)
+         WHERE item::text NOT ILIKE '%AI Employee%'
+       ), '[]'::jsonb), updated_at=now()
+     WHERE category='standard' AND features::text ILIKE '%AI Employee%';
 
     -- Keep the Scale feature label accurate after removing the member cap.
     UPDATE plans SET features = (
