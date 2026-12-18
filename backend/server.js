@@ -1280,24 +1280,35 @@ const owns = (f, req) => !f.userId || f.userId === req.user.id;
 
 // Resolve active paid entitlements on the server for every protected feature.
 async function planForUser(userId) {
-  // The configured FlowBot owner gets a private Test Plan entitlement that mirrors
-  // Starter. This is an account-scoped override; it does not activate test_1rs
-  // globally or modify any customer's subscription.
+  // Standard plan and AI Employee add-on are separate entitlements. Never let
+  // the newer add-on subscription replace the customer's Starter/Scale plan.
   const owner = await store.pool.query("SELECT email FROM users WHERE id=$1 LIMIT 1", [userId]);
-  if (adminPlugin.isOwnerEmail(owner.rows[0]?.email)) {
-    const starter = await store.pool.query("SELECT id,name,limits,features FROM plans WHERE id='starter' LIMIT 1");
-    if (starter.rows[0]) return { ...starter.rows[0], id: "test_1rs", name: "Test Plan" };
-  }
-  const { rows } = await store.pool.query(
-    `SELECT p.id,p.name,p.limits,p.features
-       FROM subscriptions s JOIN plans p ON p.id=s.plan_id
-      WHERE s.user_id=$1 AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now()
-      ORDER BY s.created_at DESC LIMIT 1`,
-    [userId]
-  );
-  if (rows[0]) return rows[0];
-  const free = await store.pool.query("SELECT id,name,limits,features FROM plans WHERE id='free' LIMIT 1");
-  return free.rows[0] || { id: "free", name: "Free", limits: { catalogProductsPerBlock: 3 }, features: [] };
+  const isOwner = adminPlugin.isOwnerEmail(owner.rows[0]?.email);
+  const [standardResult, aiEmployeeResult] = await Promise.all([
+    store.pool.query(
+      `SELECT p.id,p.name,p.limits,p.features
+         FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+        WHERE s.user_id=$1 AND p.category='standard' AND s.status='active'
+          AND s.starts_at<=now() AND s.ends_at>now()
+        ORDER BY s.created_at DESC LIMIT 1`,
+      [userId]
+    ),
+    store.pool.query(
+      `SELECT 1 FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+        WHERE s.user_id=$1 AND p.category='ai_employee' AND s.status='active'
+          AND s.starts_at<=now() AND s.ends_at>now()
+        ORDER BY s.created_at DESC LIMIT 1`,
+      [userId]
+    ),
+  ]);
+  const plan = standardResult.rows[0] || (await store.pool.query(
+    "SELECT id,name,limits,features FROM plans WHERE id='free' LIMIT 1"
+  )).rows[0] || { id: "free", name: "Free", limits: { catalogProductsPerBlock: 3 }, features: [] };
+  return {
+    ...plan,
+    ...(isOwner ? { id: "test_1rs", name: "Test Plan" } : {}),
+    aiEmployeeEntitled: isOwner || !!aiEmployeeResult.rows[0],
+  };
 }
 // Account-wide Sarvam token balance. Never expose provider credentials or other accounts' usage.
 app.get("/api/ai/usage", auth.requireAuth, wrap(async (req, res) => {
@@ -1341,7 +1352,7 @@ const planFlowError = (nodes, plan) => {
   ];
   for (const node of nodes || []) {
     const required = features.find(([type]) => node.type === type);
-    if (required && !planHas(plan, required[1])) return required[1] === "AI Employee" ? "AI Employee is a premium feature (₹2,000 per employee/month), currently included in Starter." : required[1] + " requires a paid plan.";
+    if (required && !planHas(plan, required[1]) && !(required[1] === "AI Employee" && plan?.aiEmployeeEntitled)) return required[1] === "AI Employee" ? "AI Employee is a premium feature (₹2,000 per employee/month), currently included in Starter." : required[1] + " requires a paid plan.";
     if (String(node.type || "").startsWith("shopify_") && !planHas(plan, "Shopify integration"))
       return "Shopify integration requires a paid FlowBot plan.";
   }
