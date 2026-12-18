@@ -558,7 +558,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const selNode = nodes.find((n) => n.id === sel);
 
   useEffect(() => {
-    if (!botId || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(selNode?.type)) {
+    if (!botId || !["ai_employee_pro", "ai_sales_employee"].includes(selNode?.type)) {
       setAiEmployeePdf(null);
       return undefined;
     }
