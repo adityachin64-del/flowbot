@@ -472,7 +472,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     return shopify.runAction(flow.userId, config, vars);
   };
   hooks.googleSheetsAction = async (config, vars) => {
-    if (dryRun) return { simulated: true };
+    if (!live) return { simulated: true };
     return googleSheets.runAction(flow.userId, config, vars);
   };
   // All bots owned by one FlowBot account share the same daily AI allowance.
