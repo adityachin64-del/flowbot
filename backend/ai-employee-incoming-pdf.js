@@ -2,7 +2,7 @@
 
 const MAX_PDF_BYTES = 12 * 1024 * 1024;
 const MAX_PAGES = 8;
-const MAX_TEXT_CHARS = 90000;
+const MAX_TEXT_CHARS = 18000;
 const INVOICE_TASK = `Read this invoice/document page accurately. Extract all visible invoice information, including supplier and customer names/addresses, GSTIN/VAT/tax IDs, invoice number, invoice date, due date, currency, line-item descriptions, quantities, unit prices, discounts, subtotal, tax rates and amounts, shipping/other charges, and grand total. Preserve table rows and exact numeric values. Mark any unclear value as [unclear] and never guess. Return concise structured plain text.`;
 
 function cleanText(value) {
