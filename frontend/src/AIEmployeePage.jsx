@@ -17,7 +17,10 @@ function EmployeeIllustration() {
           <div className="ae-message ae-customer"><span className="ae-avatar ae-customer-avatar">J</span><div><small>Customer · just now</small><p>Hi! Do you have plans for a small team?</p></div></div>
           <div className="ae-message ae-assistant"><span className="ae-avatar ae-bot-avatar">✦</span><div><small>AI Employee · replying</small><p>Absolutely! I can help you find the right plan. How many people are on your team?</p></div></div>
           <div className="ae-typing"><span /><span /><span /> <small>AI is thinking</small></div>
-          <div className="ae-message ae-customer ae-customer-follow"><span className="ae-avatar ae-customer-avatar">J</span><div><small>Customer</small><p>About 8 people.</p></div></div>
+          <div className="ae-message ae-customer ae-customer-follow"><span className="ae-avatar ae-customer-avatar">J</span><div><small>Customer</small><p>About 8 people. What would it cost?</p></div></div>
+          <div className="ae-message ae-assistant ae-assistant-next"><span className="ae-avatar ae-bot-avatar">✦</span><div><small>AI Employee</small><p>Great! I can help with that. Are you mainly looking for customer support, sales, or both?</p></div></div>
+          <div className="ae-message ae-customer ae-customer-next"><span className="ae-avatar ae-customer-avatar">J</span><div><small>Customer</small><p>Both. We get lots of WhatsApp enquiries after hours.</p></div></div>
+          <div className="ae-message ae-assistant ae-assistant-close"><span className="ae-avatar ae-bot-avatar">✦</span><div><small>AI Employee · lead qualified</small><p>That's a great fit. I can answer FAQs, capture interested leads and bring your team in when needed. Would you like a quick demo?</p></div></div>
         </div>
         <div className="ae-chat-input"><span>Message your AI employee…</span><b>↑</b></div>
       </div>
