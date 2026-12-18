@@ -22,7 +22,10 @@ function extractIncoming(body) {
   if (msg.type === "audio" && msg.audio?.id) {
     return { from: msg.from, text: "", id: msg.id, name, type: "audio", audioId: msg.audio.id, mimeType: msg.audio.mime_type || "audio/ogg" };
   }
-  if (msg.type === "document" && msg.document?.id) {\n    return { from: msg.from, text: msg.document.caption || "", id: msg.id, name, type: "document", documentId: msg.document.id, mimeType: msg.document.mime_type || "application/pdf", fileName: msg.document.filename || "invoice.pdf", caption: msg.document.caption || "" };\n  }\n  // A photo arrives as a media id too; the caption travels with it so the Image Reader
+  if (msg.type === "document" && msg.document?.id) {
+    return { from: msg.from, text: msg.document.caption || "", id: msg.id, name, type: "document", documentId: msg.document.id, mimeType: msg.document.mime_type || "application/pdf", fileName: msg.document.filename || "invoice.pdf", caption: msg.document.caption || "" };
+  }
+  // A photo arrives as a media id too; the caption travels with it so the Image Reader
   // block can use "here is my prescription" alongside the picture.
   if (msg.type === "image" && msg.image?.id) {
     return { from: msg.from, text: msg.image.caption || "", id: msg.id, name, type: "image",
