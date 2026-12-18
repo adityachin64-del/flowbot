@@ -6,7 +6,7 @@ const MAX_TEXT_CHARS = 18000;
 const INVOICE_TASK = `Read this invoice/document page accurately. Extract all visible invoice information, including supplier and customer names/addresses, GSTIN/VAT/tax IDs, invoice number, invoice date, due date, currency, line-item descriptions, quantities, unit prices, discounts, subtotal, tax rates and amounts, shipping/other charges, and grand total. Preserve table rows and exact numeric values. Mark any unclear value as [unclear] and never guess. Return concise structured plain text.`;
 
 function cleanText(value) {
-  return String(value || "").replace(/\\u0000/g, "").replace(/\\r/g, "").replace(/[ \\t]+/g, " ").trim();
+  return String(value || "").replace(/\u0000/g, "").replace(/\r/g, "").replace(/[ \t]+/g, " ").trim();
 }
 
 async function readIncomingPdf(buffer, contentType, vision) {
@@ -38,13 +38,13 @@ async function readIncomingPdf(buffer, contentType, vision) {
         for (const item of row.items) {
           if (previous) {
             const gap = item.x - (previous.x + previous.width);
-            line += gap >= 22 ? "\\t" : gap >= 4 ? "  " : " ";
+            line += gap >= 22 ? "\t" : gap >= 4 ? "  " : " ";
           }
           line += item.value;
           previous = item;
         }
         return line;
-      }).join("\\n");
+      }).join("\n");
       extractedPages.push(text);
       return text;
     }),
@@ -56,7 +56,7 @@ async function readIncomingPdf(buffer, contentType, vision) {
   const readable = pages.filter((page) => cleanText(page).length >= 35);
   let result = "";
   if (readable.length) {
-    result = pages.map((page, index) => page.trim() ? `[PDF page ${index + 1}]\\n${page.trim()}` : "").filter(Boolean).join("\\n\\n");
+    result = pages.map((page, index) => page.trim() ? `[PDF page ${index + 1}]\n${page.trim()}` : "").filter(Boolean).join("\n\n");
   }
 
   // OCR only pages with no useful text. Render them locally; neither the PDF nor
@@ -83,12 +83,12 @@ async function readIncomingPdf(buffer, contentType, vision) {
         await page.render({ canvasContext: surface.getContext("2d"), viewport: sized }).promise;
         const png = await surface.encode("png");
         const text = await vision.readImage(Buffer.from(png), "image/png", INVOICE_TASK, { maxChars: 4200 });
-        scanned.push(`[PDF page ${index + 1} — vision OCR]\\n${text}`);
+        scanned.push(`[PDF page ${index + 1} — vision OCR]\n${text}`);
       }
     } finally {
       await document.destroy().catch(() => {});
     }
-    result = [result, ...scanned].filter(Boolean).join("\\n\\n");
+    result = [result, ...scanned].filter(Boolean).join("\n\n");
   }
   result = result.slice(0, MAX_TEXT_CHARS);
   if (!result.trim()) throw new Error("No readable invoice content was found in this PDF.");
