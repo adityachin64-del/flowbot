@@ -147,7 +147,7 @@ export default function BillingPage() {
             Current plan: <b>{subscription.plan_name}</b> · {subscription.billing_cycle} · Active until {new Date(subscription.ends_at).toLocaleDateString("en-IN")}
           </div>
         )}
-        {aiEmployeeSubscription && <div style={styles.success}>AI Employee add-on: <b>{aiEmployeeSubscription.plan_name}</b> · {aiEmployeeSubscription.billing_cycle} · Active until {new Date(aiEmployeeSubscription.ends_at).toLocaleDateString("en-IN")}</div>}
+        {aiEmployeeSubscription && <div style={styles.success}>AI Employee plan: <b>{aiEmployeeSubscription.plan_name}</b> · {aiEmployeeSubscription.billing_cycle} · Active until {new Date(aiEmployeeSubscription.ends_at).toLocaleDateString("en-IN")}</div>}
         {error && <div role="alert" style={styles.error}>{error} {error.toLowerCase().includes("login") || error.toLowerCase().includes("session") ? <a href="/app">Log in</a> : null}</div>}
         {notice && <div role="status" style={styles.success}>{notice}</div>}
 
@@ -187,8 +187,8 @@ export default function BillingPage() {
               );
             })}
           </div>
-          <h2 style={{fontSize:20,margin:"28px 0 12px"}}>AI Employee add-ons</h2>
-          <p style={{...styles.muted,margin:"0 0 14px"}}>Separate from Starter and Scale. Your existing FlowBot plan remains active.</p>
+          <h2 style={{fontSize:20,margin:"28px 0 12px"}}>AI Employee plans</h2>
+          <p style={{...styles.muted,margin:"0 0 14px"}}>AI Employee is a separate plan. Existing Starter customers from before this change receive AI Employee 1 free for their current Starter term.</p>
           <div style={styles.grid}>
             {plans.filter((plan) => plan.category === "ai_employee").map((plan) => {
               const price = Number(cycle === "yearly" ? plan.yearly_price : plan.monthly_price);
@@ -202,7 +202,7 @@ export default function BillingPage() {
                     {(plan.features || []).map((feature) => <li key={feature}>{feature}</li>)}
                   </ul>
                   <button type="button" style={{...styles.button,opacity:busyPlan ? 0.6 : 1}} disabled={!!busyPlan || isCurrent} onClick={() => checkout(plan)}>
-                    {busyPlan === plan.id ? "Opening checkout…" : isCurrent ? "Current add-on" : "Continue to pay"}
+                    {busyPlan === plan.id ? "Opening checkout…" : isCurrent ? "Current plan" : "Continue to pay"}
                   </button>
                 </section>
               );
