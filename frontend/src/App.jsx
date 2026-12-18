@@ -57,20 +57,34 @@ export default function App() {
 function Builder({ user, onAuthed, onLogout }) {
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const [hasPremiumAccess, setHasPremiumAccess] = useState(false);
+  const [premiumAccessChecked, setPremiumAccessChecked] = useState(false);
   const [premiumPrompt, setPremiumPrompt] = useState("");
+  const premiumAccessForUi = !premiumAccessChecked || hasPremiumAccess;
   useEffect(() => {
     let active = true;
+    setPremiumAccessChecked(false);
     if (!user || !getToken()) {
       setHasPremiumAccess(false);
+      setPremiumAccessChecked(true);
       return () => { active = false; };
     }
     api.currentSubscription()
       .then(({ subscription }) => {
-        if (active) setHasPremiumAccess(
-          !!subscription && ["starter", "scale", "test_1rs"].includes(String(subscription.plan_id).toLowerCase())
+        if (!active) return;
+        const planId = String(subscription?.plan_id || "").trim().toLowerCase();
+        const planName = String(subscription?.plan_name || "").trim().toLowerCase();
+        setHasPremiumAccess(
+          ["starter", "scale", "test_1rs"].includes(planId) ||
+          ["starter", "scale"].includes(planName)
         );
+        setPremiumAccessChecked(true);
       })
-      .catch(() => { if (active) setHasPremiumAccess(false); });
+      .catch(() => {
+        if (active) {
+          setHasPremiumAccess(false);
+          setPremiumAccessChecked(true);
+        }
+      });
     return () => { active = false; };
   }, [user]);
 
@@ -602,7 +616,7 @@ function Builder({ user, onAuthed, onLogout }) {
         currentFlow: { nodes: nodes.map(({ id, type, config }) => ({ id, type, config })), edges },
       });
       if (r.flow?.nodes?.length) {
-        const lockedNode = !hasPremiumAccess && r.flow.nodes.find((node) => isPremiumBlock(node.type));
+        const lockedNode = premiumAccessChecked && !hasPremiumAccess && r.flow.nodes.find((node) => isPremiumBlock(node.type));
         if (lockedNode) {
           const lockedType = NODE_TYPES[lockedNode.type]?.label || "Premium block";
           setPremiumPrompt(lockedType);
@@ -832,7 +846,7 @@ function Builder({ user, onAuthed, onLogout }) {
   }, [sel, tab]);
 
   const addNode = (type) => {
-    if (isPremiumBlock(type) && !hasPremiumAccess) {
+    if (isPremiumBlock(type) && premiumAccessChecked && !hasPremiumAccess) {
       setPremiumPrompt(NODE_TYPES[type]?.label || "This premium block");
       return false;
     }
@@ -1079,7 +1093,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const requestCodeUpgrade = () => setPremiumPrompt("Full bot code viewing, copying and downloads are included with Starter and Scale.");
 
   const copyCode = () => {
-    if (!hasPremiumAccess) { requestCodeUpgrade(); return; }
+    if (premiumAccessChecked && !hasPremiumAccess) { requestCodeUpgrade(); return; }
     const ta = document.createElement("textarea");
     ta.value = code;
     document.body.appendChild(ta); ta.select();
@@ -1165,7 +1179,7 @@ function Builder({ user, onAuthed, onLogout }) {
       onOpenBuilder={openBuilderPage}
       onAddIntegrationBlock={addIntegrationBlock}
       onOpenActivation={() => { navigateWorkspace("builder"); window.setTimeout(() => goTab(2), 0); }}
-      hasPremiumAccess={hasPremiumAccess}
+      hasPremiumAccess={premiumAccessForUi}
       flash={flash}
       copyText={copyText}
       onLoadBot={(id) => { openBuilderPage(); window.setTimeout(() => loadFlow(id), 0); }}
@@ -1977,7 +1991,7 @@ function Builder({ user, onAuthed, onLogout }) {
               <button style={{ ...S.ghostBtn, width: "100%", marginBottom: 10 }} onClick={() => setShowPalette(false)}>✕ Close blocks</button>
             )}
             <div style={S.paneTitle}>{BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.icon} {BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.label} blocks</div>
-            {activeBlockCategory === "integrations" && <ShopifyIntegration hasPremiumAccess={hasPremiumAccess} />}
+            {activeBlockCategory === "integrations" && <ShopifyIntegration hasPremiumAccess={premiumAccessForUi} />}
             {activeBlockCategory === "custom" ? (
               <>
                 <button style={{ ...S.addBtn, marginBottom: 8 }} onClick={() => setBlockLab({ name: "My block", icon: "🧪", color: "#9BE8C0", descr: "", steps: [stepDefaults.say()] })}>
@@ -1999,7 +2013,7 @@ function Builder({ user, onAuthed, onLogout }) {
             ) : (
               BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.blocks.filter((key) => NODE_TYPES[key]).map((key) => {
                 const info = NODE_TYPES[key];
-                return <button key={key} onClick={() => { const added = addNode(key); if (added && isMobile) setShowPalette(false); }} style={{ ...S.paletteItem, ...(isPremiumBlock(key) && !hasPremiumAccess ? { borderColor: "#fbbf24", background: "#fffbeb" } : {}) }}>
+                return <button key={key} onClick={() => { const added = addNode(key); if (added && isMobile) setShowPalette(false); }} style={{ ...S.paletteItem, ...(isPremiumBlock(key) && premiumAccessChecked && !hasPremiumAccess ? { borderColor: "#fbbf24", background: "#fffbeb" } : {}) }}>
                   <span style={{ fontSize: 18 }}>{info.icon}</span>
                   <span style={{ flex: 1 }}><span style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 700, fontSize: 13, color: shade(info.color) }}>{info.label}{isPremiumBlock(key) && <span style={{ color: "#a16207", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>⭐ Premium</span>}</span><span style={{ display: "block", fontSize: 11, color: "#64748b", lineHeight: 1.35 }}>{info.desc}</span></span>
                 </button>;
@@ -2997,7 +3011,7 @@ function Builder({ user, onAuthed, onLogout }) {
               </div>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {hasPremiumAccess ? (
+              {premiumAccessForUi ? (
                 <>
                   <button style={S.ghostBtn} onClick={copyCode}>Copy full server.js</button>
                   <button style={S.primaryBtn} onClick={downloadZip}>📦 Download full code (ZIP)</button>
@@ -3008,7 +3022,7 @@ function Builder({ user, onAuthed, onLogout }) {
             </div>
           </div>
           {!hasWelcome && <div style={S.warnBar}>⚠️ Your flow has no Welcome block, so the bot has no entry point yet.</div>}
-          {!hasPremiumAccess && (
+          {premiumAccessChecked && !hasPremiumAccess && (
             <div style={{ marginBottom: 10, padding: "11px 13px", border: "1px solid #fbbf24", borderRadius: 9, background: "#fffbeb", color: "#92400e", fontSize: 12, lineHeight: 1.5 }}>
               <strong>Code preview — limited access.</strong> You're seeing a partial preview. Upgrade to Starter or Scale to view, copy and download the complete bot code.
             </div>
