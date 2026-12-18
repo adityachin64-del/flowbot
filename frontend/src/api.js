@@ -150,7 +150,11 @@ export const api = {
     return response.blob();
   }),
 
-  googleSheetsConnect: () => get("/api/integrations/google-sheets/connect").then(j),\n  googleSheetsStatus: () => get("/api/integrations/google-sheets/status").then(j),\n  googleSheetsDisconnect: () => fetch("/api/integrations/google-sheets", { method: "DELETE", headers: headers() }).then(j),\n\n  assistant: (body) => send("/api/assistant", "POST", body).then(j),
+  googleSheetsConnect: () => get("/api/integrations/google-sheets/connect").then(j),
+  googleSheetsStatus: () => get("/api/integrations/google-sheets/status").then(j),
+  googleSheetsDisconnect: () => fetch("/api/integrations/google-sheets", { method: "DELETE", headers: headers() }).then(j),
+
+  assistant: (body) => send("/api/assistant", "POST", body).then(j),
 
   listBlocks: () => get("/api/blocks").then(j),
   createBlock: (body) => send("/api/blocks", "POST", body).then(j),
