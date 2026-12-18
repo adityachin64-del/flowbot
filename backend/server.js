@@ -472,7 +472,10 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     return shopify.runAction(flow.userId, config, vars);
   };
   hooks.googleSheetsAction = async (config, vars) => {
-    if (!live) return { simulated: true };
+    // The flow simulator is an owner-initiated live integration test, not a
+    // Time Machine replay. Run Google Sheets actions against the owner's
+    // connected account so Add/Find/Update/Get behave exactly like production.
+    // Time Machine never calls runBot with this hook, so its dry-run safety stays intact.
     return googleSheets.runAction(flow.userId, config, vars);
   };
   // All bots owned by one FlowBot account share the same daily AI allowance.
