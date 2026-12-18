@@ -69,6 +69,9 @@ export default function AdminApp() {
   const [selectedUser, setSelectedUser] = useState(null);
   const [detail, setDetail] = useState(null);
   const [planChoice, setPlanChoice] = useState("free");
+  const [aiEmployeePlanChoice, setAiEmployeePlanChoice] = useState("");
+  const [aiEmployeeBillingCycle, setAiEmployeeBillingCycle] = useState("monthly");
+  const [aiEmployeeDurationDays, setAiEmployeeDurationDays] = useState(30);
   const [billingCycle, setBillingCycle] = useState("monthly");
   const [durationDays, setDurationDays] = useState(30);
   const [actionBusy, setActionBusy] = useState(false);
@@ -114,11 +117,20 @@ export default function AdminApp() {
   const openUser = async (user) => {
     setSelectedUser(user); setDetail(null);
     try {
-      const result = await request("/users/" + encodeURIComponent(user.id));
+      const [result, planResult] = await Promise.all([
+        request("/users/" + encodeURIComponent(user.id)),
+        request("/plans?limit=100"),
+      ]);
       setDetail(result);
-      const current = result.subscriptions.find((s) => s.status === "active" && new Date(s.ends_at).getTime() > Date.now());
+      setData((previous) => ({ ...previous, plans: planResult }));
+      const activeSubscriptions = result.subscriptions.filter((s) => s.status === "active" && new Date(s.ends_at).getTime() > Date.now());
+      const current = activeSubscriptions.find((s) => (s.category || "standard") === "standard");
+      const aiEmployee = activeSubscriptions.find((s) => s.category === "ai_employee");
       if (current) { setPlanChoice(current.plan_id); setBillingCycle(current.billing_cycle); }
       else setPlanChoice("free");
+      setAiEmployeePlanChoice(aiEmployee?.plan_id || planResult.plans.find((p) => p.category === "ai_employee" && p.active)?.id || "");
+      setAiEmployeeBillingCycle(aiEmployee?.billing_cycle || "monthly");
+      setAiEmployeeDurationDays(aiEmployee ? Math.max(1, Math.ceil((new Date(aiEmployee.ends_at).getTime() - Date.now()) / 86400000)) : 30);
     } catch (e) { setError(e.message); }
   };
 
@@ -176,6 +188,30 @@ export default function AdminApp() {
     finally { setActionBusy(false); }
   };
 
+  const assignAiEmployeePlan = async (event) => {
+    event.preventDefault();
+    if (!selectedUser || !aiEmployeePlanChoice) return;
+    setActionBusy(true);
+    try {
+      await send("/users/" + encodeURIComponent(selectedUser.id) + "/plan", {
+        planId: aiEmployeePlanChoice, billingCycle: aiEmployeeBillingCycle, durationDays: Number(aiEmployeeDurationDays),
+        notes: "AI Employee plan assigned from owner admin panel",
+      });
+      await openUser(selectedUser); await load("users"); await load("overview");
+    } catch (e) { setError(e.message); }
+    finally { setActionBusy(false); }
+  };
+
+  const removeAiEmployeePlan = async () => {
+    if (!selectedUser || !window.confirm("Remove this user's active AI Employee plan? Their standard FlowBot plan will remain unchanged.")) return;
+    setActionBusy(true);
+    try {
+      await send("/users/" + encodeURIComponent(selectedUser.id) + "/ai-employee-plan", {}, "DELETE");
+      await openUser(selectedUser); await load("users"); await load("overview");
+    } catch (e) { setError(e.message); }
+    finally { setActionBusy(false); }
+  };
+
   const logout = async () => {
     try { await fetch("/api/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + getToken() } }); } catch {}
     setToken(null); setAdmin(null); setData({}); setLoginError("");
@@ -183,9 +219,13 @@ export default function AdminApp() {
 
   const title = NAV.find((item) => item[0] === section)?.[2] || "Overview";
   const plans = data.plans?.plans || [];
-  const planOptions = plans.length ? plans : [
-    { id: "free", name: "Free" }, { id: "starter", name: "Starter" }, { id: "growth", name: "Growth" }, { id: "pro", name: "Pro" },
+  const standardPlanOptions = plans.filter((p) => (p.category || "standard") === "standard");
+  const aiEmployeePlanOptions = plans.filter((p) => p.category === "ai_employee");
+  const planOptions = standardPlanOptions.length ? standardPlanOptions : [
+    { id: "free", name: "Free", category: "standard" }, { id: "starter", name: "Starter", category: "standard" },
+    { id: "scale", name: "Scale", category: "standard" },
   ];
+  const activeAiEmployeePlan = detail?.subscriptions?.find((s) => s.category === "ai_employee" && s.status === "active" && new Date(s.ends_at).getTime() > Date.now());
 
   if (!authChecked) return <div className="adm-auth-shell"><Loading/></div>;
   if (!admin) return <div className="adm-login-shell">
@@ -235,10 +275,23 @@ export default function AdminApp() {
           <div className="adm-user-identity"><div className="adm-user-avatar">{(detail.user.name || detail.user.email).slice(0,1).toUpperCase()}</div><div><b>{detail.user.email}</b><small>{detail.user.country_code} {detail.user.phone}</small></div><Pill tone={detail.user.status === "suspended" ? "red" : "green"}>{detail.user.status}</Pill></div>
           <div className="adm-detail-grid"><div><small>BOTS</small><b>{detail.bots.length}</b></div><div><small>AI REQUEST DAYS</small><b>{detail.usage.length}</b></div><div><small>JOINED</small><b>{date(detail.user.created_at)}</b></div></div>
           <section className="adm-drawer-section"><h3>Assign a plan</h3><form className="adm-plan-form" onSubmit={assignPlan}>
-            <label>Plan<select value={planChoice} onChange={(e) => setPlanChoice(e.target.value)}>{planOptions.filter((p) => p.active !== false).map((p) => <option key={p.id} value={p.id}>{p.name} · {(p.category || "standard") === "ai_employee" ? "AI Employee plan" : "Standard"}</option>)}</select></label>
+            <label>Plan<select value={planChoice} onChange={(e) => setPlanChoice(e.target.value)}>{planOptions.filter((p) => p.active !== false).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
             <div className="adm-form-row"><label>Billing<select value={billingCycle} onChange={(e) => setBillingCycle(e.target.value)}><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label><label>Duration (days)<input type="number" min="1" max="3650" value={durationDays} onChange={(e) => setDurationDays(e.target.value)}/></label></div>
             <button className="adm-primary" disabled={actionBusy}>Assign plan</button>
           </form></section>
+          <section className="adm-drawer-section"><h3>AI Employee access</h3>
+            {activeAiEmployeePlan ? <div className="adm-info-banner">Active: <b>{activeAiEmployeePlan.plan_name}</b> · ends {date(activeAiEmployeePlan.ends_at)}</div> : <p className="adm-muted">No active AI Employee plan on this account.</p>}
+            <form className="adm-plan-form" onSubmit={assignAiEmployeePlan}>
+              <label>AI Employee plan<select required value={aiEmployeePlanChoice} onChange={(e) => setAiEmployeePlanChoice(e.target.value)}>
+                <option value="">Choose AI Employee plan</option>
+                {aiEmployeePlanOptions.filter((p) => p.active !== false).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select></label>
+              <div className="adm-form-row"><label>Billing<select value={aiEmployeeBillingCycle} onChange={(e) => setAiEmployeeBillingCycle(e.target.value)}><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
+                <label>Duration (days)<input type="number" min="1" max="3650" value={aiEmployeeDurationDays} onChange={(e) => setAiEmployeeDurationDays(e.target.value)}/></label></div>
+              <button className="adm-primary" disabled={actionBusy || !aiEmployeePlanChoice || !aiEmployeePlanOptions.some((p) => p.id === aiEmployeePlanChoice && p.active !== false)}>Assign AI Employee</button>
+              {activeAiEmployeePlan && <button type="button" className="adm-danger" disabled={actionBusy} onClick={removeAiEmployeePlan}>Remove AI Employee plan</button>}
+            </form>
+          </section>
           <section className="adm-drawer-section"><div className="adm-inline-head"><h3>Bot accounts</h3><b>{detail.bots.length}</b></div>{detail.bots.map((bot) => <div className="adm-mini-row" key={bot.id}><span>{bot.name}</span><Pill tone={bot.active ? "green" : "neutral"}>{bot.active ? "Active" : "Draft"}</Pill></div>)}</section>
           <section className="adm-drawer-section"><h3>Recent subscriptions</h3>{detail.subscriptions.length ? detail.subscriptions.map((s) => <div className="adm-mini-row" key={s.id}><span>{s.plan_name} · {s.billing_cycle}</span><small>{date(s.ends_at)}</small></div>) : <p className="adm-muted">No subscription history.</p>}</section>
           <section className="adm-drawer-section"><h3>Recent AI usage</h3>{detail.usage.slice(0,7).map((u) => <div className="adm-mini-row" key={String(u.usage_date)}><span>{date(u.usage_date)}</span><b>{number(u.request_count)} requests</b></div>)}</section>

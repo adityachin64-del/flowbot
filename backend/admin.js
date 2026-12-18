@@ -260,6 +260,21 @@ router.post("/users/:id/plan", asyncRoute(async (req, res) => {
   res.status(201).json({ subscription });
 }));
 
+router.delete("/users/:id/ai-employee-plan", asyncRoute(async (req, res) => {
+  const user = await store.pool.query("SELECT id FROM users WHERE id=$1", [req.params.id]);
+  if (!user.rows[0]) return res.status(404).json({ error: "User not found." });
+  const { rows } = await store.pool.query(
+    `UPDATE subscriptions SET status='replaced', updated_at=now()
+      WHERE user_id=$1 AND status='active'
+        AND plan_id IN (SELECT id FROM plans WHERE category='ai_employee')
+      RETURNING id, plan_id, status`,
+    [req.params.id]
+  );
+  if (!rows.length) return res.status(404).json({ error: "This user has no active AI Employee plan." });
+  await audit(req, "ai_employee.subscription_removed", "user", req.params.id, { subscriptions: rows.map((row) => row.id) });
+  res.json({ removed: rows.length });
+}));
+
 router.get("/subscriptions", asyncRoute(async (req, res) => {
   const o = listOptions(req, ["created_at","starts_at","ends_at","status","billing_cycle","plan_name","email"], "created_at");
   const [result,count] = await Promise.all([
