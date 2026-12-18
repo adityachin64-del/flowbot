@@ -36,7 +36,13 @@ function extractIncoming(body) {
   const from = body.senderData?.chatId || body.senderData?.sender || "";
   if (!from) return null;
   if (isAudio) return { from, text: "", id: body.idMessage, name: body.senderData?.senderName || body.senderData?.chatName, type: "audio", audioUrl, mimeType: audio.mimeType || audio.mime_type || "audio/ogg" };
-  const file = messageData.documentMessageData || messageData.fileMessageData || {};\n  const fileMime = String(file.mimeType || file.mime_type || "");\n  const fileUrl = file.downloadUrl || file.url || file.directPath || "";\n  if (fileUrl && (/pdf/i.test(fileMime) || /\\.pdf(?:$|[?#])/i.test(String(file.fileName || file.filename || fileUrl)))) {\n    return { from, text: String(file.caption || ""), id: body.idMessage, name: body.senderData?.senderName || body.senderData?.chatName, type: "document", documentUrl: fileUrl, mimeType: fileMime || "application/pdf", fileName: file.fileName || file.filename || "invoice.pdf", caption: file.caption || "" };\n  }\n  const picture = messageData.imageMessageData || messageData.fileMessageData || {};
+  const file = messageData.documentMessageData || messageData.fileMessageData || {};
+  const fileMime = String(file.mimeType || file.mime_type || "");
+  const fileUrl = file.downloadUrl || file.url || file.directPath || "";
+  if (fileUrl && (/pdf/i.test(fileMime) || /\\.pdf(?:$|[?#])/i.test(String(file.fileName || file.filename || fileUrl)))) {
+    return { from, text: String(file.caption || ""), id: body.idMessage, name: body.senderData?.senderName || body.senderData?.chatName, type: "document", documentUrl: fileUrl, mimeType: fileMime || "application/pdf", fileName: file.fileName || file.filename || "invoice.pdf", caption: file.caption || "" };
+  }
+  const picture = messageData.imageMessageData || messageData.fileMessageData || {};
   const pictureUrl = picture.downloadUrl || picture.url || "";
   const pictureMime = String(picture.mimeType || picture.mime_type || "");
   // fileMessageData carries every attachment, so a PDF must not be mistaken for a photo.
