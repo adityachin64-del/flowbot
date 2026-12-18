@@ -867,7 +867,7 @@ export default function WorkspaceShell({
       <div className="fbw-sidebar-foot"><span className="fbw-avatar">{(user?.name || user?.email || "U").slice(0,1).toUpperCase()}</span><div className="fbw-user"><b>{user?.name || "Your account"}</b><small>{user?.email || "Guest workspace"}</small></div></div>
     </aside>
     <main className="fbw-main">
-      <div className="fbw-top"><div className="fbw-crumb">FlowBot <span> / </span><b>{t(meta[0])}</b></div><div className="fbw-top-actions"><span style={{fontSize:11,color:"#849188"}}>{botName || t("No bot selected")}</span>
+      <div className="fbw-top"><div className="fbw-crumb">FlowBot <span> / </span><b>{t(meta[0])}</b></div><div className="fbw-top-actions"><span style={{fontSize:11,color:"#849188"}}>{botName || t("No bot selected")}</span>{page === "builder" && <a className="fbw-whatsapp-support" href="https://wa.me/919849269933" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp Support, reply within 5 to 30 minutes"><span className="fbw-whatsapp-support-icon" aria-hidden="true">◉</span><span className="fbw-whatsapp-support-copy"><b>WhatsApp Support</b><small>Reply within 5–30 mins</small></span></a>}
         <label className="fbw-lang" title={t("The language your bot answers in on its own — menus, errors, cart lines")}>
           <span>🌐</span>
           <select value={botLanguage} onChange={(e) => { setLangBusy(true); Promise.resolve(onChangeBotLanguage?.(e.target.value)).finally(() => setLangBusy(false)); }} disabled={langBusy}>
