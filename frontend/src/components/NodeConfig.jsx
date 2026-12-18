@@ -10,11 +10,35 @@ function Field({ label, children }) {
   );
 }
 function GenericConfig({ node, updateConfig }) {
+  const pdfReadingEnabled = node.config?.pdfReading !== false;
+  const showPdfReading = ["ai_employee_pro", "ai_sales_employee"].includes(node.type);
   const patch = (key, value) => updateConfig(node.id, { [key]: value });
   return (
     <>
+      {showPdfReading && (
+        <Field label="PDF Reading">
+          <button type="button" onClick={() => patch("pdfReading", !pdfReadingEnabled)} aria-pressed={pdfReadingEnabled}
+            style={{
+              display: "flex", alignItems: "center", gap: 9, width: "100%", cursor: "pointer",
+              padding: "9px 12px", borderRadius: 9, fontSize: 12, fontWeight: 700, textAlign: "left",
+              border: pdfReadingEnabled ? "1px solid #bbf7d0" : "1px solid #e2e8f0",
+              background: pdfReadingEnabled ? "#ecfdf5" : "#f8fafc", color: pdfReadingEnabled ? "#166534" : "#64748b",
+            }}>
+            <span style={{
+              width: 32, height: 18, borderRadius: 999, flexShrink: 0, position: "relative",
+              background: pdfReadingEnabled ? "#16a34a" : "#cbd5e1", transition: "background .15s",
+            }}>
+              <span style={{
+                position: "absolute", top: 2, left: pdfReadingEnabled ? 16 : 2, width: 14, height: 14,
+                borderRadius: "50%", background: "#fff", transition: "left .15s",
+              }} />
+            </span>
+            {pdfReadingEnabled ? "On" : "Off"}
+          </button>
+        </Field>
+      )}
       {Object.entries(node.config || {}).map(([key, value]) => (
-        <Field key={key} label={key.replace(/([A-Z])/g, " $1")}>
+        <Field key={key} label={key === "pdfReading" ? "PDF Reading" : key.replace(/([A-Z])/g, " $1")}>
           {Array.isArray(value) ? (
             <ArrayEditor value={value} onChange={(next) => patch(key, next)} />
           ) : typeof value === "boolean" ? (

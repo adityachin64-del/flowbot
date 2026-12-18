@@ -208,6 +208,23 @@ export const api = {
       body: audioBlob,
     }).then(j);
   },
+  simulatePdf: (id, file, caption = "", fileName = "simulator-upload.pdf") => {
+    const flowId = typeof id === "string" || typeof id === "number"
+      ? String(id)
+      : id?.id ?? id?.flowId ?? id?.flow?.id;
+    if (flowId == null || String(flowId).trim() === "") {
+      return Promise.reject(new Error("Cannot send a PDF: flow ID is missing."));
+    }
+    const params = new URLSearchParams();
+    if (caption) params.set("caption", caption);
+    if (fileName) params.set("fileName", fileName);
+    const query = params.toString() ? "?" + params.toString() : "";
+    return fetch(`/api/flows/${encodeURIComponent(String(flowId))}/simulate-pdf${query}`, {
+      method: "POST",
+      headers: headers({ "Content-Type": "application/pdf" }),
+      body: file,
+    }).then(j);
+  },
   simulateImage: (id, file, caption = "") => {
     const flowId = typeof id === "string" || typeof id === "number"
       ? String(id)

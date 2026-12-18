@@ -1682,6 +1682,24 @@ app.post("/api/flows/:id/simulate-image",
     res.json({ replies: simulatorReplies(replies), caption, imageRead: imageOutcome });
   }));
 
+// Simulator PDFs use the same incoming-document hook and AI Employee PDF reader as WhatsApp.
+app.post("/api/flows/:id/simulate-pdf",
+  express.raw({ type: "application/pdf", limit: "12mb" }),
+  wrap(async (req, res) => {
+    const f = await store.get(req.params.id);
+    if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+    const contentType = String(req.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (contentType !== "application/pdf") return res.status(415).json({ error: "Send a PDF document." });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: "Choose a PDF before sending." });
+    if (req.body.length > incomingPdfReader.MAX_PDF_BYTES) return res.status(413).json({ error: "This PDF is too large. Please send a PDF under 12 MB." });
+    const caption = String(req.query.caption || "").slice(0, 500);
+    const fileName = String(req.query.fileName || "simulator-upload.pdf").slice(0, 180);
+    const replies = await runBot(f, "simulator", "simulator", caption, undefined, {
+      document: { type: "document", buffer: req.body, mimeType: "application/pdf", fileName },
+    });
+    res.json({ replies: simulatorReplies(replies), caption, fileName });
+  }));
+
 // Simulator voice notes use the same transcription + intent pipeline and account-wide
 // quotas as real WhatsApp voice messages. The browser streams audio bytes, never API keys.
 app.post("/api/flows/:id/simulate-voice",

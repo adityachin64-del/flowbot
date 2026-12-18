@@ -2539,7 +2539,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       delete session.salesAdded;
     }
     if (hooks?.incomingPdf) {
-      if (["ai_employee_pro", "ai_sales_employee"].includes(cur.type) && hooks?.readIncomingPdf) {
+      if (["ai_employee_pro", "ai_sales_employee"].includes(cur.type) && c.pdfReading !== false && hooks?.readIncomingPdf) {
         const caption = t ? t + "\n\n" : "";
         try {
           const document = await hooks.readIncomingPdf();
@@ -2548,6 +2548,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           console.error("AI Employee Pro / AI Sales incoming PDF read failed:", error?.message || error);
           employeeText = `${caption}[The customer attached a PDF, but it could not be read. Explain that the PDF could not be processed and ask them to resend a clearer/smaller PDF. Do not guess its contents.]`;
         }
+      } else if (["ai_employee_pro", "ai_sales_employee"].includes(cur.type) && c.pdfReading === false) {
+        employeeText = `${t ? t + "\n\n" : ""}[The customer attached a PDF, but PDF reading is turned off for this AI Employee. Ask them to enable PDF Reading or type the relevant details.]`;
       } else {
         employeeText = `${t ? t + "\n\n" : ""}[The customer attached a PDF. PDF invoice reading is available only in AI Employee Pro and AI Sales. Ask them to contact the business for assistance.]`;
       }
