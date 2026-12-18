@@ -109,9 +109,14 @@ async function runAction(userId, config, vars = {}) {
   const range = "'" + tab + "'!A:Z", action = config.action || "append_row";
   const values = config.fields ? JSON.parse(interpolate(config.fields, vars)) : {};
   if (!values || Array.isArray(values) || typeof values !== "object") throw new Error("Fields must be a JSON object mapping column headers to values.");
-  const headers = Object.keys(values), row = headers.map((key) => values[key]);
   if (action === "append_row") {
-    if (!headers.length) throw new Error("Add at least one column in Fields.");
+    if (!Object.keys(values).length) throw new Error("Add at least one column in Fields.");
+    const headerData = await sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent("'" + tab + "'!1:1"));
+    const columns = (headerData.values?.[0] || []).map((v) => String(v));
+    if (!columns.length) throw new Error("Add column headers in the first row of your Google Sheet.");
+    const unknown = Object.keys(values).filter((key) => !columns.includes(key));
+    if (unknown.length) throw new Error("These fields are not sheet columns: " + unknown.join(", "));
+    const row = columns.map((key) => values[key] ?? "");
     return sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent("'" + tab + "'!A:Z") + ":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS", { method: "POST", body: JSON.stringify({ values: [row] }) });
   }
   const data = await sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(range));
