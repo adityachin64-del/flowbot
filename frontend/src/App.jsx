@@ -241,6 +241,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const [micRecording, setMicRecording] = useState(false);
   const [micBusy, setMicBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [voiceUsage, setVoiceUsage] = useState(null);
   const [aiUsage, setAiUsage] = useState(null);
   // /api/ai/usage omits daily/monthly entirely when token budgeting does not apply
@@ -3427,6 +3428,42 @@ function Builder({ user, onAuthed, onLogout }) {
                       setChat((messages) => [...messages, { side: "bot", text: "⚠️ " + (error.message || "Could not send that photo.") }]);
                     } finally {
                       setPhotoBusy(false);
+                    }
+                  }} />
+              </label>
+              <label
+                title={botId ? "Send a PDF the way a customer would attach it on WhatsApp" : "Open a bot first"}
+                style={{
+                  width: 38, height: 38, flexShrink: 0, borderRadius: "50%",
+                  border: "1px solid #cbd5e1", background: "#ffffff",
+                  color: pdfBusy ? "#94a3b8" : "#b45309",
+                  display: "grid", placeItems: "center",
+                  cursor: !botId || pdfBusy || photoBusy || micRecording ? "not-allowed" : "pointer",
+                  fontSize: 16, opacity: !botId || pdfBusy || photoBusy || micRecording ? 0.5 : 1,
+                }}>
+                {pdfBusy ? "…" : "📄"}
+                <input type="file" accept="application/pdf,.pdf" style={{ display: "none" }}
+                  disabled={!botId || pdfBusy || photoBusy || micRecording}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    if (!file.name.toLowerCase().endsWith(".pdf") || (file.type && file.type !== "application/pdf")) {
+                      flash("Please choose a PDF file.", true);
+                      return;
+                    }
+                    if (file.size > 12 * 1024 * 1024) { flash("Keep the PDF under 12 MB.", true); return; }
+                    const caption = chatInput.trim();
+                    setPdfBusy(true);
+                    setChatInput("");
+                    setChat((messages) => [...messages, { side: "me", text: "📄 " + file.name + (caption ? " · " + caption : "") }]);
+                    try {
+                      const result = await api.simulatePdf(botId, file, caption, file.name);
+                      setChat((messages) => [...messages, ...(result.replies || []).map(parseSimulatorReply)]);
+                    } catch (error) {
+                      setChat((messages) => [...messages, { side: "bot", text: "⚠️ " + (error.message || "Could not send that PDF.") }]);
+                    } finally {
+                      setPdfBusy(false);
                     }
                   }} />
               </label>
