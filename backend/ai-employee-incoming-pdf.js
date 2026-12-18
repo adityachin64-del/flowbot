@@ -76,13 +76,13 @@ async function readIncomingPdf(buffer, contentType, vision) {
       for (const { index } of unreadable) {
         const page = await document.getPage(index + 1);
         const viewport = page.getViewport({ scale: 1.45 });
-        const width = Math.min(1800, Math.ceil(viewport.width));
+        const width = Math.min(1400, Math.ceil(viewport.width));
         const scale = width / viewport.width;
         const sized = page.getViewport({ scale: 1.45 * scale });
         const surface = canvas.createCanvas(Math.ceil(sized.width), Math.ceil(sized.height));
         await page.render({ canvasContext: surface.getContext("2d"), viewport: sized }).promise;
-        const png = await surface.encode("png");
-        const text = await vision.readImage(Buffer.from(png), "image/png", INVOICE_TASK, { maxChars: 4200 });
+        const jpeg = surface.toBuffer("image/jpeg", 82);
+        const text = await vision.readImage(Buffer.from(jpeg), "image/jpeg", INVOICE_TASK, { maxChars: 4200 });
         scanned.push(`[PDF page ${index + 1} — vision OCR]\n${text}`);
       }
     } finally {
