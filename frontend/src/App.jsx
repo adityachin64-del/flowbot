@@ -5,6 +5,7 @@ import AuthPage, { RequiredPhoneStep } from "./Auth.jsx";
 import { TEMPLATES } from "./templates.js";
 import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
+import GoogleSheetsIntegration from "./GoogleSheetsIntegration.jsx";
 import WorkspaceShell from "./WorkspaceShell.jsx";
 import { BOT_LANGUAGES, languageName } from "./bot-languages.js";
 import { t, setUiLanguage, useUiLanguage, uiLanguage } from "./i18n.js";
@@ -1991,7 +1992,7 @@ function Builder({ user, onAuthed, onLogout }) {
               <button style={{ ...S.ghostBtn, width: "100%", marginBottom: 10 }} onClick={() => setShowPalette(false)}>✕ Close blocks</button>
             )}
             <div style={S.paneTitle}>{BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.icon} {BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.label} blocks</div>
-            {activeBlockCategory === "integrations" && <ShopifyIntegration hasPremiumAccess={premiumAccessForUi} />}
+            {activeBlockCategory === "integrations" && <><GoogleSheetsIntegration /><ShopifyIntegration hasPremiumAccess={premiumAccessForUi} /></>}
             {activeBlockCategory === "custom" ? (
               <>
                 <button style={{ ...S.addBtn, marginBottom: 8 }} onClick={() => setBlockLab({ name: "My block", icon: "🧪", color: "#9BE8C0", descr: "", steps: [stepDefaults.say()] })}>

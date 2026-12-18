@@ -1,0 +1,139 @@
+// Per-FlowBot-user Google Sheets OAuth and workflow actions.
+const crypto = require("crypto");
+const store = require("./store");
+
+const SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+function settings() {
+  const clientId = process.env.GOOGLE_SHEETS_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_SHEETS_CLIENT_SECRET;
+  const rawKey = String(process.env.GOOGLE_SHEETS_TOKEN_ENCRYPTION_KEY || "");
+  if (!clientId || !clientSecret || !rawKey) throw new Error("Google Sheets is not configured yet. Please contact FlowBot support.");
+  const key = /^[a-f0-9]{64}$/i.test(rawKey) ? Buffer.from(rawKey, "hex") : Buffer.from(rawKey, "base64");
+  if (key.length !== 32) throw new Error("GOOGLE_SHEETS_TOKEN_ENCRYPTION_KEY must be 32 bytes (64 hex characters or base64).");
+  return { clientId, clientSecret, key, redirectUri: process.env.GOOGLE_SHEETS_REDIRECT_URI || `${process.env.PUBLIC_BACKEND_URL || ""}/api/integrations/google-sheets/callback` };
+}
+function encrypt(value, key) {
+  const iv = crypto.randomBytes(12), cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const data = Buffer.concat([cipher.update(String(value), "utf8"), cipher.final()]);
+  return [iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(".");
+}
+function decrypt(value, key) {
+  const [iv, tag, data] = String(value || "").split(".");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
+  decipher.setAuthTag(Buffer.from(tag, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
+}
+function signedState(userId, secret) {
+  const payload = Buffer.from(JSON.stringify({ userId: String(userId), exp: Date.now() + 10 * 60 * 1000, nonce: crypto.randomBytes(16).toString("hex") })).toString("base64url");
+  return payload + "." + crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+}
+function readState(value, secret) {
+  const [payload, signature] = String(value || "").split(".");
+  if (!payload || !signature) return null;
+  const expected = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+  const a = Buffer.from(signature), b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try { const data = JSON.parse(Buffer.from(payload, "base64url").toString()); return data.exp > Date.now() ? data : null; } catch { return null; }
+}
+async function begin(req, res) {
+  try {
+    const cfg = settings(), url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    url.searchParams.set("client_id", cfg.clientId);
+    url.searchParams.set("redirect_uri", cfg.redirectUri);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", SCOPE + " https://www.googleapis.com/auth/userinfo.email");
+    url.searchParams.set("access_type", "offline");
+    url.searchParams.set("prompt", "consent");
+    url.searchParams.set("include_granted_scopes", "true");
+    url.searchParams.set("state", signedState(req.user.id, cfg.clientSecret));
+    res.json({ url: url.toString() });
+  } catch (error) { res.status(503).json({ error: error.message }); }
+}
+async function callback(req, res) {
+  const appUrl = process.env.APP_URL || process.env.PUBLIC_BACKEND_URL || "";
+  try {
+    const cfg = settings(), state = readState(req.query.state, cfg.clientSecret);
+    if (!state || !req.query.code) return res.status(400).send("Google authorization could not be verified. Please reconnect from FlowBot.");
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code: String(req.query.code), client_id: cfg.clientId, client_secret: cfg.clientSecret, redirect_uri: cfg.redirectUri, grant_type: "authorization_code" }),
+    });
+    const tokens = await tokenResponse.json().catch(() => ({}));
+    if (!tokenResponse.ok || !tokens.refresh_token) return res.status(502).send("Google did not return offline access. Please reconnect and approve access.");
+    const profileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: "Bearer " + tokens.access_token } });
+    const profile = await profileResponse.json().catch(() => ({}));
+    await store.pool.query(`INSERT INTO google_sheets_connections (user_id,email,refresh_token_enc,scopes,updated_at)
+      VALUES ($1,$2,$3,$4,now()) ON CONFLICT (user_id) DO UPDATE SET email=$2,refresh_token_enc=$3,scopes=$4,updated_at=now()`,
+      [state.userId, String(profile.email || ""), encrypt(tokens.refresh_token, cfg.key), String(tokens.scope || SCOPE)]);
+    res.redirect(302, appUrl + "/app?googleSheets=connected");
+  } catch (error) { console.error("Google Sheets OAuth callback failed:", error.message); res.status(500).send("Unable to finish Google Sheets connection. Please try again."); }
+}
+async function status(req, res) {
+  const { rows } = await store.pool.query("SELECT email,updated_at FROM google_sheets_connections WHERE user_id=$1", [String(req.user.id)]);
+  res.json({ connected: rows.length > 0, account: rows[0]?.email || null });
+}
+async function disconnect(req, res) {
+  await store.pool.query("DELETE FROM google_sheets_connections WHERE user_id=$1", [String(req.user.id)]);
+  res.json({ ok: true });
+}
+async function getAccessToken(userId) {
+  const cfg = settings();
+  const { rows } = await store.pool.query("SELECT refresh_token_enc FROM google_sheets_connections WHERE user_id=$1", [String(userId)]);
+  if (!rows.length) throw new Error("Connect your Google account in FlowBot Integrations first.");
+  const refreshToken = decrypt(rows[0].refresh_token_enc, cfg.key);
+  const response = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: cfg.clientId, client_secret: cfg.clientSecret, refresh_token: refreshToken, grant_type: "refresh_token" }) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) throw new Error("Google authorization expired. Disconnect and reconnect your Google account.");
+  return data.access_token;
+}
+function spreadsheetId(value) {
+  const raw = String(value || "").trim();
+  const match = raw.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  const id = match ? match[1] : raw;
+  if (!/^[a-zA-Z0-9_-]{20,}$/.test(id)) throw new Error("Enter a valid Google Sheets URL or spreadsheet ID.");
+  return id;
+}
+function interpolate(value, vars) {
+  return String(value ?? "").replace(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g, (_, key) => String(vars[key] ?? ""));
+}
+async function sheetsRequest(token, path, options = {}) {
+  const response = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + path, { ...options, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(options.headers || {}) } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error?.message || "Google Sheets request failed (" + response.status + ").");
+  return data;
+}
+async function runAction(userId, config, vars = {}) {
+  const token = await getAccessToken(userId), id = spreadsheetId(interpolate(config.spreadsheetUrl || config.spreadsheetId, vars));
+  const tab = interpolate(config.sheetName || "Sheet1", vars).replace(/'/g, "''");
+  const range = "'" + tab + "'!A:Z", action = config.action || "append_row";
+  const values = config.fields ? JSON.parse(interpolate(config.fields, vars)) : {};
+  if (!values || Array.isArray(values) || typeof values !== "object") throw new Error("Fields must be a JSON object mapping column headers to values.");
+  if (action === "append_row") {
+    if (!Object.keys(values).length) throw new Error("Add at least one column in Fields.");
+    const headerData = await sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent("'" + tab + "'!1:1"));
+    const columns = (headerData.values?.[0] || []).map((v) => String(v));
+    if (!columns.length) throw new Error("Add column headers in the first row of your Google Sheet.");
+    const unknown = Object.keys(values).filter((key) => !columns.includes(key));
+    if (unknown.length) throw new Error("These fields are not sheet columns: " + unknown.join(", "));
+    const row = columns.map((key) => values[key] ?? "");
+    return sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent("'" + tab + "'!A:Z") + ":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS", { method: "POST", body: JSON.stringify({ values: [row] }) });
+  }
+  const data = await sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(range));
+  const rows = data.values || [], columns = (rows[0] || []).map((v) => String(v));
+  const matchColumn = interpolate(config.matchColumn || "", vars), matchValue = interpolate(config.matchValue || "", vars);
+  const colIndex = columns.indexOf(matchColumn);
+  if (action !== "get_rows" && colIndex < 0) throw new Error("Match column was not found in the first row of your sheet.");
+  if (action === "get_rows") return { rows: rows.slice(1).map((r) => Object.fromEntries(columns.map((c, i) => [c, r[i] ?? ""]))) };
+  const index = rows.findIndex((r, i) => i > 0 && String(r[colIndex] ?? "") === matchValue);
+  if (index < 0) return { found: false, rows: [] };
+  const rowNumber = index + 1;
+  if (action === "find_row") return { found: true, rowNumber, row: Object.fromEntries(columns.map((c, i) => [c, rows[index][i] ?? ""])) };
+  if (action === "update_row") {
+    const next = [...(rows[index] || [])];
+    for (const [key, value] of Object.entries(values)) { const column = columns.indexOf(key); if (column >= 0) next[column] = value; }
+    return sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent("'" + tab + "'!A" + rowNumber + ":Z" + rowNumber) + "?valueInputOption=USER_ENTERED", { method: "PUT", body: JSON.stringify({ values: [next] }) });
+  }
+  throw new Error("Choose Add Row, Find Row, Update Row, or Get Rows.");
+}
+module.exports = { begin, callback, status, disconnect, runAction };
