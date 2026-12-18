@@ -104,6 +104,10 @@ function extractIncoming(body) {
   // WasenderAPI relays the Baileys message object. A photo is imageMessage; whether a
   // fetchable URL comes with it depends on the plan, so the Image Reader block reports
   // "could not read" rather than pretending when only the encrypted path is present.
+  const document = msg.documentMessage || msg.message?.documentMessage || msg.message?.document || null;
+  if (document && /pdf/i.test(String(document.mimetype || document.mimeType || document.fileName || document.file_name || ""))) {
+    return { from, text: String(document.caption || msg.messageBody || ""), type: "document", documentUrl: String(document.url || document.directPath || document.mediaUrl || msg.mediaUrl || ""), mimeType: String(document.mimetype || document.mimeType || "application/pdf"), fileName: String(document.fileName || document.file_name || "invoice.pdf"), caption: String(document.caption || "") };
+  }
   const image = msg.imageMessage || msg.message?.imageMessage || null;
   if (image) {
     const caption = String(image.caption || msg.messageBody || "");

@@ -40,6 +40,7 @@ const employeeTypes = require("./ai-employee-types");
 const proContext = require("./ai-employee-pro");
 const pdfIntelligence = require("./ai-employee-pdf");
 const vision = require("./vision");
+const incomingPdfReader = require("./ai-employee-incoming-pdf");
 
 const PORT = process.env.PORT || 3001;
 const app = express();
@@ -434,6 +435,13 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // The Image Reader block never sees the raw photo: it asks whether one arrived, and
   // asks for it to be read. Downloading and model choice stay on this side.
   hooks.incomingImage = opts.image || null;
+  // Incoming PDFs are only interpreted inside an AI Employee Pro node (engine gate).
+  hooks.incomingPdf = opts.document || null;
+  hooks.readIncomingPdf = async () => {
+    if (!opts.document) throw new Error("No PDF document arrived with this message.");
+    const { buffer, contentType } = await fetchProviderDocument(opts.document, channel, providerCredsFor(flow, channel));
+    return incomingPdfReader.readIncomingPdf(buffer, contentType || opts.document.mimeType, vision);
+  };
   hooks.readImage = async (instructions) => {
     if (!opts.image) throw new vision.VisionError("NO_IMAGE", "No photo arrived with this message.");
     try {
@@ -946,6 +954,26 @@ async function fetchProviderImage(incoming, provider, creds) {
   };
 }
 
+async function fetchProviderDocument(incoming, provider, creds) {
+  if (incoming.buffer) return { buffer: incoming.buffer, contentType: incoming.mimeType || "application/pdf" };
+  if (provider === "meta" && incoming.documentId) return metaApi.downloadMedia(creds, incoming.documentId);
+  let url = String(incoming.documentUrl || "");
+  if (!url && provider === "whapi" && incoming.documentId) {
+    const base = String(creds?.apiUrl || "https://gate.whapi.cloud").replace(/\\/+$/, "");
+    url = `${base}/media/${encodeURIComponent(incoming.documentId)}`;
+  }
+  if (!url) throw new Error("This WhatsApp provider did not supply a downloadable PDF URL.");
+  const headers = {};
+  if (provider === "whapi" || provider === "whinta") headers.Authorization = `Bearer ${creds.token}`;
+  if (provider === "wasender") headers.Authorization = `Bearer ${creds.apiKey}`;
+  if (provider === "twilio") headers.Authorization = "Basic " + Buffer.from(`${creds.sid}:${creds.token}`).toString("base64");
+  const response = await fetch(url, { headers, redirect: "follow" });
+  if (!response.ok) throw new Error(`Could not download the PDF attachment (${response.status}).`);
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length > incomingPdfReader.MAX_PDF_BYTES) throw new Error("This PDF is too large. Please send a PDF under 12 MB.");
+  return { buffer, contentType: response.headers.get("content-type") || incoming.mimeType || "application/pdf" };
+}
+
 function voiceTranscriptionErrorMessage(error) {
   if (error?.code === "VOICE_DISABLED") return "Voice input is turned off for this bot. Enable it in Activate & Test to use the simulator microphone.";
   if (error?.code === "VOICE_DAILY_LIMIT") {
@@ -1008,6 +1036,7 @@ function handleInbound(f, channel, incoming, sendFn, sendMediaFn, sendMenuFn) {
     const replies = await runBot(f, channel, incoming.from, incoming.text, incoming.name, {
       voiceInput: incoming.isVoice === true,
       image: incoming.type === "image" ? incoming : null,
+      document: incoming.type === "document" ? incoming : null,
     });
     const customerReplies = [];
     for (const reply of replies) {
@@ -1898,6 +1927,7 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
   const from = req.body.From || "unknown";
   const incomingText = req.body.ButtonText || req.body.Body || req.body.ButtonPayload || "";
   const hasAudio = Number(req.body.NumMedia || 0) > 0 && String(req.body.MediaContentType0 || "").startsWith("audio/");
+  const hasPdf = Number(req.body.NumMedia || 0) > 0 && /pdf/i.test(String(req.body.MediaContentType0 || req.body.MediaFilename0 || ""));
   res.type("text/xml").send(twiml([]));
   (async () => {
     if (await handleResolverCommand(f, { text: incomingText, from }, (msg, to) => twilioApi.sendText(f.twilio, to, msg))) return;
@@ -1917,7 +1947,10 @@ app.post("/whatsapp/:id", wrap(async (req, res) => {
         return;
       }
     }
-    const replies = await runBot(f, "twilio", from, text, req.body.ProfileName, { voiceInput: isVoice });
+    const replies = await runBot(f, "twilio", from, text, req.body.ProfileName, {
+      voiceInput: isVoice,
+      document: hasPdf ? { documentUrl: req.body.MediaUrl0, mimeType: req.body.MediaContentType0 || "application/pdf", fileName: req.body.MediaFilename0 || "invoice.pdf" } : null,
+    });
     await deliverReplies(
       (msg, to = from) => twilioApi.sendText(f.twilio, to, msg),
       replies,
@@ -2038,7 +2071,7 @@ app.post("/whinta/webhook/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !f.active || f.provider !== "whinta" || !f.whinta) return res.sendStatus(200);
   const incoming = whintaApi.extractIncoming(req.body);
-  if (!incoming || (!incoming.text && !["audio", "image"].includes(incoming.type))) return res.sendStatus(200);
+  if (!incoming || (!incoming.text && !["audio", "image", "document"].includes(incoming.type))) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   if (incoming.type === "audio") {
     (async () => {
@@ -2072,7 +2105,7 @@ app.post("/wasender/webhook/:id", wrap(async (req, res) => {
   if (!wasenderApi.verifySignature(req.get("X-Webhook-Signature"), f.wasender.webhookSecret)) return res.sendStatus(401);
   const incoming = wasenderApi.extractIncoming(req.body);
   // A photo with no caption carries no text and is still a message worth answering.
-  if (!incoming || (!incoming.text && !["audio", "image"].includes(incoming.type))) return res.sendStatus(200);
+  if (!incoming || (!incoming.text && !["audio", "image", "document"].includes(incoming.type))) return res.sendStatus(200);
   res.sendStatus(200); // ack fast so the provider doesn't retry while we process
   handleInbound(f, "wasender", incoming,
     (msg, to = incoming.from) => wasenderApi.sendText(f.wasender, to, msg),
