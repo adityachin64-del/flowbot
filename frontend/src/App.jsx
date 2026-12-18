@@ -1259,6 +1259,7 @@ function Builder({ user, onAuthed, onLogout }) {
             {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Connect to WhatsApp and test"]).map((label, i) => (
               <button key={label} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t(label)}</button>
             ))}
+            <a className="fbw-whatsapp-support" href="https://wa.me/919849269933" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp Support, reply within 5 to 30 minutes"><span className="fbw-whatsapp-support-icon" aria-hidden="true">◉</span><span className="fbw-whatsapp-support-copy"><b>WhatsApp Support</b><small>Reply within 5–30 mins</small></span></a>
           </div>
           {!isMobile && (
             <button style={{ ...S.ghostBtn, padding: "8px 11px" }} title="Show the tutorial again" onClick={openTour}>❓</button>
