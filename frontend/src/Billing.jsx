@@ -147,7 +147,7 @@ export default function BillingPage() {
             Current plan: <b>{subscription.plan_name}</b> · {subscription.billing_cycle} · Active until {new Date(subscription.ends_at).toLocaleDateString("en-IN")}
           </div>
         )}
-        {aiEmployeeSubscription && <div style={styles.success}>AI Employee plan: <b>{aiEmployeeSubscription.plan_name}</b> · {aiEmployeeSubscription.billing_cycle} · Active until {new Date(aiEmployeeSubscription.ends_at).toLocaleDateString("en-IN")}</div>}
+        {aiEmployeeSubscription && <div style={styles.success}>AI Employee plan: <b>{aiEmployeeSubscription.plan_name}</b> · {aiEmployeeSubscription.billing_cycle} · Active until {new Date(aiEmployeeSubscription.ends_at).toLocaleDateString("en-IN")}{String(aiEmployeeSubscription.notes || "").includes("Grandfathered free AI Employee 1") ? " · Free benefit for your existing Starter plan" : ""}</div>}
         {error && <div role="alert" style={styles.error}>{error} {error.toLowerCase().includes("login") || error.toLowerCase().includes("session") ? <a href="/app">Log in</a> : null}</div>}
         {notice && <div role="status" style={styles.success}>{notice}</div>}
 
