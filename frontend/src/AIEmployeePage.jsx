@@ -63,7 +63,7 @@ export default function AIEmployeePage() {
         <div className="ae-hero-copy">
           <div className="ae-eyebrow"><span /> YOUR BUSINESS, ALWAYS ON</div>
           <h1>Meet your new<br /><em>AI Employee.</em></h1>
-          <p className="ae-hero-lead">Not just another chatbot. An AI-powered teammate that talks to customers, answers questions, qualifies leads and helps move conversations forward — even while you sleep.</p>
+          <p className="ae-hero-lead">Not just another chatbot. An AI-powered teammate that talks to customers, answers questions, qualifies leads and helps move conversations forward, even while you sleep.</p>
           <div className="ae-hero-actions"><a className="ae-primary" href="/app">Build your AI Employee <span>→</span></a><a className="ae-text-link" href="#how-it-works">See how it works <span>↓</span></a></div>
           <div className="ae-proof"><span className="ae-proof-check">✓</span> Set up with your business knowledge <span className="ae-proof-divider">·</span> Works around the clock</div>
         </div>
