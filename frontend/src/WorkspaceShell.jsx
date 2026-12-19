@@ -22,6 +22,9 @@ const NAV = [
     ["bookings", "◷", "Bookings"],
     ["wording", "⌯", "Bot Wording"],
   ]},
+  { group: "AI EMPLOYEE", items: [
+    ["ai-employee-guide", "✦", "How to Use AI Employee"],
+  ]},
   { group: "ANALYTICS", items: [
     ["analytics", "◫", "Overview"],
     ["heatmap", "▥", "Heatmap"],
@@ -44,6 +47,7 @@ const pageMeta = {
   overview: ["Workspace overview", "A clear view of your WhatsApp automation workspace."],
   inbox: ["Inbox", "Manage customer conversations and human handover."],
   learning: ["AI Employee Learning Center", "Review unanswered questions and teach your AI Employee verified answers."],
+  "ai-employee-guide": ["How to Use AI Employee", "A practical guide to setting up, training and using your AI Employee in FlowBot."],
   catalog: ["Catalog", "Your product list — add once here, import into any bot's Store Catalog block."],
   bookings: ["Bookings", "Every appointment your bots took, by day."],
   wording: ["Bot Wording", "The sentences FlowBot says on its own — rewrite them in your customers' language."],
@@ -672,6 +676,43 @@ export default function WorkspaceShell({
         </div>
       </div>;
     }
+    if (page === "ai-employee-guide") return <div className="fbw-page">
+      <div className="fbw-callout"><b>Your AI Employee can do more than answer FAQs.</b><span>Give it the right business context, connect it to your WhatsApp flow, and let it handle customer conversations while you stay in control.</span></div>
+      <div className="fbw-section-head"><div><h3>Start here</h3><p>Follow these guides to set up your first AI Employee.</p></div></div>
+      <div className="fbw-grid fbw-grid-2">
+        <article className="fbw-integration-card">
+          <div className="fbw-integration-head"><span className="fbw-integration-icon">①</span><div><b>What is an AI Employee?</b><small>Understand what it can handle</small></div></div>
+          <p>An AI Employee is the conversational assistant inside your flow. It can understand a customer's message, use the business information you provide, answer questions and help move a conversation toward the next step.</p>
+          <p>It works within the flow and instructions you configure. Keep important business rules, prices, availability and escalation instructions clear.</p>
+        </article>
+        <article className="fbw-integration-card">
+          <div className="fbw-integration-head"><span className="fbw-integration-icon">②</span><div><b>Add it to your bot</b><small>Place and configure the block</small></div></div>
+          <p>Open <b>Builder</b>, choose the bot you want to edit and add an <b>AI Employee</b> block to the flow. Connect the incoming path to it and connect its outgoing path to the next step in your conversation.</p>
+          <p>Give the employee a clear role, explain what the business does and describe what a successful conversation should achieve. Save and test the flow before activating it.</p>
+        </article>
+        <article className="fbw-integration-card">
+          <div className="fbw-integration-head"><span className="fbw-integration-icon">③</span><div><b>Teach it your business</b><small>Provide reliable knowledge</small></div></div>
+          <p>Add accurate information such as products or services, prices, business hours, location, policies and common customer questions in the employee's instructions or knowledge sources.</p>
+          <p>For documents, use the PDF-reading option when available in your AI Employee configuration. Keep documents current and avoid conflicting versions of the same policy.</p>
+        </article>
+        <article className="fbw-integration-card">
+          <div className="fbw-integration-head"><span className="fbw-integration-icon">④</span><div><b>Test real customer questions</b><small>Check answers before going live</small></div></div>
+          <p>Use the simulator to try common questions, unusual wording, follow-up messages and questions the employee should not answer. Check that it asks for missing details instead of guessing.</p>
+          <p>Update the instructions when you find unclear answers, then test those scenarios again before publishing.</p>
+        </article>
+        <article className="fbw-integration-card">
+          <div className="fbw-integration-head"><span className="fbw-integration-icon">⑤</span><div><b>Use handover when needed</b><small>Keep a human in control</small></div></div>
+          <p>Tell the employee when it must involve your team—for example, complaints, unusual requests, payment disputes or questions that require approval.</p>
+          <p>Monitor the <b>Inbox</b> and use the <b>Learning Center</b> to review unanswered questions and approve verified answers. Do not teach guesses as business facts.</p>
+        </article>
+        <article className="fbw-integration-card">
+          <div className="fbw-integration-head"><span className="fbw-integration-icon">⑥</span><div><b>Bookings and customer details</b><small>Collect only what the task needs</small></div></div>
+          <p>If your workflow supports appointments, explain the services, working hours, booking rules and when confirmation needs a human. Test rescheduling and unavailable-slot scenarios.</p>
+          <p>Review information captured by the employee under <b>Data taken by AI</b>. Ask only for details that are relevant to the customer's request.</p>
+        </article>
+      </div>
+      <div className="fbw-feature"><span className="fbw-feature-icon">✦</span><div><h3>Keep improving your employee</h3><p>Start with a small set of common customer requests. Review unanswered questions, improve the source information, and test again. Clear instructions and up-to-date business facts produce more dependable conversations.</p><button className="fbw-primary" onClick={onOpenBuilder}>Open Builder →</button></div></div>
+    </div>;
     if (page === "bots") return <div className="fbw-page"><div className="fbw-section-head"><div><h3>All bots</h3><p>{savedFlows.length} saved flow{savedFlows.length === 1 ? "" : "s"} in this workspace.</p></div><button className="fbw-primary" onClick={onOpenBuilder}>+ New bot</button></div><div className="fbw-list">{savedFlows.map(f => <button key={f.id} className="fbw-list-row" onClick={() => onLoadBot(f.id)}><span className="fbw-bot-mark">✦</span><span className="fbw-list-main"><b>{f.name}</b><small>{f.active ? "Live and active" : "Draft"} · Open flow to edit nodes and settings</small></span><span className={f.active ? "fbw-status live" : "fbw-status"}>{f.active ? "LIVE" : "DRAFT"}</span><span>→</span></button>)}{!savedFlows.length && <div className="fbw-empty">No saved bots yet. Start with a template or build one from scratch.</div>}</div></div>;
     if (page === "analytics") return <div className="fbw-page"><div className="fbw-callout"><b>One place for performance.</b><span>Traffic insights, campaign activity, customer records and safe flow testing now live together under Analytics.</span></div><div className="fbw-grid fbw-grid-2">
       <Tile icon="▥" title="Heatmap" description="Inspect how many conversations reach each block in your flow." action={() => { onOpenBuilder(); setTimeout(onToggleHeatmap, 0); }}/>
