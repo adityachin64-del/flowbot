@@ -1021,7 +1021,7 @@ const DOCS = [
 <tr><td>Graph validation</td><td><code>validate_bot</code></td></tr>
 </table></div>
 
-<h2>6. Security and boundaries</h2>
+<h2>7. Security and boundaries</h2>
 <ul>
 <li>OAuth uses Authorization Code + PKCE S256. Every grant is tied to the FlowBot account that explicitly approved it.</li>
 <li>Bot reads and writes are restricted to bots owned by that account.</li>
