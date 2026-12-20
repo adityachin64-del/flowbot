@@ -3106,6 +3106,16 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     }
                     if (planProblem) throw new Error("The Google Sheets planner could not produce a usable action. Please try again.");
                     sheetsAction = sheetsActionFromPlan(plan.action);
+                    // Every diagnostic on this path has logged failures, and the failures
+                    // were never the problem: the planner deciding to do nothing looks
+                    // identical to a healthy turn from the outside. Three rounds of
+                    // guessing at why a booking was not written could have been one.
+                    console.warn("AI Employee Google Sheets plan:", JSON.stringify({
+                      decided: sheetsAction ? sheetsAction.action : null,
+                      offerArmed: session.aiEmployeeBookingOffered === true,
+                      hasLastRead: !!session.aiEmployeeLastSheetRead,
+                      customer: String(sheetIntentText || "").slice(0, 60),
+                    }));
                     if (!sheetsAction && plan.reply) customerReply = String(plan.reply).slice(0, 1200);
                   }
                   // Asked for 8pm-10pm, it answered with a Corporate Meeting from 18:00
@@ -3142,7 +3152,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                       result = await hooks.executeAiEmployeeGoogleSheetsAction(sheetsAction);
                       session.aiEmployeeSheetRegisterTouched = true;
                       if (["append_rows", "write", "write_range", "update_rows"].includes(finalActionName)) sheetWriteSucceeded = true;
-                      if (["read", "read_range"].includes(finalActionName)) {
+                      if (["read", "read_range", "find_rows"].includes(finalActionName)) {
                         session.aiEmployeeLastSheetRead = { action: finalActionName, spreadsheetId: sheetsAction.spreadsheetId, spreadsheetUrl: sheetsAction.spreadsheetUrl, sheetName: sheetsAction.sheetName };
                       }
                     } catch (actionError) {
