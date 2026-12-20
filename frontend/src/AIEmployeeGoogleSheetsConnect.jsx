@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
 
-const BOOKING_RULES = `Appointment booking rules:
-- Before confirming an appointment, read all rows in the Bookings tab for the requested date.
-- Treat an appointment as a conflict when an existing booking starts before the requested end time AND ends after the requested start time.
-- Ignore rows whose Status is Cancelled.
-- If there is a conflict, do not write a booking. Offer another available time.
-- If there is no conflict, recheck the sheet immediately before appending a new row with a unique Booking ID and Status Confirmed.
-- Never overwrite or delete existing bookings. Confirm to the customer only after the row is successfully written.
-- If Google Sheets is unavailable or the write fails, say the appointment is not confirmed.
-- Use the business timezone and the appointment duration agreed with the customer. Do not assume a multi-hour window is a single slot unless the customer requested it.`;
+const BOOKING_RULES = `Appointment availability rules:
+- Before confirming a requested time, read the Date, Start Time and End Time columns in the Bookings tab.
+- Check rows for the requested date.
+- A conflict exists when an existing start time is earlier than the requested end time AND the existing end time is later than the requested start time.
+- If a conflict exists, do not confirm that time; suggest another available slot.
+- Recheck availability immediately before writing.
+- Only use the three available columns: Date, Start Time and End Time.
+- Do not claim a booking is confirmed unless the time has been successfully recorded.
+- Use the business timezone and the appointment duration agreed with the customer.`;
 
 export default function AIEmployeeGoogleSheetsConnect() {
   const [status, setStatus] = useState({ connected: false });
@@ -89,11 +89,11 @@ export default function AIEmployeeGoogleSheetsConnect() {
         {template && <div style={{ marginTop: 9, padding: 10, border: "1px solid #bbf7d0", borderRadius: 8, background: "#f0fdf4" }}>
           <div style={{ fontSize: 12, fontWeight: 750, color: "#166534" }}>Template created successfully</div>
           <a href={template.url} target="_blank" rel="noreferrer" style={{ display: "inline-block", marginTop: 5, color: "#166534", fontSize: 12, fontWeight: 700 }}>Open {template.title} ↗</a>
-          <div style={{ fontSize: 10, color: "#475569", marginTop: 5 }}>One tab: Bookings · Booking ID, Date, Customer Name, Service, Start Time, End Time, Status</div>
+          <div style={{ fontSize: 10, color: "#475569", marginTop: 5 }}>One tab: Bookings · Date, Start Time, End Time</div>
         </div>}
         <div style={{ marginTop: 9, padding: 10, border: "1px solid #dbe3ee", borderRadius: 8, background: "#fff" }}>
           <div style={{ fontSize: 12, fontWeight: 750, color: "#0f172a" }}>AI Employee booking instructions</div>
-          <div style={{ fontSize: 10, lineHeight: 1.55, color: "#475569", marginTop: 5 }}>Check the Bookings tab before confirming. Detect overlapping time ranges, ignore Cancelled rows, recheck before writing, and confirm only after a successful sheet update.</div>
+          <div style={{ fontSize: 10, lineHeight: 1.55, color: "#475569", marginTop: 5 }}>Check Date, Start Time and End Time for overlapping bookings. Recheck availability before recording a time.</div>
           <button type="button" onClick={copyBookingRules} style={{ marginTop: 8, border: "1px solid #cbd5e1", borderRadius: 7, padding: "7px 10px", background: "#fff", color: "#334155", fontSize: 11, fontWeight: 700, cursor: "pointer" }}>{rulesCopied ? "Copied" : "Copy full booking rules"}</button>
         </div>
       </div>}
