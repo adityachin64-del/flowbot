@@ -149,8 +149,8 @@ async function executeEmployeeAction(userId, action = {}) {
     return { spreadsheets: data.files || [], nextPageToken: data.nextPageToken || null };
   }
   const id = spreadsheetId(action.spreadsheetId || action.spreadsheetUrl);
-  const tab = String(action.sheetName || "Sheet1").replace(/'/g, "''");
-  const quoted = "'" + tab + "'";
+  const tab = String(action.sheetName || "Sheet1");
+  const quoted = "'" + tab.replace(/\x27/g, "''") + "'";
   const meta = await sheetsRequest(token, encodeURIComponent(id) + "?includeGridData=false");
   const sheet = (meta.sheets || []).find((item) => item.properties?.title === tab);
   const sheetId = sheet?.properties?.sheetId;
@@ -172,6 +172,11 @@ async function executeEmployeeAction(userId, action = {}) {
   if (name === "add_sheet") {
     if (!action.newSheetName) throw new Error("Provide a worksheet name.");
     return batch([{ addSheet: { properties: { title: String(action.newSheetName) } } }]);
+  }
+  if (name === "delete_row") {
+    const rowNumber = Number(action.rowNumber);
+    if (!Number.isInteger(rowNumber) || rowNumber < 2) throw new Error("Provide a valid data row number (2 or greater).");
+    return batch([{ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: rowNumber - 1, endIndex: rowNumber } } }]);
   }
   if (name === "delete_sheet") return batch([{ deleteSheet: { sheetId } }]);
   if (name === "rename_sheet") {
