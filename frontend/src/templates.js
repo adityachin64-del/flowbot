@@ -15,7 +15,7 @@ const restaurant = {
   desc: "Table booking, food orders, menu & offers, location, staff handoff — 20 blocks.",
   nodes: () => [
     N("w", "welcome", 0, 2, { message: "🍛 Welcome to Spice Villa! I'm your dining assistant — bookings, orders and more, right here on WhatsApp." }),
-    N("bh", "business_hours", 1, 2, { timezone: "Asia/Kolkata", startHour: 11, endHour: 23, openMessage: "🟢 We're open right now (11 AM – 11 PM).", closedMessage: "" }),
+    N("bh", "business_hours", 1, 2, { timezone: "Asia/Kolkata", startTime: "11:00", endTime: "23:00", openMessage: "🟢 We're open right now (11 AM – 11 PM).", closedMessage: "" }),
     N("closed", "text", 2, 0, { message: "🌙 We're closed at the moment (open 11 AM – 11 PM), but you can still book a table or browse the menu!" }),
     N("m", "menu", 2, 2, { prompt: "How can I serve you today?", options: ["Book a table", "Order food", "Menu & offers", "Location & timings", "Talk to our staff"] }),
     // — Book a table —
@@ -82,7 +82,7 @@ const bank = {
     N("lphone", "collect_phone", 4, 4.5, { question: "Great choice! Share your phone number and our loan officer will call you within 24 hours:", ack: "📞 Number saved." }),
     N("ltag", "tag_customer", 5, 4.5, { tag: "loan_lead", message: "📝 You're registered for: {lead_qualify_choice}. Our officer will call you shortly." }),
     // — Branch, FAQs, agent —
-    N("branch", "business_hours", 3, 6, { timezone: "Asia/Kolkata", startHour: 9, endHour: 17, openMessage: "🟢 Branches are open right now (Mon–Sat, 9 AM – 5 PM).", closedMessage: "🔴 Branches are closed now (Mon–Sat, 9 AM – 5 PM)." }),
+    N("branch", "business_hours", 3, 6, { timezone: "Asia/Kolkata", startTime: "09:00", endTime: "17:00", openMessage: "🟢 Branches are open right now (Mon–Sat, 9 AM – 5 PM).", closedMessage: "🔴 Branches are closed now (Mon–Sat, 9 AM – 5 PM)." }),
     N("baddr", "text", 4, 6, { message: "🏢 Nearest branch: SafeBank, 45 FC Road, Pune 411004\nIFSC: SAFE0000123 · ATM available 24×7" }),
     N("faqs", "faq", 3, 7.5, { pairs: [
       { k: "interest", a: "Savings account interest is 4% p.a., credited quarterly." },
@@ -282,7 +282,7 @@ const hotel = {
       { name: "Qubani ka Meetha", price: "₹249" },
     ] }),
     N("dcoup", "coupon", 6.4, 8.4, { message: "🥂 Happy hours 4–7 PM — flat 20% off F&B:", code: "DINE20" }),
-    N("dhours", "business_hours", 5.2, 9.9, { timezone: "Asia/Kolkata", startHour: 7, endHour: 23, openMessage: "🟢 Our restaurants are serving right now!", closedMessage: "🔴 Kitchens are closed (7 AM – 11 PM) — but room service runs 24×7." }),
+    N("dhours", "business_hours", 5.2, 9.9, { timezone: "Asia/Kolkata", startTime: "07:00", endTime: "23:00", openMessage: "🟢 Our restaurants are serving right now!", closedMessage: "🔴 Kitchens are closed (7 AM – 11 PM) — but room service runs 24×7." }),
     N("dvenues", "text", 6.4, 9.9, { message: "🍽️ Venues:\n• Jewel of Nizam (rooftop, 12–11 PM)\n• Café Charminar (all-day, 7 AM–11 PM)\n• Aqua Bar (poolside, 4 PM–12 AM)\n• In-room dining 24×7" }),
 
     /* — 3. spa & wellness — */
@@ -476,7 +476,7 @@ const grocery = {
   desc: "Advanced grocery WhatsApp assistant: category ordering, product search, billing, delivery, API validation, payments, AI support and customer care.",
   nodes: () => [
     N("gw", "welcome", 0, 3, { message: "🛒 Namaste! Welcome to FreshMart Grocery. Your neighbourhood store on WhatsApp. Browse fresh produce, daily essentials and household items — and get them delivered to your door." }),
-    N("hours", "business_hours", 1, 3, { timezone: "Asia/Kolkata", startHour: 7, endHour: 22, openMessage: "🟢 FreshMart is open (7 AM–10 PM). Let's get your groceries!", closedMessage: "🌙 Our store is currently closed. You can still browse and place a request; our team will confirm when we reopen." }),
+    N("hours", "business_hours", 1, 3, { timezone: "Asia/Kolkata", startTime: "07:00", endTime: "22:00", openMessage: "🟢 FreshMart is open (7 AM–10 PM). Let's get your groceries!", closedMessage: "🌙 Our store is currently closed. You can still browse and place a request; our team will confirm when we reopen." }),
     N("closedmsg", "text", 2, 0, { message: "Your request is saved for our next opening. You can browse the catalogue now." }),
     N("lang", "language", 2, 3, { prompt: "Choose your preferred language:", options: ["English", "हिन्दी", "తెలుగు"] }),
     N("main", "menu", 3, 3, { prompt: "What would you like to do today?", options: ["Shop by category", "Search a product", "Order help & FAQs", "Today's offers", "Ask our AI assistant", "Talk to store team"] }),
@@ -674,4 +674,70 @@ const christmas = {
   ],
 };
 
-export const TEMPLATES = { christmas, restaurant, bank, chess, store, hotel, gym, grocery };
+/* ---------------- 🎪 Grandview Event Hall — Booking (Google Sheets) ---------------- */
+/* No AI blocks anywhere. Every answer comes from the connected Google Sheet, so
+   the same bot behaves identically on every run. Before going live, open each
+   Google Sheets block and paste the spreadsheet link; the worksheet must have
+   these headers in row 1, spelled exactly:
+
+       Name | Event Name | Date | Start Time | End Time | Status            */
+const eventHall = {
+  name: "Grandview Event Hall",
+  emoji: "🎪",
+  desc: "Check availability, book and cancel — all read and written straight to Google Sheets, no AI. 23 blocks. Paste your sheet link into the four Google Sheets blocks before going live.",
+  nodes: () => [
+    N("w", "welcome", 0, 3, { message: "🎪 Welcome to Grandview Event Hall! I can check a date for you, take a booking, or cancel one." }),
+    N("m", "clickable_menu", 1, 3, { prompt: "What would you like to do?", options: ["Check a date", "Book the hall", "Cancel a booking"] }),
+
+    // — Check a date — one lookup against the register, nothing written.
+    N("avd", "collect", 2, 0, { question: "Which date shall I check? Please use DD/MM/YYYY, for example 30/12/2026.", field: "eventDate" }),
+    N("avf", "google_sheets_find_row", 3, 0, { action: "find_row", spreadsheetUrl: "", sheetName: "Bookings", matchColumn: "Date", matchValue: "{eventDate}", saveAs: "existingBooking", errorMessage: "I could not reach the booking register just now. Please try again in a moment." }),
+    N("avtaken", "text", 4, 0, { message: "📕 {eventDate} is already taken. Reply and pick another date, and I will check that one for you." }),
+    N("avfree", "text", 4, 1, { message: "📗 {eventDate} is free. Start again and choose \"Book the hall\" to reserve it." }),
+
+    // — Book the hall — details first, then one last check before writing.
+    N("bkn", "collect", 2, 2, { question: "Happy to book it. What name should the booking be under?", field: "guestName" }),
+    N("bke", "collect", 3, 2, { question: "Thanks {guestName}. What is the event called? (birthday, reception, meeting…)", field: "eventName" }),
+    N("bkd", "collect", 4, 2, { question: "Which date? Please use DD/MM/YYYY, for example 30/12/2026.", field: "eventDate" }),
+    N("bks", "collect", 5, 2, { question: "What time does it start? Use 24-hour time, for example 14:00.", field: "startTime" }),
+    N("bkt", "collect", 6, 2, { question: "And what time does it end? Use 24-hour time, for example 16:00.", field: "endTime" }),
+    // The date is checked again here, because someone else may have taken it
+    // while this customer was still typing their details.
+    N("bkf", "google_sheets_find_row", 7, 2, { action: "find_row", spreadsheetUrl: "", sheetName: "Bookings", matchColumn: "Date", matchValue: "{eventDate}", saveAs: "existingBooking", errorMessage: "I could not reach the booking register just now. Please try again in a moment." }),
+    N("bkclash", "text", 8, 1, { message: "📕 Sorry {guestName}, {eventDate} was taken just before you confirmed. Nothing has been booked. Start again to try another date." }),
+    N("bka", "google_sheets_add_row", 8, 3, { action: "append_row", spreadsheetUrl: "", sheetName: "Bookings", fields: '{"Name":"{guestName}","Event Name":"{eventName}","Date":"{eventDate}","Start Time":"{startTime}","End Time":"{endTime}","Status":"Confirmed"}', saveAs: "bookingResult", successMessage: "Saved to the register.", errorMessage: "I could not write the booking just now." }),
+    N("bkok", "text", 9, 3, { message: "✅ Booked! {eventName} under {guestName}, {eventDate} from {startTime} to {endTime}. Keep this message as your confirmation." }),
+    N("bkerr", "text", 9, 4, { message: "⚠️ Something went wrong writing to the register, so nothing was booked. Please try again, or call us on 7385041646." }),
+
+    // — Cancel a booking — found rows are marked Cancelled, never deleted, so
+    //   the register keeps its history.
+    N("cnn", "collect", 2, 5, { question: "No problem. What name is the booking under?", field: "guestName" }),
+    N("cnf", "google_sheets_find_row", 3, 5, { action: "find_row", spreadsheetUrl: "", sheetName: "Bookings", matchColumn: "Name", matchValue: "{guestName}", saveAs: "existingBooking", errorMessage: "I could not reach the booking register just now. Please try again in a moment." }),
+    N("cnu", "google_sheets_update_row", 4, 5, { action: "update_row", spreadsheetUrl: "", sheetName: "Bookings", matchColumn: "Name", matchValue: "{guestName}", fields: '{"Status":"Cancelled"}', saveAs: "cancelResult", errorMessage: "I could not update the register just now." }),
+    N("cnok", "text", 5, 5, { message: "🗑️ Done — the booking under {guestName} is now marked cancelled. Refunds follow the hall's cancellation policy." }),
+    N("cnerr", "text", 5, 6, { message: "⚠️ I found the booking but could not mark it cancelled. Please call us on 7385041646 so a person can do it." }),
+    N("cnnone", "text", 4, 6, { message: "🔎 I could not find a booking under {guestName}. Check the spelling, or call us on 7385041646." }),
+
+    N("bye", "goodbye", 10, 3, { message: "Thanks for choosing Grandview Event Hall. 🎪" }),
+  ],
+  edges: () => [
+    E("w", 0, "m"),
+    E("m", 0, "avd"), E("m", 1, "bkn"), E("m", 2, "cnn"),
+    // Find Row branches found / not found.
+    E("avd", 0, "avf"),
+    E("avf", 0, "avtaken"), E("avf", 1, "avfree"),
+    E("avtaken", 0, "bye"), E("avfree", 0, "bye"),
+    E("bkn", 0, "bke"), E("bke", 0, "bkd"), E("bkd", 0, "bks"), E("bks", 0, "bkt"), E("bkt", 0, "bkf"),
+    E("bkf", 0, "bkclash"), E("bkf", 1, "bka"),
+    E("bkclash", 0, "bye"),
+    // Add Row and Update Row branch success / error.
+    E("bka", 0, "bkok"), E("bka", 1, "bkerr"),
+    E("bkok", 0, "bye"), E("bkerr", 0, "bye"),
+    E("cnn", 0, "cnf"),
+    E("cnf", 0, "cnu"), E("cnf", 1, "cnnone"),
+    E("cnu", 0, "cnok"), E("cnu", 1, "cnerr"),
+    E("cnok", 0, "bye"), E("cnerr", 0, "bye"), E("cnnone", 0, "bye"),
+  ],
+};
+
+export const TEMPLATES = { christmas, restaurant, bank, chess, store, hotel, gym, grocery, eventHall };
