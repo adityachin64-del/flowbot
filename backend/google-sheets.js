@@ -159,6 +159,8 @@ function findSpreadsheetReferences(...sources) {
   return [...found].slice(0, 8);
 }
 
+const INSPECT_DISCOVERY_LIMIT = 20;
+
 async function inspectEmployeeSheets(userId, action = {}) {
   const token = await getAccessToken(userId);
   let files = [];
@@ -171,18 +173,17 @@ async function inspectEmployeeSheets(userId, action = {}) {
       return { id, name: meta.properties?.title || "Selected spreadsheet", webViewLink: "https://docs.google.com/spreadsheets/d/" + id + "/edit", sheets: meta.sheets || [] };
     }));
   } else {
-    const q = encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false");
-    const fields = encodeURIComponent("files(id,name,webViewLink,modifiedTime),nextPageToken");
-    let pageToken = "";
-    do {
-      const page = new URLSearchParams({ q: "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false", pageSize: "100", orderBy: "modifiedTime desc", fields: "files(id,name,webViewLink,modifiedTime),nextPageToken" });
-      if (pageToken) page.set("pageToken", pageToken);
-      const response = await fetch("https://www.googleapis.com/drive/v3/files?" + page.toString(), { headers: { Authorization: "Bearer " + token } });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error?.message || "Unable to inspect Google spreadsheets.");
-      files.push(...(data.files || []));
-      pageToken = data.nextPageToken || "";
-    } while (pageToken);
+    // Discovery fallback for an owner who has not put a sheet link in the Flow
+    // description or the business PDF. It stays deliberately shallow: every file
+    // returned here costs a metadata call plus a header read per worksheet below,
+    // so paginating an entire Drive could spend a minute of a 60s request before
+    // the planner sees anything. The most recently touched sheets are the ones an
+    // owner means; the rest are reachable through an explicit list_spreadsheets.
+    const page = new URLSearchParams({ q: "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false", pageSize: String(INSPECT_DISCOVERY_LIMIT), orderBy: "modifiedTime desc", fields: "files(id,name,webViewLink,modifiedTime)" });
+    const response = await fetch("https://www.googleapis.com/drive/v3/files?" + page.toString(), { headers: { Authorization: "Bearer " + token } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error?.message || "Unable to inspect Google spreadsheets.");
+    files.push(...(data.files || []).slice(0, INSPECT_DISCOVERY_LIMIT));
   }
   const inspected = [];
   for (const file of files) {
