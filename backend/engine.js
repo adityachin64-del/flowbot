@@ -161,6 +161,101 @@ const canonicalSheetsAction = (name) => {
   return supportedSheetsActions.has(key) ? key : (sheetsActionAliases[key] || "");
 };
 
+// What the planner is allowed to return, enforced by the decoder rather than
+// asked for in prose. Two deliberate departures from the internal action shape:
+//
+// The operation is called "name" here, not "action". The planner was being asked
+// for {"action": {"action": ...}} -- the same word nested twice -- and filling the
+// outer one while leaving the inner empty. Renaming the inner field removes the
+// collision instead of coaching around it.
+//
+// A row is a list of {column, value} pairs rather than a bare list of cells or a
+// header mapping. Strict JSON Schema cannot express an object with arbitrary
+// keys, and a bare list of cells would have the planner guessing column order.
+// Pairs survive the constraint and say which column each value belongs to.
+const SHEETS_PLAN_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["action", "reply"],
+  properties: {
+    reply: { type: "string" },
+    action: {
+      type: ["object", "null"],
+      additionalProperties: false,
+      required: ["name", "spreadsheetId", "sheetName", "range", "matchColumn", "matchValue", "rows"],
+      properties: {
+        name: { type: "string", enum: [...supportedSheetsActions] },
+        spreadsheetId: { type: "string" },
+        sheetName: { type: "string" },
+        range: { type: ["string", "null"] },
+        matchColumn: { type: ["string", "null"] },
+        matchValue: { type: ["string", "null"] },
+        rows: {
+          type: ["array", "null"],
+          items: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["column", "value"],
+              properties: { column: { type: "string" }, value: { type: "string" } },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
+/** Why this plan is unusable, in words the model can act on, or "" if it is fine. */
+function sheetsPlanProblem(plan) {
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return "The reply must be a JSON object.";
+  if (plan.action === null || plan.action === undefined) return "";
+  const action = plan.action;
+  if (typeof action !== "object" || Array.isArray(action)) return "\"action\" must be an object or null.";
+  // A name that is stated but wrong is worth a retry: the enum in the error is
+  // exactly what the planner needs to fix it. A name that is absent is a
+  // different thing, and the shape usually says plainly what was meant, so that
+  // one is resolved rather than bounced.
+  const stated = String(action.name ?? action.action ?? "").trim();
+  if (stated && !canonicalSheetsAction(stated)) {
+    return "\"action.name\" was " + JSON.stringify(stated) + ", which is not an operation. Use one of: " + [...supportedSheetsActions].join(", ") + ".";
+  }
+  const name = canonicalSheetsAction(stated) || resolveSheetsActionName(action);
+  if (!name) return "\"action.name\" must be one of: " + [...supportedSheetsActions].join(", ") + ".";
+  if (!String(action.spreadsheetId || action.spreadsheetUrl || "").trim() && name !== "list_spreadsheets") {
+    return "\"action.spreadsheetId\" is required and must be one of the inspected spreadsheets.";
+  }
+  if (name === "append_rows" && !(Array.isArray(action.rows) && action.rows.length)) {
+    return "\"action.rows\" must hold at least one row, each row a list of {column, value} pairs using the sheet's real headers.";
+  }
+  if (["update_rows", "delete_rows"].includes(name) && !String(action.matchColumn || "").trim()) {
+    return "\"action.matchColumn\" is required for " + name + " and must be one of the sheet's real headers.";
+  }
+  return "";
+}
+
+/** The schema-shaped plan, translated into the action the executor already takes. */
+function sheetsActionFromPlan(action) {
+  if (!action || typeof action !== "object") return null;
+  const name = canonicalSheetsAction(action.name) || resolveSheetsActionName(action);
+  if (!name) return null;
+  const built = { action: name };
+  for (const key of ["spreadsheetId", "spreadsheetUrl", "sheetName", "range", "matchColumn", "matchValue", "matchMode", "rowNumber", "newSheetName"]) {
+    if (action[key] != null && action[key] !== "") built[key] = action[key];
+  }
+  if (Array.isArray(action.rows) && action.rows.length) {
+    // Pairs back into the header mapping appendRowsFrom already orders against
+    // the sheet's real columns.
+    built.values = action.rows
+      .filter(Array.isArray)
+      .map((cells) => Object.fromEntries(cells.filter((cell) => cell && cell.column != null).map((cell) => [String(cell.column), cell.value ?? ""])));
+  } else if (action.values != null) {
+    built.values = action.values;
+  }
+  return built;
+}
+
 // The planner is asked for {"action": {...}} and the object inside needs its own
 // "action" field: the same word nested one level down. Models fill the outer key
 // and leave the inner one empty, which is exactly what production produced -- an
@@ -253,6 +348,17 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     messages: [{ role: "system", content: system }, ...msgs],
     max_tokens: isSarvam ? sarvamOutputLimit : 350,
     ...(isSarvam ? { reasoning_effort: "low" } : {}),
+    // Asking for JSON in the prompt is a request; a schema is a constraint. Both
+    // Sarvam and Groq take the OpenAI-shaped response_format, so a caller that
+    // knows the shape it needs can have the decoder enforce it rather than hope.
+    // Groq rejects response_format alongside tools, which costs nothing here
+    // because nothing on this path sends tools.
+    ...(requestOptions.responseSchema ? {
+      response_format: {
+        type: "json_schema",
+        json_schema: { name: requestOptions.responseSchemaName || "response", strict: true, schema: requestOptions.responseSchema },
+      },
+    } : {}),
     temperature: 0.6,
   };
   // Token-budget accounting is an estimate, not a provider output cap.
@@ -2822,15 +2928,33 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                       ...(sheetsAction || {}),
                       spreadsheetUrls: linkedSheetUrls
                     });
-                    const plannerPrompt = "You are the autonomous data and operations brain of FlowBot's AI Employee. Decide whether the latest customer message and recent conversation require a Google Sheets action. You must use the owner's Flow/PDF instructions and business knowledge to understand what the spreadsheet is for, and use the inspected spreadsheet names, worksheet names, actual column headers and sample rows to decide exactly what to do. The spreadsheet URLs found in Flow/PDF are the owner's preferred sources; do not switch to unrelated spreadsheets. If the customer provides a new lead/customer/contact/order/booking or other fact that the owner's instructions say should be tracked, map only the supplied facts to matching real columns. Search the inspected sample/available rows for an existing identity before appending; update a clearly matching record rather than duplicating it. If the message is a normal question, greeting, or unrelated conversation, return action:null. AVAILABILITY CHECK: When the customer asks whether a date/time interval is free, available, occupied or booked, inspect the booking sheet and return a read/read_range action for the actual booking tab and booking columns (for the simple booking sheet, read Date, Start Time and End Time). Never use a made-up action such as check_availability. Do not append, edit or delete anything for an availability-only question. BOOKING WRITE: If the conversation shows that the customer has now asked to book a previously checked/selected available interval (including short follow-ups such as 'book it'), append exactly one row to that same booking sheet using its actual headers. Recover the selected date and interval from recent conversation history; do not ask again for details already supplied. Do not use the built-in booking scheduler for this sheet-backed booking. Check for an existing identical booking before appending. If date, start time or end time is missing or ambiguous, return action:null and ask one focused question. Use only the supported append_rows/read/find_rows action schemas. After reading rows, determine conflicts only on the same date using half-open intervals: existingStart < requestedEnd AND existingEnd > requestedStart. A booking ending at the requested start or starting exactly at the requested end does not conflict. If no suitable booking sheet or required columns are absent, ask one focused clarification instead of guessing. Never manufacture data from business knowledge to fill a customer-specific field. Business knowledge may define categories, statuses, workflow rules or what should be tracked, but customer-specific values must come from the conversation or verified existing sheet rows. For a delete/clear operation require explicit intent and a unique target. If multiple rows/sheets are materially plausible, return action:null and ask one focused question. Return ONLY JSON: {\"action\": object|null, \"reply\": string}. The action object must itself carry an \"action\" field naming the operation -- the word is nested twice on purpose, for example {\"action\":{\"action\":\"read\",\"spreadsheetId\":\"abc123\",\"sheetName\":\"Bookings\"},\"reply\":\"...\"}. An action object without that inner name is unusable. A non-null action must use the existing Google Sheets action schema and exact inspected spreadsheetId and sheetName. Supported actions: list_spreadsheets, list_sheets, read, read_range, write, write_range, append_rows, find_rows, update_rows, delete_rows, delete_row, clear_range, add_sheet, delete_sheet, rename_sheet.\n\nOWNER FLOW/PDF KNOWLEDGE AND INSTRUCTIONS:\n" + String(employeeConfig.context || "").slice(0, 8500) + "\n\nRETRIEVED BUSINESS KNOWLEDGE:\n" + JSON.stringify((employeeKnowledge || []).map((x) => String(x).slice(0, 1800))).slice(0, 8500) + "\n\nCUSTOMER MESSAGE:\n" + sheetIntentText.slice(0, 2500) + "\n\nRECENT CONVERSATION:\n" + JSON.stringify((hist || []).slice(-8).map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 700) }))) + "\n\nSHEET LINKS FROM FLOW/PDF:\n" + JSON.stringify(linkedSheetUrls) + "\n\nPROPOSED ACTION FROM THE FIRST PLANNER (may be an unsupported alias; reinterpret it using only the supported schema):\n" + JSON.stringify(proposedSheetsAction) + "\n\nINSPECTED SHEETS JSON:\n" + JSON.stringify(inspection).slice(0, 14000);
-                    const planned = await aiReply(
-                      { context: "Act as the autonomous data brain for Google Sheets. Reason from the owner's Flow/PDF instructions, customer conversation and inspected sheet schema. Never invent facts." },
-                      [], plannerPrompt, session.vars, hooks?.consumeAiQuota, employeeProvider,
-                      { historyMessages: 0, userChars: 24000, maxTokens: 900, retryMaxTokens: 1100, maxSystemChars: 3000, enforceOutputLimit: true }
-                    );
-                    if (!planned.ok) throw new Error(planned.error || "Could not decide the Google Sheets action.");
-                    const plan = JSON.parse(String(planned.text || "").replace(/\x60\x60\x60json|\x60\x60\x60/gi, "").trim());
-                    sheetsAction = plan.action;
+                    const plannerPrompt = "You are the autonomous data and operations brain of FlowBot's AI Employee. Decide whether the latest customer message and recent conversation require a Google Sheets action. You must use the owner's Flow/PDF instructions and business knowledge to understand what the spreadsheet is for, and use the inspected spreadsheet names, worksheet names, actual column headers and sample rows to decide exactly what to do. The spreadsheet URLs found in Flow/PDF are the owner's preferred sources; do not switch to unrelated spreadsheets. If the customer provides a new lead/customer/contact/order/booking or other fact that the owner's instructions say should be tracked, map only the supplied facts to matching real columns. Search the inspected sample/available rows for an existing identity before appending; update a clearly matching record rather than duplicating it. If the message is a normal question, greeting, or unrelated conversation, return action:null. AVAILABILITY CHECK: When the customer asks whether a date/time interval is free, available, occupied or booked, inspect the booking sheet and return a read/read_range action for the actual booking tab and booking columns (for the simple booking sheet, read Date, Start Time and End Time). Never use a made-up action such as check_availability. Do not append, edit or delete anything for an availability-only question. BOOKING WRITE: If the conversation shows that the customer has now asked to book a previously checked/selected available interval (including short follow-ups such as 'book it'), append exactly one row to that same booking sheet using its actual headers. Recover the selected date and interval from recent conversation history; do not ask again for details already supplied. Do not use the built-in booking scheduler for this sheet-backed booking. Check for an existing identical booking before appending. If date, start time or end time is missing or ambiguous, return action:null and ask one focused question. Use only the supported append_rows/read/find_rows action schemas. After reading rows, determine conflicts only on the same date using half-open intervals: existingStart < requestedEnd AND existingEnd > requestedStart. A booking ending at the requested start or starting exactly at the requested end does not conflict. If no suitable booking sheet or required columns are absent, ask one focused clarification instead of guessing. Never manufacture data from business knowledge to fill a customer-specific field. Business knowledge may define categories, statuses, workflow rules or what should be tracked, but customer-specific values must come from the conversation or verified existing sheet rows. For a delete/clear operation require explicit intent and a unique target. If multiple rows/sheets are materially plausible, return action:null and ask one focused question. Return ONLY JSON: {\"action\": object|null, \"reply\": string}. Name the operation in \"action.name\". Rows to write go in \"action.rows\": a list of rows, each row a list of {\"column\",\"value\"} pairs using the sheet\u0027s real headers, so no value depends on column order. Example: {\"action\":{\"name\":\"append_rows\",\"spreadsheetId\":\"abc123\",\"sheetName\":\"Bookings\",\"range\":null,\"matchColumn\":null,\"matchValue\":null,\"rows\":[[{\"column\":\"Date\",\"value\":\"30/12/2026\"},{\"column\":\"Start Time\",\"value\":\"14:00\"}]]},\"reply\":\"...\"}. Every field must be present; use null where it does not apply. A non-null action must use the existing Google Sheets action schema and exact inspected spreadsheetId and sheetName. Supported actions: list_spreadsheets, list_sheets, read, read_range, write, write_range, append_rows, find_rows, update_rows, delete_rows, delete_row, clear_range, add_sheet, delete_sheet, rename_sheet.\n\nOWNER FLOW/PDF KNOWLEDGE AND INSTRUCTIONS:\n" + String(employeeConfig.context || "").slice(0, 8500) + "\n\nRETRIEVED BUSINESS KNOWLEDGE:\n" + JSON.stringify((employeeKnowledge || []).map((x) => String(x).slice(0, 1800))).slice(0, 8500) + "\n\nCUSTOMER MESSAGE:\n" + sheetIntentText.slice(0, 2500) + "\n\nRECENT CONVERSATION:\n" + JSON.stringify((hist || []).slice(-8).map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 700) }))) + "\n\nSHEET LINKS FROM FLOW/PDF:\n" + JSON.stringify(linkedSheetUrls) + "\n\nPROPOSED ACTION FROM THE FIRST PLANNER (may be an unsupported alias; reinterpret it using only the supported schema):\n" + JSON.stringify(proposedSheetsAction) + "\n\nINSPECTED SHEETS JSON:\n" + JSON.stringify(inspection).slice(0, 14000);
+                    const planOptions = { historyMessages: 0, userChars: 24000, maxTokens: 900, retryMaxTokens: 1100, maxSystemChars: 3000, enforceOutputLimit: true, responseSchema: SHEETS_PLAN_SCHEMA, responseSchemaName: "google_sheets_plan" };
+                    const planContext = { context: "Act as the autonomous data brain for Google Sheets. Reason from the owner's Flow/PDF instructions, customer conversation and inspected sheet schema. Never invent facts." };
+                    // Ask once with the shape enforced by the decoder. If what comes back is
+                    // still unusable, hand the model the reason rather than the same question:
+                    // a planner told what was wrong corrects it far more often than one asked
+                    // twice. Three layers in total -- the schema, then this, then the lenient
+                    // resolution underneath, which stays for shapes nobody predicted.
+                    let plan = null;
+                    let planProblem = "";
+                    let attemptPrompt = plannerPrompt;
+                    for (let attempt = 0; attempt < 2; attempt++) {
+                      const planned = await aiReply(planContext, [], attemptPrompt, session.vars, hooks?.consumeAiQuota, employeeProvider, planOptions);
+                      if (!planned.ok) throw new Error(planned.error || "Could not decide the Google Sheets action.");
+                      try {
+                        plan = JSON.parse(String(planned.text || "").replace(/\x60\x60\x60json|\x60\x60\x60/gi, "").trim());
+                        planProblem = sheetsPlanProblem(plan);
+                      } catch {
+                        plan = null;
+                        planProblem = "The reply was not valid JSON. Return one JSON object and nothing else.";
+                      }
+                      if (!planProblem) break;
+                      console.warn("AI Employee Google Sheets plan rejected:", planProblem.slice(0, 160));
+                      attemptPrompt = plannerPrompt + "\n\nYOUR PREVIOUS REPLY WAS REJECTED: " + planProblem + "\nReturn the corrected JSON object only.";
+                    }
+                    if (planProblem) throw new Error("The Google Sheets planner could not produce a usable action. Please try again.");
+                    sheetsAction = sheetsActionFromPlan(plan.action);
                     if (!sheetsAction && plan.reply) customerReply = String(plan.reply).slice(0, 1200);
                   }
                   if (sheetsAction) {
@@ -3052,4 +3176,4 @@ function claimsBookingConfirmation(reply) {
   return /\b(?:booking|appointment|reservation|slot)\b[^.!?\n]{0,80}\b(?:confirmed|booked|reserved)\b|\b(?:confirmed|booked|reserved)\b[^.!?\n]{0,80}\b(?:booking|appointment|reservation|slot)\b|\byou(?:'re| are)\s+(?:booked|confirmed)\b/i.test(value);
 }
 
-module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions };
+module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA };

@@ -8,7 +8,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions } = require("../engine");
+const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA } = require("../engine");
 const { findSpreadsheetReferences, appendRowsFrom, matchColumnOutcome, appendPayloadFrom } = require("../google-sheets");
 const { AI_EMPLOYEE_TYPES } = require("../ai-employee-types");
 
@@ -356,4 +356,81 @@ test("an action carrying no data at all still finds nothing", () => {
 test("a booking under an alternate key still orders against the real columns", () => {
   const action = { sheetName: "Bookings", row: { "Date": "30/12/2026", "Start Time": "14:00", "End Time": "16:00" } };
   assert.deepEqual(appendRowsFrom(appendPayloadFrom(action), BOOKING_COLUMNS), [["30/12/2026", "14:00", "16:00"]]);
+});
+
+// The planner's shape is now enforced by the decoder instead of requested in
+// prose, and what still comes back wrong is handed its own reason to correct.
+
+test("the plan schema is strict-mode legal", () => {
+  // Strict JSON Schema requires every property listed in required, and no
+  // additional properties, at each object level. A schema that breaks this is
+  // rejected by the provider at request time, not at parse time.
+  const check = (node, path) => {
+    if (!node || node.type === undefined) return;
+    const types = [].concat(node.type);
+    if (types.includes("object")) {
+      assert.equal(node.additionalProperties, false, path + " must forbid extra properties");
+      assert.deepEqual([...(node.required || [])].sort(), Object.keys(node.properties || {}).sort(), path + " must require every property");
+      for (const [key, child] of Object.entries(node.properties || {})) check(child, path + "." + key);
+    }
+    if (types.includes("array") && node.items) check(node.items, path + "[]");
+  };
+  check(SHEETS_PLAN_SCHEMA, "root");
+});
+
+test("the operation is named without nesting the same word twice", () => {
+  // "action.action" was the collision that produced an unnamed action in
+  // production. The schema calls it "name".
+  assert.ok(SHEETS_PLAN_SCHEMA.properties.action.properties.name);
+  assert.equal(SHEETS_PLAN_SCHEMA.properties.action.properties.action, undefined);
+  assert.deepEqual([...SHEETS_PLAN_SCHEMA.properties.action.properties.name.enum].sort(), [...supportedSheetsActions].sort());
+});
+
+test("a usable plan passes and becomes the action the executor takes", () => {
+  const plan = { reply: "Booked.", action: {
+    name: "append_rows", spreadsheetId: "abc", sheetName: "Bookings", range: null, matchColumn: null, matchValue: null,
+    rows: [[{ column: "Date", value: "30/12/2026" }, { column: "Start Time", value: "14:00" }, { column: "End Time", value: "16:00" }]],
+  } };
+  assert.equal(sheetsPlanProblem(plan), "");
+  const action = sheetsActionFromPlan(plan.action);
+  assert.equal(action.action, "append_rows");
+  assert.equal(action.spreadsheetId, "abc");
+  // Pairs become the header mapping appendRowsFrom orders against real columns.
+  assert.deepEqual(action.values, [{ "Date": "30/12/2026", "Start Time": "14:00", "End Time": "16:00" }]);
+  assert.deepEqual(appendRowsFrom(action.values, BOOKING_COLUMNS), [["30/12/2026", "14:00", "16:00"]]);
+});
+
+test("a decision not to touch the sheet is a valid plan", () => {
+  assert.equal(sheetsPlanProblem({ reply: "Hello!", action: null }), "");
+});
+
+test("an unusable plan is rejected with a reason the model can act on", () => {
+  const problems = [
+    [{ reply: "x", action: { name: "frobnicate", spreadsheetId: "abc", sheetName: "B" } }, /not an operation/],
+    [{ reply: "x", action: { name: "append_rows", spreadsheetId: "abc", sheetName: "B", rows: [] } }, /action\.rows/],
+    [{ reply: "x", action: { name: "read", sheetName: "B" } }, /action\.spreadsheetId/],
+    [{ reply: "x", action: { name: "update_rows", spreadsheetId: "abc", sheetName: "B" } }, /action\.matchColumn/],
+    ["not an object", /must be a JSON object/],
+  ];
+  for (const [plan, expected] of problems) {
+    const problem = sheetsPlanProblem(plan);
+    assert.notEqual(problem, "", JSON.stringify(plan));
+    assert.match(problem, expected);
+  }
+});
+
+test("an action with no name is resolved from its shape, not bounced", () => {
+  // A stated-but-wrong name earns a retry; an absent one usually says plainly
+  // what was meant, and resolving it costs no round trip.
+  const plan = { reply: "x", action: { spreadsheetId: "abc", sheetName: "Bookings" } };
+  assert.equal(sheetsPlanProblem(plan), "");
+  assert.equal(sheetsActionFromPlan(plan.action).action, "read");
+});
+
+test("a plan still using the old nested name is accepted rather than wasting a retry", () => {
+  // The lenient resolution stays underneath the schema: a planner that ignores
+  // the new field name is understood, not bounced.
+  const plan = { reply: "x", action: { action: "read", spreadsheetId: "abc", sheetName: "Bookings" } };
+  assert.equal(sheetsPlanProblem(plan), "");
+  assert.equal(sheetsActionFromPlan(plan.action).action, "read");
 });
