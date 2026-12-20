@@ -8,7 +8,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, CLAIMS_A_WRITE } = require("../engine");
+const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, CLAIMS_A_WRITE, PROMISES_A_CHECK } = require("../engine");
 const { findSpreadsheetReferences, appendRowsFrom, matchColumnOutcome, appendPayloadFrom } = require("../google-sheets");
 const { AI_EMPLOYEE_TYPES } = require("../ai-employee-types");
 
@@ -636,8 +636,11 @@ test("a reply that is only a yes is told outright to append", async () => {
     plannerPlan: { reply: "Booked.", action: { name: "append_rows", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null, matchColumn: null, matchValue: null, rows: [[{ column: "Date", value: "31/12/2026" }]] } },
   });
   const plannerPrompt = JSON.stringify(prompts.find((p) => /data and operations brain/.test(JSON.stringify(p.messages))));
-  assert.match(plannerPrompt, /ANSWERING AN OFFER TO BOOK/);
+  assert.match(plannerPrompt, /PREVIOUS TURN READ THE REGISTER/);
   assert.match(plannerPrompt, /append the booking NOW/);
+  // The same directive must say what a new request is, or an "ok" that asks for
+  // something else gets read as an acceptance.
+  assert.match(plannerPrompt, /NOT an acceptance/);
 });
 
 test("a sheet with no booking columns does not arm the offer", async () => {
@@ -663,4 +666,75 @@ test("a successful write disarms the offer so a second yes writes nothing", asyn
     },
   });
   assert.equal(session.aiEmployeeBookingOffered, false);
+});
+
+// "Let me check that for you now." Then "I'm pulling it up right now." Then
+// "will confirm in just a moment." Three turns, and the register was never read
+// on any of them. A promise to look something up is not a lookup.
+
+test("a promise to check is recognised", () => {
+  for (const reply of [
+    "Let me check that for you now.",
+    "Yes, I'm pulling it up right now, one moment!",
+    "Sorry for the wait! I'm checking the register and will confirm in just a moment.",
+    "I'll check and get back to you.",
+    "Give me a second.",
+  ]) assert.equal(PROMISES_A_CHECK.test(reply), true, reply);
+});
+
+test("an actual answer is not mistaken for a promise", () => {
+  for (const reply of [
+    "30 December is free from 2pm to 4pm.",
+    "There is a Reception booked from 5pm to 7pm that overlaps.",
+    "Done, that is recorded: Date 31/12/2026.",
+    "Which date would you like?",
+  ]) assert.equal(PROMISES_A_CHECK.test(reply), false, reply);
+});
+
+test("a stalled turn reads the register this conversation is already using", async () => {
+  // The planner asks for nothing and the model promises a check. The read that
+  // the conversation has been working from runs instead.
+  const { calls, replies } = await runTurn("ai_employee_sarvam", "did you check", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sessionExtra: {
+      aiEmployeeSheetRegisterTouched: true,
+      aiEmployeeLastSheetRead: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings" },
+    },
+    readAnswer: "30 December has a booking from 2pm to 4pm.",
+    envelope: {
+      reply: "Yes, I'm pulling it up right now, one moment!",
+      memoryDelta: [], dataAction: null, bookingAction: null, googleSheetsAction: null,
+    },
+    plannerPlan: { reply: "Let me check that for you now.", action: null },
+  });
+  assert.equal(calls.length, 1, "the register must actually be read");
+  assert.equal(calls[0].sheetName, "Bookings");
+  assert.match(replies.join(" "), /30 December has a booking/);
+  assert.equal(/pulling it up/i.test(replies.join(" ")), false);
+});
+
+test("a read is remembered so a later stall has something to run", async () => {
+  const { session } = await runTurn("ai_employee_sarvam", "is 30 dec free", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "Checking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings" },
+    },
+  });
+  assert.deepEqual(session.aiEmployeeLastSheetRead, { action: "read", spreadsheetId: SHEET_ID, spreadsheetUrl: undefined, sheetName: "Bookings" });
+});
+
+test("a new request that opens with ok is not treated as accepting an offer", async () => {
+  const { prompts } = await runTurn("ai_employee_sarvam", "ok do one thing check for 3pm to 5pm", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sessionExtra: { aiEmployeeSheetRegisterTouched: true, aiEmployeeBookingOffered: true },
+    envelope: {
+      reply: "Let me check.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: null,
+    },
+    plannerPlan: { reply: "Checking.", action: { name: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null, matchColumn: null, matchValue: null, rows: null } },
+  });
+  const plannerPrompt = JSON.stringify(prompts.find((p) => /data and operations brain/.test(JSON.stringify(p.messages))));
+  assert.match(plannerPrompt, /it is a new request and NOT an acceptance/);
+  assert.match(plannerPrompt, /opens with a word like ok or sure/);
 });

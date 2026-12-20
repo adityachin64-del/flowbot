@@ -195,6 +195,11 @@ function parseModelJson(text) {
 // narrow: it matches a completed write, not a question about an existing row,
 // so "yes, your booking is confirmed" after reading one is left alone while
 // "your booking is saved" on a turn that wrote nothing is not.
+// Replies that promise a lookup instead of carrying one out. Being wrong about
+// one of these is cheap: the worst case is reading the register again, which
+// changes nothing and answers the customer either way.
+const PROMISES_A_CHECK = /\b(let me check|i'?ll check|i am checking|i'?m checking|checking (?:the|that|it|now)|pulling it up|one moment|just a moment|give me a (?:moment|second|sec)|will confirm|bear with me|hold on|right away|in a moment|shortly)\b/i;
+
 const CLAIMS_A_WRITE = /\b(is|has been|have|'ve|was|are)\s+(now\s+)?(saved|booked|recorded|reserved|locked in|added to the register|written)\b|\bi\s+(have\s+)?(just\s+)?(saved|booked|recorded|reserved|added|written)\b|\bbooking (is|has been) (saved|confirmed and saved|recorded|added)\b/i;
 
 const SHEETS_PLAN_SCHEMA = {
@@ -3067,7 +3072,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     // told that outright rather than left to infer it from a long prompt.
                     const answeringAnOffer = session.aiEmployeeBookingOffered === true;
                     const offerAnswer = answeringAnOffer
-                      ? "THE CUSTOMER IS ANSWERING AN OFFER TO BOOK: your previous turn read the register and offered an interval. If this reply agrees at all -- yes, yeah, ok, okay, sure, please do, go ahead, confirm, haan, theek hai, kar do, or anything else that accepts -- append the booking NOW with append_rows, taking the name, event, date and times from the conversation above. Do not ask again for anything already given, and do not reply as though it is booked without the append. If they declined, changed the date or times, or asked something else, handle that instead and do not append. "
+                      ? "THE PREVIOUS TURN READ THE REGISTER. Read the customer's reply before anything else. If it is ONLY an agreement and carries no new request -- yes, yeah, ok, okay, sure, please do, go ahead, confirm, haan, theek hai, kar do -- then they are accepting what was offered: append the booking NOW with append_rows, taking the name, event, date and times from the conversation above, and do not ask again for anything already given. If the reply carries ANY new or changed date, time or question -- including when it opens with a word like ok or sure before asking for something else -- it is a new request and NOT an acceptance: do not append, and read the register for what was actually asked. "
                       : "";
                     const bookingAuthority = bookingRegister
                       ? "BOOKING REGISTER IS CONFIGURED: one of the inspected worksheets has date and start/end time columns. The owner linked it into this block, so reading it and appending a confirmed booking to it are both authorised and expected of you. When the customer has agreed to an interval you have already checked, append the row. Do not tell the customer you cannot make the booking, and do not refer them to any other booking process, unless the owner's instructions name one explicitly. "
@@ -3101,6 +3106,18 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     sheetsAction = sheetsActionFromPlan(plan.action);
                     if (!sheetsAction && plan.reply) customerReply = String(plan.reply).slice(0, 1200);
                   }
+                  // "Let me check that for you now." Then, asked whether it had: "I'm
+                  // pulling it up right now." Then: "will confirm in just a moment." The
+                  // register was never touched on any of those turns. A model saying it
+                  // is about to do something is not a turn that does it, and the customer
+                  // sits through a conversation where nothing is ever looked up. When the
+                  // planner asks for nothing and the reply promises a check, the read this
+                  // conversation is already working from runs instead, turning the promise
+                  // into the answer it was standing in for.
+                  if (!sheetsAction && session.aiEmployeeLastSheetRead && PROMISES_A_CHECK.test(String(customerReply || ""))) {
+                    console.warn("AI Employee promised a check without asking for one; re-reading the register");
+                    sheetsAction = { ...session.aiEmployeeLastSheetRead };
+                  }
                   if (sheetsAction) {
                     const requestedActionName = String(sheetsAction.action || "").toLowerCase();
                     const finalActionName = resolveSheetsActionName(sheetsAction);
@@ -3120,6 +3137,9 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                       result = await hooks.executeAiEmployeeGoogleSheetsAction(sheetsAction);
                       session.aiEmployeeSheetRegisterTouched = true;
                       if (["append_rows", "write", "write_range", "update_rows"].includes(finalActionName)) sheetWriteSucceeded = true;
+                      if (["read", "read_range"].includes(finalActionName)) {
+                        session.aiEmployeeLastSheetRead = { action: finalActionName, spreadsheetId: sheetsAction.spreadsheetId, spreadsheetUrl: sheetsAction.spreadsheetUrl, sheetName: sheetsAction.sheetName };
+                      }
                     } catch (actionError) {
                       // "Requested entity was not found" never says which entity. Naming
                       // the target is what separates a planner inventing an id from a
@@ -3361,4 +3381,4 @@ function claimsBookingConfirmation(reply) {
   return /\b(?:booking|appointment|reservation|slot)\b[^.!?\n]{0,80}\b(?:confirmed|booked|reserved)\b|\b(?:confirmed|booked|reserved)\b[^.!?\n]{0,80}\b(?:booking|appointment|reservation|slot)\b|\byou(?:'re| are)\s+(?:booked|confirmed)\b/i.test(value);
 }
 
-module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, CLAIMS_A_WRITE };
+module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, CLAIMS_A_WRITE, PROMISES_A_CHECK };
