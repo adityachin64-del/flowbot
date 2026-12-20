@@ -637,10 +637,12 @@ test("a reply that is only a yes is told outright to append", async () => {
   });
   const plannerPrompt = JSON.stringify(prompts.find((p) => /data and operations brain/.test(JSON.stringify(p.messages))));
   assert.match(plannerPrompt, /PREVIOUS TURN READ THE REGISTER/);
+  // Handing over the asked-for details is how people accept.
+  assert.match(plannerPrompt, /hands over the details that were asked for/);
   assert.match(plannerPrompt, /append the booking NOW/);
   // The same directive must say what a new request is, or an "ok" that asks for
   // something else gets read as an acceptance.
-  assert.match(plannerPrompt, /NOT an acceptance/);
+  assert.match(plannerPrompt, /NOT an acceptance when the reply asks/);
 });
 
 test("a sheet with no booking columns does not arm the offer", async () => {
@@ -718,6 +720,6 @@ test("a new request that opens with ok is not treated as accepting an offer", as
     plannerPlan: { reply: "Checking.", action: { name: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null, matchColumn: null, matchValue: null, rows: null } },
   });
   const plannerPrompt = JSON.stringify(prompts.find((p) => /data and operations brain/.test(JSON.stringify(p.messages))));
-  assert.match(plannerPrompt, /it is a new request and NOT an acceptance/);
+  assert.match(plannerPrompt, /NOT an acceptance when the reply asks for a different date or time/);
   assert.match(plannerPrompt, /opens with a word like ok or sure/);
 });
