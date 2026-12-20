@@ -2718,6 +2718,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
         try {
           const envelope = JSON.parse(String(r.text || "").replace(/```json|```/gi, "").trim());
           if (envelope && typeof envelope.reply === "string") {
+            let sheetBookingOwnsBooking = false;
             customerReply = envelope.reply.slice(0,3500);
             if (!dryRun && hooks?.executeAiEmployeeGoogleSheetsAction) {
               try {
