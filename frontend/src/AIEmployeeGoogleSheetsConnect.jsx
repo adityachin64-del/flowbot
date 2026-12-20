@@ -68,7 +68,7 @@ export default function AIEmployeeGoogleSheetsConnect() {
           <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>
             {status.connected
               ? "Connected" + (status.account ? " as " + status.account : "") + ". AI Employee can work with your permitted spreadsheets."
-              : "Connect Google to let AI Employee read and manage spreadsheet data."}
+              : "Connect Google to let AI Employee, AI Employee Pro and AI Sales Employee read and manage spreadsheet data."}
           </div>
         </div>
         <button type="button" disabled={busy} onClick={connect}
@@ -81,7 +81,7 @@ export default function AIEmployeeGoogleSheetsConnect() {
       </div>
       {status.connected && <div style={{ borderTop: "1px solid #e2e8f0", marginTop: 12, paddingTop: 12 }}>
         <div style={{ fontSize: 13, fontWeight: 800, color: "#0f172a" }}>Appointment booking template</div>
-        <div style={{ fontSize: 11, color: "#64748b", margin: "4px 0 9px" }}>Create a one-tab Google Sheet. AI Employee can check time clashes and add confirmed bookings.</div>
+        <div style={{ fontSize: 11, color: "#64748b", margin: "4px 0 9px" }}>Create a one-tab Google Sheet. All AI Employee variants, including Pro and Sales, can check time clashes and add confirmed bookings.</div>
         <button type="button" disabled={templateBusy} onClick={createTemplate}
           style={{ border: 0, borderRadius: 8, padding: "9px 12px", background: "#16865a", color: "#fff", fontSize: 12, fontWeight: 750, cursor: templateBusy ? "wait" : "pointer", opacity: templateBusy ? .65 : 1 }}>
           {templateBusy ? "Creating template…" : "Create appointment booking sheet"}
@@ -92,7 +92,7 @@ export default function AIEmployeeGoogleSheetsConnect() {
           <div style={{ fontSize: 10, color: "#475569", marginTop: 5 }}>One tab: Bookings · Date, Start Time, End Time</div>
         </div>}
         <div style={{ marginTop: 9, padding: 10, border: "1px solid #dbe3ee", borderRadius: 8, background: "#fff" }}>
-          <div style={{ fontSize: 12, fontWeight: 750, color: "#0f172a" }}>AI Employee booking instructions</div>
+          <div style={{ fontSize: 12, fontWeight: 750, color: "#0f172a" }}>Shared AI Employee booking instructions</div>
           <div style={{ fontSize: 10, lineHeight: 1.55, color: "#475569", marginTop: 5 }}>Check Date, Start Time and End Time for overlapping bookings. Recheck availability before recording a time.</div>
           <button type="button" onClick={copyBookingRules} style={{ marginTop: 8, border: "1px solid #cbd5e1", borderRadius: 7, padding: "7px 10px", background: "#fff", color: "#334155", fontSize: 11, fontWeight: 700, cursor: "pointer" }}>{rulesCopied ? "Copied" : "Copy full booking rules"}</button>
         </div>
