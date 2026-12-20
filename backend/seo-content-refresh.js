@@ -21,7 +21,7 @@ const updates = {
 <p>Meta's business messaging education describes automation as one part of a wider customer journey, alongside product discovery, utility updates and customer service. Its guidance also emphasizes useful, relevant messages and clear expectations. <a href="https://www.facebook.com/business/learn/lessons/whatsapp-business-strategy-lesson" target="_blank" rel="noopener noreferrer">Read Meta Blueprint's WhatsApp Business messaging strategy</a>.</p></section>`
   },
   "/whatsapp-bot-for-restaurants": {
-    title: "WhatsApp Ordering Bot for Restaurants | Menu, Orders & Bookings",
+    title: "Restaurant WhatsApp Ordering Bot | Menu & Table Requests",
     desc: "Plan a restaurant WhatsApp bot for menu questions, takeaway orders, table requests and order updates, with staff handoff for changes and special cases.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>Design the restaurant journey around an actual order</h2>
@@ -30,7 +30,7 @@ const updates = {
 <p>Meta's business messaging research points to customer interest in messaging for commerce and service, but a bot still needs accurate menu, availability and fulfilment data. Do not confirm a table, payment or delivery unless the connected workflow has actually confirmed it. <a href="https://whatsappbusiness.com/resources/resource-library/state-of-business-messaging/" target="_blank" rel="noopener noreferrer">Source: Meta/Kantar, State of Business Messaging (2026)</a>.</p></section>`
   },
   "/whatsapp-bot-for-hotels": {
-    title: "Hotel WhatsApp Chatbot | Guest Questions, Concierge & Requests",
+    title: "Hotel WhatsApp Chatbot | Guest Support & Concierge",
     desc: "Map a hotel WhatsApp concierge for pre-arrival questions, check-in information, guest requests and service routing, with front-desk handoff for exceptions.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>Use WhatsApp across the guest journey</h2>
@@ -39,7 +39,7 @@ const updates = {
 <p>Meta's business messaging guidance describes reservations, customer support and utility updates as business messaging use cases. A hotel should connect those messages to its actual front-desk and property-management process rather than imply that a chat reply itself changes a reservation. <a href="https://www.facebook.com/business/learn/lessons/whatsapp-business-strategy-lesson" target="_blank" rel="noopener noreferrer">Meta Blueprint: WhatsApp Business messaging strategy</a>.</p></section>`
   },
   "/whatsapp-bot-for-ecommerce": {
-    title: "WhatsApp Chatbot for Ecommerce | Product Questions & Order Support",
+    title: "Ecommerce WhatsApp Chatbot | Product & Order Support",
     desc: "Plan ecommerce WhatsApp automation for product discovery, order questions, delivery updates and support, using verified store data and clear human escalation.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>Connect product discovery to post-purchase support</h2>
@@ -48,8 +48,8 @@ const updates = {
 <p>Meta's 2026 business messaging report says 72.4% of surveyed consumers were more likely to purchase from a brand that offers messaging. That is a reported survey response, not a guaranteed conversion lift. The practical takeaway is to make product and support conversations useful, accurate and easy to complete. <a href="https://whatsappbusiness.com/resources/resource-library/state-of-business-messaging/" target="_blank" rel="noopener noreferrer">Read the report and methodology</a>.</p></section>`
   },
   "/whatsapp-mini-store": {
-    title: "WhatsApp Mini Store Builder | Product Catalog & Cart | FlowBot",
-    desc: "Create a WhatsApp mini store with a product catalog, multi-item cart and order collection. Review the checkout steps and connect the payment process your business uses.",
+    title: "WhatsApp Mini Store Builder | Catalog & Cart | FlowBot",
+    desc: "Build a WhatsApp mini store with a product catalog, multi-item cart and order collection. Connect your chosen payment process.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>Make the cart and order status unambiguous</h2>
 <p>A chat-based store should show customers exactly what is in the cart before collecting delivery details. Include product variant, quantity, unit price and the order total where those values are available. Let customers change quantities or remove items before submitting the order.</p>
@@ -57,8 +57,8 @@ const updates = {
 <p>Meta's business messaging research highlights the value customers place on messaging throughout discovery, purchase and support. Use that opportunity to reduce friction, not to hide checkout conditions. <a href="https://whatsappbusiness.com/resources/resource-library/state-of-business-messaging/" target="_blank" rel="noopener noreferrer">Meta/Kantar business messaging research</a>.</p></section>`
   },
   "/shopify-whatsapp-integration": {
-    title: "Shopify WhatsApp Integration | Store Data & Customer Workflows",
-    desc: "Connect Shopify data to FlowBot WhatsApp workflows for product and order operations. Check supported actions, permissions and event triggers before automating a store process.",
+    title: "Shopify WhatsApp Integration | Store Automation",
+    desc: "Connect Shopify data to WhatsApp workflows for product and order tasks. Review supported actions, permissions and event triggers before launch.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>Choose the right Shopify workflow before connecting</h2>
 <p>Start by separating read operations from write operations. Product lookup and order-status retrieval help answer customer questions; creating a product or draft order changes store data and should be protected by validation and an approval step where needed.</p>
@@ -66,8 +66,8 @@ const updates = {
 <p>Meta's business messaging guidance recommends connecting conversations with business systems so customers can receive relevant product and service information. The quality of the experience depends on the accuracy and permissions of the connected store data. <a href="https://www.facebook.com/business/learn/lessons/whatsapp-business-strategy-lesson" target="_blank" rel="noopener noreferrer">Meta Blueprint</a>.</p></section>`
   },
   "/whatsapp-bot-templates": {
-    title: "WhatsApp Chatbot Templates | Restaurant, Hotel & Ecommerce Flows",
-    desc: "Explore editable WhatsApp chatbot templates for restaurant orders, hotel guest support, ecommerce and other workflows. Adapt the steps, data fields and handoff rules before launch.",
+    title: "WhatsApp Chatbot Templates | Restaurant & Ecommerce",
+    desc: "Explore WhatsApp chatbot templates for restaurant, hotel and ecommerce workflows. Adapt the steps, data fields and handoff rules before launch.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>How to adapt a template to your business</h2>
 <p>A template is a starting workflow, not a finished integration with your menu, inventory, booking system or payment provider. Replace sample content with approved business information, connect the required data sources and check every branch before sharing the bot with customers.</p>
@@ -76,7 +76,7 @@ const updates = {
   },
   "/export-whatsapp-bot-code": {
     title: "Export WhatsApp Bot Source Code | Node.js Project | FlowBot",
-    desc: "Design a WhatsApp bot visually and export its Node.js project. Review the generated files, configure provider credentials and test the deployment in your own environment.",
+    desc: "Design a WhatsApp bot visually and export Node.js code. Review the files, configure provider credentials and test deployment in your environment.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>What to check before self-hosting an exported bot</h2>
 <p>Code export gives developers a project they can inspect and operate, but it does not remove the work of deployment and maintenance. Before moving a bot into production, review the generated routes, environment variables, provider webhook verification, session storage, logging and error handling.</p>
@@ -84,8 +84,8 @@ const updates = {
 <p>Meta's platform guidance describes the WhatsApp Business Platform as an API that can integrate with business systems and automate conversations. The exported project still needs correct provider setup and operational controls. <a href="https://www.facebook.com/business/learn/lessons/whatsapp-business-strategy-lesson" target="_blank" rel="noopener noreferrer">Meta Blueprint: WhatsApp Business Platform</a>.</p></section>`
   },
   "/alternatives": {
-    title: "WhatsApp Chatbot Builder Alternatives | Compare FlowBot",
-    desc: "Compare WhatsApp chatbot builders by workflow design, provider choice, code export, integrations, pricing and support. Choose a platform based on the way your team will operate it.",
+    title: "WhatsApp Chatbot Builder Alternatives | FlowBot",
+    desc: "Compare WhatsApp bot builders by workflow design, provider choice, code export, integrations, pricing and support before choosing a platform.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>Compare platforms against your actual requirements</h2>
 <p>There is no single best chatbot platform for every business. A marketing team may prioritize campaign tools and shared inboxes; an agency may need reusable client workspaces; a developer may care more about webhooks, API access and source-code ownership. Compare current plan limits and contract terms directly with each vendor because features and prices change.</p>
@@ -108,8 +108,8 @@ const updates = {
 <p>Google's current Search guidance favors pages that answer a complete user need with clear structure and useful original information. This page therefore focuses on the practical design and testing work behind a reliable flow, rather than repeating generic “drag and drop” claims. <a href="https://developers.google.com/search/docs/fundamentals/ai-optimization-guide" target="_blank" rel="noopener noreferrer">Google Search Central: AI optimization guide</a>.</p></section>`
   },
   "/whatsapp-bots-for-clients": {
-    title: "Build WhatsApp Bots for Clients | Agency & Freelancer Workflow",
-    desc: "Build and demonstrate WhatsApp bots for clients. Scope each workflow, validate provider access, get approval, hand over documentation and define ongoing support.",
+    title: "WhatsApp Bots for Clients | Agency & Freelancer Guide",
+    desc: "Build WhatsApp bots for clients. Scope workflows, confirm provider access, get approval, document handover and define ongoing support.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>A repeatable delivery process for client projects</h2>
 <p>Start each engagement with a short discovery brief: customer intents, business rules, integrations, message templates, escalation contacts and success criteria. Demonstrate the workflow with sample data before requesting production credentials or enabling live customer traffic.</p>
@@ -117,7 +117,7 @@ const updates = {
 <p>Meta's business messaging guidance emphasizes useful customer conversations and the ability to connect messaging with internal systems. For an agency, that means selling a maintained business process—not simply delivering a chatbot canvas. <a href="https://www.facebook.com/business/learn/lessons/whatsapp-business-strategy-lesson" target="_blank" rel="noopener noreferrer">Meta Blueprint</a>.</p></section>`
   },
   "/whatsapp-bot-for-developers": {
-    title: "WhatsApp Bot Development Platform | Node.js Export & Webhooks",
+    title: "WhatsApp Bot Development | Node.js Export & Webhooks",
     desc: "Build WhatsApp bot workflows visually, inspect the generated Node.js project and connect provider webhooks, APIs and persistent state in your own deployment.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>Production concerns developers should verify</h2>
@@ -126,8 +126,8 @@ const updates = {
 <p>Meta describes the WhatsApp Business Platform as supporting programmatic interactions and integration with business systems. Its API flexibility also means developers remain responsible for secure credentials, reliable webhooks and policy-compliant messaging. <a href="https://www.facebook.com/business/learn/lessons/whatsapp-business-strategy-lesson" target="_blank" rel="noopener noreferrer">Meta Blueprint platform overview</a>.</p></section>`
   },
   "/global-lead-finder": {
-    title: "B2B Lead Research Tool | Global Business Lead Finder | FlowBot",
-    desc: "Research potential B2B customers from public sources. Define an ideal customer profile, review source evidence and organize business leads for human qualification.",
+    title: "B2B Lead Research Tool | Global Lead Finder | FlowBot",
+    desc: "Research B2B customers from public sources. Define an ideal customer profile, review evidence and organize leads for human qualification.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>Use public evidence to qualify a prospect—not just collect a name</h2>
 <p>A useful lead record should explain why a company may fit your offer. Start with an ideal customer profile, identify observable buying or growth signals, and retain the public source that supports each important claim. Treat missing contact details as missing; do not infer personal emails or invent decision-maker identities.</p>
