@@ -43,7 +43,7 @@ FlowBot owns the Sidekick launcher, chat panel and authenticated Vercel API gate
 - The standalone image_reader block reads customer photos into a session variable and exposes success/failure outputs; use get_block_details for its exact config and ports.
 - AI Employee uses the FlowBot account's connected Google Sheets connection. It inspects actual worksheet names, headers and rows; searches before appending; updates clear matches; and does not write on ordinary greetings or information questions.
 - MCP tools can inspect employee workspaces, customer records/history and verified answers, manage verified knowledge and Pro daily updates, and run Google Sheets actions. Destructive Sheets actions require explicit confirmation.
-- Employee MCP tool names: `list_ai_employees`, `get_ai_employee_workspace`, `list_ai_employee_records`, `get_ai_employee_record_history`, `save_ai_employee_verified_answer`, `update_ai_employee_verified_answer`, `retire_ai_employee_verified_answer`, `add_ai_employee_daily_update` and `delete_ai_employee_daily_update`. Google Sheets uses `google_sheets_action`.
+- Employee MCP tool names: `list_ai_employees`, `get_ai_employee_workspace`, `list_ai_employee_records`, `get_ai_employee_record_history`, `save_ai_employee_verified_answer`, `update_ai_employee_verified_answer`, `retire_ai_employee_verified_answer`, `add_ai_employee_daily_update` and `delete_ai_employee_daily_update`. Google Sheets uses `google_sheets_action`. Scheduler bookings use `list_ai_employee_bookings` and `update_ai_employee_booking_status`.
 - FlowBot currently supports WhatsApp providers Meta Cloud API, Twilio, Green API, Whapi.cloud and Whinta. Instagram automation is not currently available as a FlowBot channel/MCP integration.
 
 ## Safety and permissions
