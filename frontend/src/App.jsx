@@ -6,6 +6,7 @@ import { TEMPLATES } from "./templates.js";
 import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import GoogleSheetsIntegration from "./GoogleSheetsIntegration.jsx";
+import AIEmployeeGoogleSheetsConnect from "./AIEmployeeGoogleSheetsConnect.jsx";
 import WorkspaceShell from "./WorkspaceShell.jsx";
 import { BOT_LANGUAGES, languageName } from "./bot-languages.js";
 import { t, setUiLanguage, useUiLanguage, uiLanguage } from "./i18n.js";
@@ -2772,6 +2773,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 1.5 }}>
                     ✓ {selNode.type === "ai_sales_employee" ? "AI Sales Employee · GLM-5.3-Flash" : selNode.type === "ai_employee_pro" ? "AI Employee Pro · GLM-5.3-Flash" : selNode.type === "ai_employee" ? "GLM AI Employee · GLM-5.3-Flash" : "Sarvam AI Employee · Sarvam"} · Uses your existing configured provider. No separate key required.
                   </div>
+                  <AIEmployeeGoogleSheetsConnect />
                   {selNode.type === "ai_employee_pro" && (
                     <Field label="Incoming PDF Reading">
                       <button type="button"

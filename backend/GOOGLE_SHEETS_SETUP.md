@@ -5,8 +5,8 @@
 Normal FlowBot customers do **not** need a Google Cloud project, API key, OAuth client, or developer setup. FlowBot owns the OAuth application; each customer connects their own Google account from the Integrations section.
 
 1. In Google Cloud Console, create/select FlowBot's Google Cloud project.
-2. Enable the **Google Sheets API**.
-3. Configure the OAuth consent screen with the FlowBot product name, support email, and privacy-policy / terms URLs. Add the Sheets scope `https://www.googleapis.com/auth/spreadsheets` and email identity scope.
+2. Enable the **Google Sheets API** and **Google Drive API** (Drive is used only to list spreadsheet names and IDs).
+3. Configure the OAuth consent screen with the FlowBot product name, support email, and privacy-policy / terms URLs. Add the Sheets scope `https://www.googleapis.com/auth/spreadsheets`, the Drive metadata scope `https://www.googleapis.com/auth/drive.metadata.readonly`, and email identity scope. Existing users must reconnect once to grant the additional metadata scope.
 4. Create an OAuth 2.0 **Web application** client. Add this exact authorized redirect URI: `https://flochatbot.com/api/integrations/google-sheets/callback`.
 5. Add these Vercel environment variables to the backend deployment:
    - `GOOGLE_SHEETS_CLIENT_ID`
@@ -31,5 +31,9 @@ Normal FlowBot customers do **not** need a Google Cloud project, API key, OAuth 
 - **Find Row** — find the first row matching a column and value; its two branches are Found / Not found.
 - **Update Row** — find a row, then update mapped columns.
 - **Get Rows** — read the worksheet rows into the configured output variable.
+
+## AI Employee Google Sheets access
+
+After connecting Google, the AI Employee can list the user's spreadsheets, inspect worksheets, read ranges, write or append values, find matching rows, update or delete matching rows, clear ranges, and create/delete/rename worksheets. The employee uses the spreadsheet URL/ID supplied in the conversation or selects from the connected account's spreadsheet list. Clearly requested row deletions and updates execute without a redundant confirmation; ambiguous targets must be clarified. The connected account's Google permissions remain the access boundary.
 
 Google refresh tokens are encrypted at rest in PostgreSQL and are never sent to the browser. Disconnecting in FlowBot removes the stored connection; customers can also revoke FlowBot access from their Google Account security settings.

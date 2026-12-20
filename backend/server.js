@@ -486,6 +486,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     // Time Machine never calls runBot with this hook, so its dry-run safety stays intact.
     return googleSheets.runAction(flow.userId, config, vars);
   };
+  hooks.executeAiEmployeeGoogleSheetsAction = async (action) => googleSheets.executeEmployeeAction(flow.userId, action);
   // All bots owned by one FlowBot account share the same daily AI allowance.
   hooks.consumeAiQuota = (inputTokens, outputTokens, cachedInputTokens) => {
     const accountId = flow.userId || `legacy-bot:${flow.id}`;
