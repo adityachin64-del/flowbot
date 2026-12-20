@@ -12,7 +12,7 @@ const SHOPIFY_PAGE = require("./seo-shopify");
 const GLOBAL_LEAD_SEO_PAGES = require("./seo-global-lead-pages");
 const GLOBAL_LEAD_ARTICLES = require("./seo-global-lead-articles");
 const SEARCH_GUIDANCE = require("./seo-search-guidance");
-const LASTMOD = "2026-12-20"; // bump when page copy changes
+const LASTMOD = "2026-12-15"; // fallback for pages without an individual substantive update
 
 /* ------------------------------ helpers ------------------------------ */
 
@@ -1920,7 +1920,7 @@ const sitemapXml = (extra = []) => {
   const urls = [
     ...pages.map(
       (p) =>
-        `  <url>\n    <loc>${CANONICAL}${p.path}</loc>\n    <lastmod>${LASTMOD}</lastmod>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
+        `  <url>\n    <loc>${CANONICAL}${p.path}</loc>\n    <lastmod>${p.lastmod || LASTMOD}</lastmod>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
     ),
     ...extra.map(
       (p) =>
