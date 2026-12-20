@@ -24,7 +24,7 @@ const completion = (content) => ({
 });
 
 /** Drive one employee turn with the model stubbed out. */
-async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [] } = {}) {
+async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [], sourcesThrow = false } = {}) {
   const calls = [];
   const flow = {
     id: "flow-1",
@@ -41,8 +41,10 @@ async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [
       conversationMemory: null,
     }),
     // Exactly what server.js builds: links scraped from the Flow nodes and the PDF.
-    getAiEmployeeGoogleSheetsSources: async () =>
-      findSpreadsheetReferences(flow.nodes, [], [], [], pdfChunks),
+    getAiEmployeeGoogleSheetsSources: async () => {
+      if (sourcesThrow) throw Object.assign(new Error("remaining connection slots are reserved"), { code: "53300" });
+      return findSpreadsheetReferences(flow.nodes, [], [], [], pdfChunks);
+    },
     executeAiEmployeeGoogleSheetsAction: async (action) => {
       calls.push(action);
       return { range: "'Bookings'!A1:C3", values: [["Date", "Start Time", "End Time"], ["30/12/2026", "14:00", "15:00"]] };
@@ -161,4 +163,23 @@ test("an unnamed action that cannot be read safely stays a failure", () => {
   assert.equal(resolveSheetsActionName({ newSheetName: "Q1" }), "");
   assert.equal(resolveSheetsActionName(null), "");
   assert.equal(resolveSheetsActionName("read"), "");
+});
+
+test("a failed source lookup is reported, not mistaken for an unconfigured sheet", async () => {
+  // A database outage used to collapse into an empty link list, which reads as
+  // "the owner configured nothing" and sends the planner off to whole-Drive
+  // discovery -- acting on a spreadsheet the owner never chose.
+  const { calls, replies } = await runTurn("ai_employee_sarvam", "is the hall free on 30 dec", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sourcesThrow: true,
+    envelope: {
+      reply: "Let me check.",
+      memoryDelta: [],
+      dataAction: null,
+      bookingAction: null,
+      googleSheetsAction: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings" },
+    },
+  });
+  assert.equal(calls.length, 0, "no sheet should be touched when the lookup failed");
+  assert.match(replies.join(" "), /could not be looked up/i);
 });

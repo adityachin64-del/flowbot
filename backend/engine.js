@@ -2790,14 +2790,29 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                 // enumerating the owner's whole Drive, which is both slow and the opposite
                 // of the prompt's instruction not to switch to unrelated spreadsheets.
                 const sheetsTurnPossible = possibleRecordUpdate || !!sheetsAction || !!envelope.bookingAction;
-                const linkedSheetUrls = sheetsTurnPossible && hooks?.getAiEmployeeGoogleSheetsSources
-                  ? await hooks.getAiEmployeeGoogleSheetsSources(cur.id).catch(() => [])
-                  : [];
+                let linkedSheetUrls = [];
+                let sheetSourcesUnavailable = false;
+                if (sheetsTurnPossible && hooks?.getAiEmployeeGoogleSheetsSources) {
+                  try {
+                    linkedSheetUrls = await hooks.getAiEmployeeGoogleSheetsSources(cur.id);
+                  } catch (lookupError) {
+                    // Swallowing this into an empty list made a database outage look
+                    // identical to an owner who configured no sheet at all, and the two
+                    // lead opposite ways: the empty list sends inspectEmployeeSheets into
+                    // whole-Drive discovery, and the planner then acts on a spreadsheet
+                    // the owner never chose. Better to say the lookup failed.
+                    sheetSourcesUnavailable = true;
+                    console.error("AI Employee Google Sheets source lookup failed:", String(lookupError?.code || lookupError?.message || "unknown").slice(0, 120));
+                  }
+                }
                 const proposedSheetsAction = sheetsAction;
                 const proposedActionName = String(sheetsAction?.action || "").toLowerCase();
                 const shouldPlanSheetsAction = !!sheetsAction || (possibleRecordUpdate && linkedSheetUrls.length > 0) || (!!envelope.bookingAction && linkedSheetUrls.length > 0);
                 if (!sheetsAction && envelope.bookingAction && linkedSheetUrls.length > 0) sheetsAction = { action: "auto" };
                 if (envelope.bookingAction && linkedSheetUrls.length > 0) sheetBookingOwnsBooking = true;
+                if (shouldPlanSheetsAction && sheetSourcesUnavailable) {
+                  throw new Error("The connected Google Sheet could not be looked up just now. Please try again in a moment.");
+                }
                 if (shouldPlanSheetsAction) {
                   if (!sheetsAction || proposedActionName === "auto" || !supportedSheetsActions.has(proposedActionName)) {
                     const inspection = await require("./google-sheets").inspectEmployeeSheets(flow.userId, {
@@ -2829,7 +2844,22 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                       console.warn("AI Employee Google Sheets action resolved:", JSON.stringify(requestedActionName), "->", finalActionName);
                       sheetsAction = { ...sheetsAction, action: finalActionName };
                     }
-                    const result = await hooks.executeAiEmployeeGoogleSheetsAction(sheetsAction);
+                    let result;
+                    try {
+                      result = await hooks.executeAiEmployeeGoogleSheetsAction(sheetsAction);
+                    } catch (actionError) {
+                      // "Requested entity was not found" never says which entity. Naming
+                      // the target is what separates a planner inventing an id from a
+                      // real access problem on the owner's own sheet.
+                      console.error("AI Employee Google Sheets action failed:", JSON.stringify({
+                        action: finalActionName,
+                        spreadsheetId: String(sheetsAction.spreadsheetId || sheetsAction.spreadsheetUrl || "").slice(0, 70),
+                        sheetName: String(sheetsAction.sheetName || "").slice(0, 40),
+                        discoveredLinks: linkedSheetUrls.length,
+                        error: String(actionError?.message || "").slice(0, 140),
+                      }).slice(0, 400));
+                      throw actionError;
+                    }
                     sheetBookingOwnsBooking = sheetBookingOwnsBooking || !!envelope.bookingAction;
                     const readActions = ["read", "read_range", "list_spreadsheets", "list_sheets", "find_rows"];
                     // The interval routinely lands a turn after the question ("from 10am to

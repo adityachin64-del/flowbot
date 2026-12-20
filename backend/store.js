@@ -787,10 +787,38 @@ async function init() {
 // Serverless-safe schema init: run init() at most once per instance, memoizing
 // only on success so a transient DB error doesn't poison every later request.
 // Both the long-running server and each Vercel cold start funnel through this.
+// init() is 111 sequential statements. Memoizing it per process made that cheap
+// on a persistent host, where one process serves everything, and quietly ruinous
+// on Vercel, where every cold start is a new process that pays the full 111 round
+// trips before the first route runs. Under any burst that is hundreds of
+// connections held for the length of a schema build, which is how a database runs
+// out of connection slots while barely serving traffic.
+//
+// So the schema is fingerprinted instead. The marker is derived from init's own
+// source, which means editing init invalidates it automatically -- there is no
+// version constant to remember to bump, and no way for new DDL to be skipped
+// because someone forgot. A process that finds its fingerprint already recorded
+// spends two queries instead of a hundred and eleven.
+const schemaFingerprint = () =>
+  require("crypto").createHash("sha1").update(init.toString()).digest("hex").slice(0, 16);
+
+async function ensureSchema() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS app_migrations (
+    id TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );`);
+  const marker = "schema:" + schemaFingerprint();
+  const applied = await pool.query("SELECT 1 FROM app_migrations WHERE id=$1", [marker]);
+  if (applied.rowCount) return;
+  // Concurrent cold starts can reach this together. init() is idempotent, so the
+  // race costs duplicated work on first deploy and nothing after it.
+  await init();
+  await pool.query("INSERT INTO app_migrations (id) VALUES ($1) ON CONFLICT DO NOTHING", [marker]);
+}
+
 let readyPromise = null;
 function ready() {
   if (!readyPromise) {
-    readyPromise = init().catch((e) => {
+    readyPromise = ensureSchema().catch((e) => {
       readyPromise = null;
       throw e;
     });
