@@ -114,7 +114,7 @@ function getIntegrationCatalog() {
       label: "AI Employee, AI Employee Pro and AI Sales Employee",
       setupDoc: "ai-employee",
       relatedDocs: ["ai-features", "blocks", "block-functionality"],
-      workflowBlocks: ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"],
+      workflowBlocks: ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "image_reader"],
       capabilities: [
         "Use the existing configured FlowBot AI provider; no separate customer API key is entered in the block.",
         "Business instructions and the whole flow canvas form the operating manual. Structured Flow facts and uploaded business-knowledge PDF passages ground answers.",
@@ -130,6 +130,15 @@ function getIntegrationCatalog() {
         rules: ["Flow/PDF Google Sheets links are preferred when configured; inspect real sheet names, headers and sample rows before choosing columns.", "Search for an existing customer/lead/order before appending; update a clear match instead of creating duplicates.", "Only customer-specific facts from the conversation or verified sheet rows may be written; never invent missing values.", "Normal greetings and informational questions do not trigger writes.", "Ask one focused clarification if multiple sheets or rows are materially plausible.", "Never delete rows, delete sheets or clear ranges without explicit owner intent and a unique target."]
       },
       safety: ["Never expose Google OAuth refresh tokens, access tokens, payment secrets or provider credentials.", "MCP bot creation/update saves drafts only; it does not activate bots or send WhatsApp messages.", "Do not infer a booking is confirmed unless the scheduler or business rules confirm it."]
+    },
+    {
+      id: "image_reader",
+      label: "Image Reader",
+      setupDoc: "block-functionality",
+      relatedDocs: ["ai-employee"],
+      workflowBlocks: ["image_reader"],
+      howItWorks: ["Reads an incoming customer image using the configured vision provider and stores the extracted description/text in the configured session variable (default image_text).", "Output port 0 is successful reading; output port 1 is a read failure or the configured retry/skip path.", "The block can show the extracted text to the customer or keep it internal for later conditions and API steps.", "Configure retry, skip and failure messages so a customer can continue if they cannot provide a readable photo."],
+      safety: ["Do not infer details that are not visible. Treat unclear text or numbers as uncertain and ask the customer to resend a clearer image.", "Vision usage may incur an additional AI call; never claim a photo was processed unless the action succeeds."]
     },
     {
       id: "google_sheets",
