@@ -152,6 +152,7 @@ export const api = {
 
   googleSheetsConnect: () => get("/api/integrations/google-sheets/connect").then(j),
   googleSheetsStatus: () => get("/api/integrations/google-sheets/status").then(j),
+  createAppointmentBookingSheetTemplate: () => send("/api/integrations/google-sheets/templates/appointment-bookings", "POST", {}).then(j),
   googleSheetsDisconnect: () => fetch("/api/integrations/google-sheets", { method: "DELETE", headers: headers() }).then(j),
 
   assistant: (body) => send("/api/assistant", "POST", body).then(j),
