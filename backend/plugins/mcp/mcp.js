@@ -490,7 +490,10 @@ function buildServer(userId) {
           "Edges are {from, fromPort, to}; fromPort is zero-based.",
           "A single-output block uses port 0. Branching blocks use the documented port order.",
           "Every reachable branch must have an intentional next step, loop, handoff, or goodbye.",
-          "AI Reply and custom AI steps require the bot owner's own provider API key; never fabricate or embed secrets.",
+          "AI Reply and custom AI steps use the exact provider/key behavior documented by their live block schema; never fabricate or embed secrets.",
+          "AI Employee block types are ai_employee, ai_employee_sarvam, ai_employee_pro and ai_sales_employee; use their exact schemas from get_block_details.",
+          "AI Employee uses business instructions, indexed PDF knowledge, customer memory and the account-connected Google Sheets workspace. AI Employee Pro and AI Sales add owner learning, daily updates, booking reminders and incoming invoice/document PDF reading.",
+          "Google Sheets tools use the authenticated FlowBot account connection. Read actual headers and rows before mapping fields; avoid duplicate appends and never invent customer facts.",
           "Create and update operations save inactive drafts; they do not activate bots or send WhatsApp messages.",
           "After building, call validate_bot and simulate_bot for each meaningful branch."
         ]
@@ -568,7 +571,8 @@ function buildServer(userId) {
       "Native Store Catalog and Cart are separate from Shopify Admin sync and are not automatically populated from Shopify.",
       "Store Catalog capacity is plan-based (Free 3 products per block; Starter and Scale 100) and shares one cart across catalog blocks. Order & Billing has priceShown and priceUsed and supports up to 100 items per list.",
       "AI Shopping Assistant reads configured products across all Store Catalog blocks, uses FlowBot-managed Sarvam, has no global three-product recommendation cap, and adds selected products to the shared customer cart; each Store Catalog block still holds at most 3 products. Product cards render image, name/price, description, specifications and an individual Add to Cart action in order. Finish shopping routes directly to Cart. It does not check live inventory or invent products/prices.",
-      "AI Takeover is optional AI-controlled navigation; read its live block schema and keep sensitive actions disabled by default."
+      "AI Takeover is optional AI-controlled navigation; read its live block schema and keep sensitive actions disabled by default.",
+      "AI Employee and AI Sales Employee can read and write the owner-connected Google Sheets using actual spreadsheet schemas. MCP Google Sheets actions are account-scoped; delete/clear actions require the explicit confirmation phrase."
     ],
     recommendedProcess: [
       "Call get_flowbot_knowledge and get_block_reference.",
