@@ -141,7 +141,8 @@ function getIntegrationCatalog() {
       supportedActions: ["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "add_sheet", "delete_sheet", "rename_sheet"],
       rules: ["Use actual worksheet headers, not guessed column names.", "Prefer spreadsheet URLs referenced by the current bot Flow/PDF knowledge.", "Find existing rows before appending to avoid duplicates.", "Only write facts supplied by the user/customer or verified in the sheet.", "Require explicit confirmation for destructive actions."]
     },
-    {    {
+    {
+      id: "whatsapp_channels",
       label: "WhatsApp provider channels",
       setupDoc: "go-live",
       supportedProviders: ["Meta WhatsApp Cloud API", "Twilio", "Green API", "Whapi.cloud", "Whinta"],
