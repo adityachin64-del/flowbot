@@ -9,7 +9,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions } = require("../engine");
-const { findSpreadsheetReferences, appendRowsFrom } = require("../google-sheets");
+const { findSpreadsheetReferences, appendRowsFrom, matchColumnOutcome } = require("../google-sheets");
 const { AI_EMPLOYEE_TYPES } = require("../ai-employee-types");
 
 const SHEET_URL = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_ABC/edit#gid=0";
@@ -297,4 +297,35 @@ test("an unnamed action carrying values is a write, whatever shape they came in"
   assert.equal(resolveSheetsActionName({ fields: { Date: "30/12/2026" }, sheetName: "Bookings" }), "append_rows");
   // A match column still means find or update, not append.
   assert.equal(resolveSheetsActionName({ matchColumn: "Date", matchValue: "30/12/2026" }), "find_rows");
+});
+
+// The planner is told to check for an existing booking before appending one, so a
+// booking turn runs find_rows first. That check threw "Match column was not
+// found." and took the whole booking down with it.
+
+test("a lookup that cannot match answers with no matches instead of failing", () => {
+  const out = matchColumnOutcome(BOOKING_COLUMNS, "Booking Date", "find_rows");
+  assert.deepEqual(out.result.matches, []);
+  assert.equal(out.result.count, 0);
+  // The reply still carries why, so the planner can correct itself next turn.
+  assert.equal(out.result.unmatchedColumn, "Booking Date");
+  assert.deepEqual(out.result.availableColumns, BOOKING_COLUMNS);
+});
+
+test("a missing match column is a lookup with nothing to match on, not an error", () => {
+  assert.deepEqual(matchColumnOutcome(BOOKING_COLUMNS, undefined, "find_rows").result.matches, []);
+  assert.deepEqual(matchColumnOutcome(BOOKING_COLUMNS, "", "find_rows").result.matches, []);
+});
+
+test("changing rows you could not identify still refuses, and names the columns", () => {
+  for (const name of ["update_rows", "delete_rows"]) {
+    assert.throws(() => matchColumnOutcome(BOOKING_COLUMNS, "Booking Date", name), /is not one of this sheet's columns: Date, Start Time, End Time/, name);
+    assert.throws(() => matchColumnOutcome(BOOKING_COLUMNS, undefined, name), /is not one of this sheet's columns/, name);
+  }
+});
+
+test("the column is found despite casing and stray spacing", () => {
+  assert.equal(matchColumnOutcome(BOOKING_COLUMNS, "date", "find_rows").index, 0);
+  assert.equal(matchColumnOutcome(BOOKING_COLUMNS, "  START TIME ", "find_rows").index, 1);
+  assert.equal(matchColumnOutcome([" Date ", "Start Time"], "Date", "update_rows").index, 0);
 });

@@ -200,6 +200,30 @@ async function inspectEmployeeSheets(userId, action = {}) {
   return { spreadsheets: inspected };
 }
 
+/**
+ * Where the match column sits, or what to do when it is nowhere.
+ *
+ * Headers are compared trimmed as well as lowercased: a planner rarely
+ * reproduces a header's exact casing, and a stray space typed into the sheet
+ * should not decide whether a customer's booking can be found.
+ *
+ * A lookup that cannot match still has an answer -- nothing matched. find_rows is
+ * how the planner checks for an existing booking before appending one, so
+ * throwing there protected nothing and blocked the booking outright. Updates and
+ * deletions keep the hard refusal: changing rows you were unable to identify is
+ * not something to guess at.
+ */
+function matchColumnOutcome(headers, matchColumn, name) {
+  const columns = (headers || []).map((header) => String(header));
+  const wanted = String(matchColumn ?? "").toLowerCase().trim();
+  const index = wanted ? columns.findIndex((column) => column.toLowerCase().trim() === wanted) : -1;
+  if (index >= 0) return { index };
+  if (name === "find_rows") {
+    return { result: { matches: [], count: 0, unmatchedColumn: String(matchColumn ?? ""), availableColumns: columns } };
+  }
+  throw new Error("Match column " + JSON.stringify(String(matchColumn ?? "")) + " is not one of this sheet's columns: " + columns.join(", ") + ".");
+}
+
 const isHeaderMapping = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 
 /**
@@ -299,8 +323,9 @@ async function executeEmployeeAction(userId, action = {}) {
   }
   if (["find_rows", "update_rows", "delete_rows"].includes(name)) {
     const d = await read(), rows = d.values || [], headers = rows[0] || [];
-    const col = headers.findIndex((h) => String(h).toLowerCase() === String(action.matchColumn || "").toLowerCase());
-    if (col < 0) throw new Error("Match column was not found.");
+    const outcome = matchColumnOutcome(headers, action.matchColumn, name);
+    if (outcome.result) return outcome.result;
+    const col = outcome.index;
     const matches = [];
     for (let i = 1; i < rows.length; i++) {
       const actual = String(rows[i]?.[col] ?? ""), expected = String(action.matchValue ?? "");
@@ -328,4 +353,4 @@ async function executeEmployeeAction(userId, action = {}) {
   throw new Error("Unsupported Google Sheets action: " + name);
 }
 
-module.exports = { begin, callback, status, disconnect, runAction, executeEmployeeAction, inspectEmployeeSheets, findSpreadsheetReferences, appendRowsFrom };
+module.exports = { begin, callback, status, disconnect, runAction, executeEmployeeAction, inspectEmployeeSheets, findSpreadsheetReferences, appendRowsFrom, matchColumnOutcome };
