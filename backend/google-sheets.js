@@ -273,13 +273,13 @@ async function executeEmployeeAction(userId, action = {}) {
 
 async function createAppointmentBookingTemplate(userId) {
   const token = await getAccessToken(userId);
-  const headers = ["Booking ID", "Date", "Customer Name", "Service", "Start Time", "End Time", "Status"];
+  const headers = ["Date", "Start Time", "End Time"];
   const response = await fetch("https://sheets.googleapis.com/v4/spreadsheets", {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify({
       properties: { title: "FlowBot Appointment Bookings" },
-      sheets: [{ properties: { title: "Bookings", gridProperties: { frozenRowCount: 1, rowCount: 1000, columnCount: 7 } } }]
+      sheets: [{ properties: { title: "Bookings", gridProperties: { frozenRowCount: 1, rowCount: 1000, columnCount: 3 } } }]
     })
   });
   const spreadsheet = await response.json().catch(() => ({}));
@@ -287,13 +287,11 @@ async function createAppointmentBookingTemplate(userId) {
   const sheetId = spreadsheet.sheets?.[0]?.properties?.sheetId ?? 0;
   const requests = [
     { repeatCell: { range: { sheetId, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { backgroundColor: { red: 0.09, green: 0.32, blue: 0.25 }, textFormat: { foregroundColor: { red: 1, green: 1, blue: 1 }, bold: true }, verticalAlignment: "MIDDLE" } }, fields: "userEnteredFormat(backgroundColor,textFormat,verticalAlignment)" } },
-    { updateDimensionProperties: { range: { sheetId, dimension: "COLUMNS", startIndex: 0, endIndex: 7 }, properties: { pixelSize: 150 }, fields: "pixelSize" } },
-    { setBasicFilter: { filter: { range: { sheetId, startRowIndex: 0, endColumnIndex: 7 } } } },
-    { setDataValidation: { range: { sheetId, startRowIndex: 1, endRowIndex: 1000, startColumnIndex: 6, endColumnIndex: 7 }, rule: { condition: { type: "ONE_OF_LIST", values: [{ userEnteredValue: "Confirmed" }, { userEnteredValue: "Cancelled" }] }, strict: true, showCustomUi: true } } }
+    { updateDimensionProperties: { range: { sheetId, dimension: "COLUMNS", startIndex: 0, endIndex: 3 }, properties: { pixelSize: 150 }, fields: "pixelSize" } },
+    { setBasicFilter: { filter: { range: { sheetId, startRowIndex: 0, endColumnIndex: 3 } } } }
   ];
   await sheetsRequest(token, encodeURIComponent(spreadsheet.spreadsheetId) + ":batchUpdate", { method: "POST", body: JSON.stringify({ requests }) });
-  await sheetsRequest(token, encodeURIComponent(spreadsheet.spreadsheetId) + "/values/" + encodeURIComponent("'Bookings'!A1:G1") + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: [headers] }) });
+  await sheetsRequest(token, encodeURIComponent(spreadsheet.spreadsheetId) + "/values/" + encodeURIComponent("'Bookings'!A1:C1") + "?valueInputOption=RAW", { method: "PUT", body: JSON.stringify({ values: [headers] }) });
   return { spreadsheetId: spreadsheet.spreadsheetId, title: spreadsheet.properties?.title || "FlowBot Appointment Bookings", url: spreadsheet.spreadsheetUrl || "https://docs.google.com/spreadsheets/d/" + spreadsheet.spreadsheetId + "/edit", sheetName: "Bookings", columns: headers };
 }
-
 module.exports = { createAppointmentBookingTemplate, begin, callback, status, disconnect, runAction, executeEmployeeAction, inspectEmployeeSheets, findSpreadsheetReferences };
