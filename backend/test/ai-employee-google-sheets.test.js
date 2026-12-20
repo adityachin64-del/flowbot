@@ -8,7 +8,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA } = require("../engine");
+const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson } = require("../engine");
 const { findSpreadsheetReferences, appendRowsFrom, matchColumnOutcome, appendPayloadFrom } = require("../google-sheets");
 const { AI_EMPLOYEE_TYPES } = require("../ai-employee-types");
 
@@ -451,4 +451,29 @@ test("the read step never tells the customer it cannot make bookings", async () 
   assert.match(readPrompt, /offer to book it/);
   // The phrasing that leaked must not come back.
   assert.equal(/Do not create or change a booking here/.test(readPrompt), false);
+});
+
+// The employee envelope failed to parse twice in production and the diagnostic
+// recorded only that it had. A reply wrapped in anything other than pure JSON
+// is the ordinary case, not an exceptional one.
+
+test("the envelope survives whatever the model wraps it in", () => {
+  const expected = { reply: "Booked.", googleSheetsAction: null };
+  const fence = String.fromCharCode(96, 96, 96);
+  for (const [label, text] of [
+    ["clean", '{"reply":"Booked.","googleSheetsAction":null}'],
+    ["fenced", fence + 'json\n{"reply":"Booked.","googleSheetsAction":null}\n' + fence],
+    ["prose before", 'Sure, here you go:\n{"reply":"Booked.","googleSheetsAction":null}'],
+    ["prose after", '{"reply":"Booked.","googleSheetsAction":null}\nLet me know if that helps!'],
+    ["both", 'Okay!\n' + fence + '\n{"reply":"Booked.","googleSheetsAction":null}\n' + fence + '\nAnything else?'],
+  ]) {
+    assert.deepEqual(parseModelJson(text), expected, label);
+  }
+});
+
+test("a reply with no object in it still fails", () => {
+  // Salvaging must not turn genuinely unusable output into a silent success.
+  assert.throws(() => parseModelJson("I cannot help with that."));
+  assert.throws(() => parseModelJson(""));
+  assert.throws(() => parseModelJson('{"reply": "truncated mid'));
 });

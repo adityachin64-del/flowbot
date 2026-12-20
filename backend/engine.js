@@ -173,6 +173,24 @@ const canonicalSheetsAction = (name) => {
 // header mapping. Strict JSON Schema cannot express an object with arbitrary
 // keys, and a bare list of cells would have the planner guessing column order.
 // Pairs survive the constraint and say which column each value belongs to.
+/**
+ * The JSON object out of a model reply that may be wrapped in other things.
+ *
+ * A bare JSON.parse fails on a fenced block, on a sentence before the object,
+ * and on anything the model adds after it. Slicing from the first brace to the
+ * last recovers all three, and costs nothing when the reply was already clean.
+ */
+function parseModelJson(text) {
+  const cleaned = String(text || "").replace(/\x60\x60\x60json|\x60\x60\x60/gi, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch (error) {
+    const open = cleaned.indexOf("{"), close = cleaned.lastIndexOf("}");
+    if (open < 0 || close <= open) throw error;
+    return JSON.parse(cleaned.slice(open, close + 1));
+  }
+}
+
 const SHEETS_PLAN_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -2878,7 +2896,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
       let customerReply = r.text;
       if (employeeMemory) {
         try {
-          const envelope = JSON.parse(String(r.text || "").replace(/```json|```/gi, "").trim());
+          const envelope = parseModelJson(r.text);
           if (envelope && typeof envelope.reply === "string") {
             let sheetBookingOwnsBooking = false;
             customerReply = envelope.reply.slice(0,3500);
@@ -2958,7 +2976,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                       const planned = await aiReply(planContext, [], attemptPrompt, session.vars, hooks?.consumeAiQuota, employeeProvider, planOptions);
                       if (!planned.ok) throw new Error(planned.error || "Could not decide the Google Sheets action.");
                       try {
-                        plan = JSON.parse(String(planned.text || "").replace(/\x60\x60\x60json|\x60\x60\x60/gi, "").trim());
+                        plan = parseModelJson(planned.text);
                         planProblem = sheetsPlanProblem(plan);
                       } catch {
                         plan = null;
@@ -3145,7 +3163,17 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
         } catch {
           if (/^\s*\{/.test(String(r.text || "")) || /"memoryDelta"|"dataAction"|"reply"\s*:/.test(String(r.text || ""))) {
             customerReply = "I could not safely process that update. Could you confirm the details once more?";
-            logAiDiagnostic("AI_EMPLOYEE_INVALID_DATA_ENVELOPE");
+            // The bare event name said only that something went wrong, which cost a
+            // deploy to learn nothing. Length and the closing characters separate a
+            // truncated reply from a malformed one without putting the customer's
+            // conversation into the owner's deploy log.
+            const rawEnvelope = String(r.text || "");
+            logAiDiagnostic("AI_EMPLOYEE_INVALID_DATA_ENVELOPE", {
+              length: rawEnvelope.length,
+              endsWithBrace: rawEnvelope.trimEnd().endsWith("}"),
+              braceBalance: (rawEnvelope.match(/\{/g) || []).length - (rawEnvelope.match(/\}/g) || []).length,
+              tail: rawEnvelope.trimEnd().slice(-70),
+            });
           }
         }
       }
@@ -3197,4 +3225,4 @@ function claimsBookingConfirmation(reply) {
   return /\b(?:booking|appointment|reservation|slot)\b[^.!?\n]{0,80}\b(?:confirmed|booked|reserved)\b|\b(?:confirmed|booked|reserved)\b[^.!?\n]{0,80}\b(?:booking|appointment|reservation|slot)\b|\byou(?:'re| are)\s+(?:booked|confirmed)\b/i.test(value);
 }
 
-module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA };
+module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson };
