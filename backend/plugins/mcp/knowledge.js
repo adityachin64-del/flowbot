@@ -110,7 +110,38 @@ function getIntegrationCatalog() {
       rules: ["AI Reply and custom AI steps are optional AI features; ordinary deterministic workflow execution does not require AI.", "Use the exact current config schema from get_block_details. Never invent or embed provider API keys.", "Keep secrets in the supported server-side/provider settings, never in generated flow text or publicly shared configs."]
     },
     {
-      id: "whatsapp_channels",
+      id: "ai_employee",
+      label: "AI Employee, AI Employee Pro and AI Sales Employee",
+      setupDoc: "ai-employee",
+      relatedDocs: ["ai-features", "blocks", "block-functionality"],
+      workflowBlocks: ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"],
+      capabilities: [
+        "Use the existing configured FlowBot AI provider; no separate customer API key is entered in the block.",
+        "Business instructions and the whole flow canvas form the operating manual. Structured Flow facts and uploaded business-knowledge PDF passages ground answers.",
+        "Customer memory stores task-related details under the block capture instructions; owners can inspect records and edit verified answers in the Learning Center.",
+        "AI Employee Pro adds owner-approved learning, daily owner updates, learned record-field schema, customer recall, appointment reminders and incoming WhatsApp invoice/document PDF reading.",
+        "The built-in calendar/clock scheduler is used when business instructions or uploaded knowledge require an availability check; enabling it alone does not force every request through a scheduler.",
+        "AI Employee can inspect the owner-connected Google Sheets workspace, map customer facts to actual worksheet headers, search for an existing record before appending, and add/update records only when business rules say the information should be tracked.",
+        "Google Sheets supports spreadsheet/sheet discovery, reads, writes, append, row search/update/delete, range clear, and sheet add/delete/rename. Destructive actions require explicit intent."
+      ],
+      googleSheets: {
+        connection: "Connect Google from FlowBot Integrations while signed in to the same FlowBot account. The connection is account-scoped and reused by AI Employee blocks in that account.",
+        supportedActions: ["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "add_sheet", "delete_sheet", "rename_sheet"],
+        rules: ["Flow/PDF Google Sheets links are preferred when configured; inspect real sheet names, headers and sample rows before choosing columns.", "Search for an existing customer/lead/order before appending; update a clear match instead of creating duplicates.", "Only customer-specific facts from the conversation or verified sheet rows may be written; never invent missing values.", "Normal greetings and informational questions do not trigger writes.", "Ask one focused clarification if multiple sheets or rows are materially plausible.", "Never delete rows, delete sheets or clear ranges without explicit owner intent and a unique target."]
+      },
+      safety: ["Never expose Google OAuth refresh tokens, access tokens, payment secrets or provider credentials.", "MCP bot creation/update saves drafts only; it does not activate bots or send WhatsApp messages.", "Do not infer a booking is confirmed unless the scheduler or business rules confirm it."]
+    },
+    {
+      id: "google_sheets",
+      label: "Google Sheets",
+      setupDoc: "ai-employee",
+      relatedDocs: ["ai-employee"],
+      workflowBlocks: ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"],
+      connection: "Connect the owner Google account from FlowBot Integrations. MCP and AI Employee use the same per-FlowBot-account connection.",
+      supportedActions: ["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "add_sheet", "delete_sheet", "rename_sheet"],
+      rules: ["Use actual worksheet headers, not guessed column names.", "Prefer spreadsheet URLs referenced by the current bot Flow/PDF knowledge.", "Find existing rows before appending to avoid duplicates.", "Only write facts supplied by the user/customer or verified in the sheet.", "Require explicit confirmation for destructive actions."]
+    },
+    {    {
       label: "WhatsApp provider channels",
       setupDoc: "go-live",
       supportedProviders: ["Meta WhatsApp Cloud API", "Twilio", "Green API", "Whapi.cloud", "Whinta"],
