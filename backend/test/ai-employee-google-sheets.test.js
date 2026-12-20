@@ -609,3 +609,58 @@ test("a real write is still confirmed normally", async () => {
   assert.equal(calls.length, 1);
   assert.match(replies.join(" "), /that is recorded/i);
 });
+
+// "yeas" is how a customer accepts an offer. The planner's example of a
+// confirmation was "book it", so a bare yes was read as nothing to do and the
+// booking was confirmed back to the customer without ever being written.
+
+test("reading a booking register marks the next turn as answering an offer", async () => {
+  const { session } = await runTurn("ai_employee_sarvam", "is 31 dec free at 1pm", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "Checking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings" },
+    },
+  });
+  assert.equal(session.aiEmployeeBookingOffered, true);
+});
+
+test("a reply that is only a yes is told outright to append", async () => {
+  const { prompts } = await runTurn("ai_employee_sarvam", "yeas", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sessionExtra: { aiEmployeeSheetRegisterTouched: true, aiEmployeeBookingOffered: true },
+    envelope: {
+      reply: "Saving that.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: null,
+    },
+    plannerPlan: { reply: "Booked.", action: { name: "append_rows", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null, matchColumn: null, matchValue: null, rows: [[{ column: "Date", value: "31/12/2026" }]] } },
+  });
+  const plannerPrompt = JSON.stringify(prompts.find((p) => /data and operations brain/.test(JSON.stringify(p.messages))));
+  assert.match(plannerPrompt, /ANSWERING AN OFFER TO BOOK/);
+  assert.match(plannerPrompt, /append the booking NOW/);
+});
+
+test("a sheet with no booking columns does not arm the offer", async () => {
+  const { session } = await runTurn("ai_employee_sarvam", "what orders are there", {
+    nodeConfig: { context: "Orders live in " + SHEET_URL },
+    sheetValues: [["Order ID", "Customer", "Item"], ["A-1", "Meera", "Chairs"]],
+    envelope: {
+      reply: "Checking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Orders" },
+    },
+  });
+  assert.notEqual(session.aiEmployeeBookingOffered, true);
+});
+
+test("a successful write disarms the offer so a second yes writes nothing", async () => {
+  const { session } = await runTurn("ai_employee_sarvam", "yes", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sessionExtra: { aiEmployeeBookingOffered: true },
+    envelope: {
+      reply: "Saving.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "append_rows", spreadsheetId: SHEET_ID, sheetName: "Bookings",
+        values: { "Date": "31/12/2026", "Start Time": "13:00", "End Time": "15:00" } },
+    },
+  });
+  assert.equal(session.aiEmployeeBookingOffered, false);
+});
