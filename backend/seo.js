@@ -11,6 +11,7 @@ const WHATSAPP_MINI_STORE = require("./seo-mini-store");
 const SHOPIFY_PAGE = require("./seo-shopify");
 const GLOBAL_LEAD_SEO_PAGES = require("./seo-global-lead-pages");
 const GLOBAL_LEAD_ARTICLES = require("./seo-global-lead-articles");
+const SEO_CONTENT_REFRESH = require("./seo-content-refresh");
 const LASTMOD = "2026-12-15"; // bump when page copy changes
 
 /* ------------------------------ helpers ------------------------------ */
@@ -1907,6 +1908,7 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
 };
 
 const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER, ...GLOBAL_LEAD_SEO_PAGES.pages, ...GLOBAL_LEAD_ARTICLES.pages];
+SEO_CONTENT_REFRESH.apply(pages);
 
 /* ------------------------- sitemap + llms.txt ------------------------- */
 
@@ -1914,7 +1916,7 @@ const sitemapXml = (extra = []) => {
   const urls = [
     ...pages.map(
       (p) =>
-        `  <url>\n    <loc>${CANONICAL}${p.path}</loc>\n    <lastmod>${LASTMOD}</lastmod>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
+        `  <url>\n    <loc>${CANONICAL}${p.path}</loc>\n    <lastmod>${p.lastmod || LASTMOD}</lastmod>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
     ),
     ...extra.map(
       (p) =>
