@@ -137,6 +137,37 @@ async function runAction(userId, config, vars = {}) {
   throw new Error("Choose Add Row, Find Row, Update Row, or Get Rows.");
 }
 
+async function inspectEmployeeSheets(userId, action = {}) {
+  const token = await getAccessToken(userId);
+  let files = [];
+  if (action.spreadsheetId || action.spreadsheetUrl) {
+    const id = spreadsheetId(action.spreadsheetId || action.spreadsheetUrl);
+    const meta = await sheetsRequest(token, encodeURIComponent(id) + "?includeGridData=false");
+    files = [{ id, name: meta.properties?.title || "Selected spreadsheet", webViewLink: "https://docs.google.com/spreadsheets/d/" + id + "/edit", sheets: meta.sheets || [] }];
+  } else {
+    const q = encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false");
+    const fields = encodeURIComponent("files(id,name,webViewLink,modifiedTime),nextPageToken");
+    const response = await fetch("https://www.googleapis.com/drive/v3/files?q=" + q + "&pageSize=30&orderBy=modifiedTime%20desc&fields=" + fields, { headers: { Authorization: "Bearer " + token } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error?.message || "Unable to inspect Google spreadsheets.");
+    files = data.files || [];
+  }
+  const inspected = [];
+  for (const file of files.slice(0, 12)) {
+    const meta = file.sheets ? file : await sheetsRequest(token, encodeURIComponent(file.id) + "?includeGridData=false");
+    const tabs = [];
+    for (const item of (meta.sheets || []).slice(0, 8)) {
+      const title = item.properties?.title;
+      if (!title) continue;
+      const range = "'" + title.replace(/'/g, "''") + "'!1:5";
+      const values = await sheetsRequest(token, encodeURIComponent(file.id) + "/values/" + encodeURIComponent(range)).catch(() => ({}));
+      tabs.push({ name: title, headers: values.values?.[0] || [], sampleRows: (values.values || []).slice(1, 5) });
+    }
+    inspected.push({ id: file.id, name: file.name || meta.properties?.title, url: file.webViewLink || "https://docs.google.com/spreadsheets/d/" + file.id + "/edit", sheets: tabs });
+  }
+  return { spreadsheets: inspected };
+}
+
 async function executeEmployeeAction(userId, action = {}) {
   const token = await getAccessToken(userId);
   const name = String(action.action || "").toLowerCase();
@@ -214,4 +245,4 @@ async function executeEmployeeAction(userId, action = {}) {
   throw new Error("Unsupported Google Sheets action: " + name);
 }
 
-module.exports = { begin, callback, status, disconnect, runAction, executeEmployeeAction };
+module.exports = { begin, callback, status, disconnect, runAction, executeEmployeeAction, inspectEmployeeSheets };
