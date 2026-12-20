@@ -343,6 +343,17 @@ function buildServer(userId) {
   });
 
 
+  function safeEmployeeData(value) {
+    const sensitive = /(password|passcode|secret|token|api.?key|card.?number|cvv|otp|bank.?account)/i;
+    if (Array.isArray(value)) return value.map(safeEmployeeData);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value)
+        .filter(([key]) => !sensitive.test(key))
+        .map(([key, nested]) => [key, safeEmployeeData(nested)]));
+    }
+    return value;
+  }
+
   async function ownedEmployee(botId, nodeId) {
     const flow = await store.get(botId);
     if (!owns(flow, userId)) return { error: "Bot not found." };
@@ -398,8 +409,7 @@ function buildServer(userId) {
     try {
       const owned = await ownedEmployee(botId, nodeId); if (owned.error) return fail(owned.error);
       const rows = await store.listAiEmployeeRecords(botId, nodeId, limit, contact || null);
-      const sensitive = /(password|passcode|secret|token|api.?key|card.?number|cvv|otp|bank.?account)/i;
-      return result(rows.map((row) => ({ ...row, data: Object.fromEntries(Object.entries(row.data || {}).filter(([key]) => !sensitive.test(key))) })));
+      return result(rows.map((row) => ({ ...row, data: safeEmployeeData(row.data || {}) })));
     } catch (error) { return fail(error.message); }
   });
 
@@ -409,9 +419,7 @@ function buildServer(userId) {
     try {
       const owned = await ownedEmployee(botId, nodeId); if (owned.error) return fail(owned.error);
       const rows = await store.getAiEmployeeRecordHistory(botId, nodeId, recordId);
-      const sensitive = /(password|passcode|secret|token|api.?key|card.?number|cvv|otp|bank.?account)/i;
-      const safe = (value) => value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => !sensitive.test(key))) : value;
-      return result(rows.map((row) => ({ ...row, old_data: safe(row.old_data), new_data: safe(row.new_data) })));
+      return result(rows.map((row) => ({ ...row, old_data: safeEmployeeData(row.old_data), new_data: safeEmployeeData(row.new_data) })));
     } catch (error) { return fail(error.message); }
   });
 
