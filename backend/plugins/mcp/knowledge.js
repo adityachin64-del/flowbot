@@ -110,6 +110,85 @@ function getIntegrationCatalog() {
       rules: ["AI Reply and custom AI steps are optional AI features; ordinary deterministic workflow execution does not require AI.", "Use the exact current config schema from get_block_details. Never invent or embed provider API keys.", "Keep secrets in the supported server-side/provider settings, never in generated flow text or publicly shared configs."]
     },
     {
+      id: "ai_employee",
+      label: "AI Employee, AI Employee Pro and AI Sales Employee",
+      setupDoc: "ai-employee",
+      relatedDocs: ["ai-features", "blocks", "block-functionality"],
+      workflowBlocks: ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "image_reader"],
+      capabilities: [
+        "Use the existing configured FlowBot AI provider; no separate customer API key is entered in the block.",
+        "Business instructions and the whole flow canvas form the operating manual. Structured Flow facts and uploaded business-knowledge PDF passages ground answers.",
+        "Customer memory stores task-related details under the block capture instructions; owners can inspect records and edit verified answers in the Learning Center.",
+        "AI Employee Pro adds owner-approved learning, daily owner updates, learned record-field schema, customer recall, appointment reminders and incoming WhatsApp invoice/document PDF reading.",
+        "The built-in calendar/clock scheduler is used when business instructions or uploaded knowledge require an availability check; enabling it alone does not force every request through a scheduler.",
+        "AI Employee can inspect the owner-connected Google Sheets workspace, map customer facts to actual worksheet headers, search for an existing record before appending, and add/update records only when business rules say the information should be tracked.",
+        "Google Sheets supports spreadsheet/sheet discovery, reads, writes, append, row search/update/delete, range clear, and sheet add/delete/rename. Destructive actions require explicit intent."
+      ],
+      googleSheets: {
+        connection: "Connect Google from FlowBot Integrations while signed in to the same FlowBot account. The connection is account-scoped and reused by AI Employee blocks in that account.",
+        supportedActions: ["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "add_sheet", "delete_sheet", "rename_sheet"],
+        rules: ["Flow/PDF Google Sheets links are preferred when configured; inspect real sheet names, headers and sample rows before choosing columns.", "Search for an existing customer/lead/order before appending; update a clear match instead of creating duplicates.", "Only customer-specific facts from the conversation or verified sheet rows may be written; never invent missing values.", "Normal greetings and informational questions do not trigger writes.", "Ask one focused clarification if multiple sheets or rows are materially plausible.", "Never delete rows, delete sheets or clear ranges without explicit owner intent and a unique target."]
+      },
+      safety: ["Never expose Google OAuth refresh tokens, access tokens, payment secrets or provider credentials.", "MCP bot creation/update saves drafts only; it does not activate bots or send WhatsApp messages.", "Do not infer a booking is confirmed unless the scheduler or business rules confirm it."]
+    },
+    {
+      id: "image_reader",
+      label: "Image Reader",
+      setupDoc: "block-functionality",
+      relatedDocs: ["ai-employee"],
+      workflowBlocks: ["image_reader"],
+      howItWorks: ["Reads an incoming customer image using the configured vision provider and stores the extracted description/text in the configured session variable (default image_text).", "Output port 0 is successful reading; output port 1 is a read failure or the configured retry/skip path.", "The block can show the extracted text to the customer or keep it internal for later conditions and API steps.", "Configure retry, skip and failure messages so a customer can continue if they cannot provide a readable photo."],
+      safety: ["Do not infer details that are not visible. Treat unclear text or numbers as uncertain and ask the customer to resend a clearer image.", "Vision usage may incur an additional AI call; never claim a photo was processed unless the action succeeds."]
+    },
+    {
+      id: "google_sheets",
+      label: "Google Sheets",
+      setupDoc: "ai-employee",
+      relatedDocs: ["ai-employee"],
+      workflowBlocks: ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"],
+      connection: "Connect the owner Google account from FlowBot Integrations. MCP and AI Employee use the same per-FlowBot-account connection.",
+      supportedActions: ["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "add_sheet", "delete_sheet", "rename_sheet"],
+      rules: ["Use actual worksheet headers, not guessed column names.", "Prefer spreadsheet URLs referenced by the current bot Flow/PDF knowledge.", "Find existing rows before appending to avoid duplicates.", "Only write facts supplied by the user/customer or verified in the sheet.", "Require explicit confirmation for destructive actions."]
+    },
+    {
+      id: "inbox_support",
+      label: "Inbox, live chat handover and resolver tickets",
+      setupDoc: "inbox-and-testing",
+      relatedDocs: ["inbox-and-testing", "go-live"],
+      workflowBlocks: ["human_handoff", "human_handoff_resolver"],
+      rules: [
+        "The Inbox is the human-support workspace for reviewing customer conversations and taking over a chat; do not confuse it with the customer-facing flow canvas.",
+        "The human_handoff block marks a session as handed to a human. The human_handoff_resolver block pauses that customer's bot and resumes only after the authorized resolver sends the matching #TICKET_ID command to the bot number.",
+        "Never invent a ticket ID, resolver identity or customer conversation. Use live account tools only when they are actually exposed and authorized; documentation knowledge alone does not grant Inbox access.",
+        "Do not claim that an MCP action has sent a WhatsApp message or resolved a ticket unless a dedicated live tool confirms that action."
+      ]
+    },
+    {
+      id: "broadcasts_analytics_testing",
+      label: "Broadcasts, funnel analytics and workflow testing",
+      setupDoc: "inbox-and-testing",
+      relatedDocs: ["inbox-and-testing", "blocks"],
+      rules: [
+        "Broadcasts are outbound campaign messages to the owner's eligible audience; distinguish campaign scheduling/status from ordinary one-to-one customer replies.",
+        "Before advising on a broadcast, check audience eligibility, WhatsApp provider/template rules, timing and the owner's intended recipients. Never imply a broadcast was sent from a documentation-only tool.",
+        "Funnel analytics describe observed flow progression and drop-off; do not invent conversion rates or customer counts without live analytics data.",
+        "Time Machine and Chaos Test are testing tools. Simulations must not be represented as real customer activity or live WhatsApp delivery."
+      ]
+    },
+    {
+      id: "scheduler_business_hours",
+      label: "Appointments, scheduler and business timezone rules",
+      setupDoc: "ai-employee",
+      relatedDocs: ["ai-employee", "blocks"],
+      workflowBlocks: ["appointment", "booking_confirm", "business_hours", "ai_employee", "ai_employee_pro", "ai_sales_employee"],
+      rules: [
+        "Use the business timezone configured by the owner when interpreting opening hours, appointment availability and booking times; do not silently substitute the server timezone.",
+        "Business Hours supports configured timezone windows, including overnight ranges, and routes open/closed. Appointment and Booking Confirm blocks are separate workflow steps; inspect their live schemas before wiring them.",
+        "AI Employee scheduler booking tools are owner-scoped. List bookings only for the requested date range and update only the selected booking status; status updates do not themselves send a customer notification.",
+        "Do not promise an appointment until the configured availability/restriction rules and any required human confirmation have been satisfied."
+      ]
+    },
+    {
       id: "whatsapp_channels",
       label: "WhatsApp provider channels",
       setupDoc: "go-live",
