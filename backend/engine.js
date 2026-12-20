@@ -2719,7 +2719,8 @@ ${knowledge.length ? knowledge.map((part, index) => `[Knowledge ${index + 1}]\\n
             if (!dryRun && hooks?.executeAiEmployeeGoogleSheetsAction) {
               try {
                 const sheetIntentText = String(employeeText || t || "");
-                const possibleRecordUpdate = /\b(add|update|change|edit|delete|remove|save|record|enter|log|register|book|order|purchase|enquiry|inquiry|lead|customer|client|name|phone|mobile|email|address|company|business|quantity|budget|payment|delivery|appointment|meeting|interested|requirement|requested|contact)\b/i.test(sheetIntentText) ||
+                const possibleRecordUpdate = /\b(add|update|change|edit|delete|remove|save|record|enter|log|register|book|order|purchase|enquiry|inquiry|lead|prospect|customer|client|name|phone|mobile|email|address|company|business|quantity|budget|payment|delivery|appointment|meeting|interested|requirement|requested|contact|website|url|quote|feedback|ticket|want|need|looking)\b/i.test(sheetIntentText) ||
+                  /\b(i am|i'm|this is|my name|my number|my email|our company|we are)\b/i.test(sheetIntentText) ||
                   /(?:\+?\d[\d ().-]{7,}\d|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i.test(sheetIntentText);
                 const linkedSheetUrls = possibleRecordUpdate && hooks?.getAiEmployeeGoogleSheetsSources
                   ? await hooks.getAiEmployeeGoogleSheetsSources(cur.id).catch(() => [])
