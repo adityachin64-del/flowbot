@@ -3209,14 +3209,11 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                         "Never invent rows, values or bookings. If the rows do not contain the answer, say so plainly.",
                         "Reply as a short message to the customer. Never show JSON, ranges, column letters or internal field names.",
                         ...(verdict ? [
-                          "THE REGISTER HAS ALREADY BEEN CHECKED FOR THESE HOURS AND THE ANSWER BELOW IS SETTLED. State it as it stands. Do not re-compare times yourself, do not re-count the rows, and do not reach a different conclusion from the one given here.",
-                          "REQUESTED: " + verdict.date + " from " + verdict.requested.startClock + " to " + verdict.requested.endClock,
-                          verdict.free
-                            ? "VERDICT: FREE. Nothing on that date overlaps those hours. Say so and offer to book it."
-                            : "VERDICT: NOT FREE. These bookings overlap the requested hours: " + verdict.clashes.map((c) => (c.event || c.name || "Booking") + " " + c.startClock + "-" + c.endClock).join("; ") + ". Say which one clashes.",
-                          verdict.freeWindows.length
-                            ? "STILL OPEN ON THAT DATE: " + verdict.freeWindows.map((w) => w.startClock + "-" + w.endClock).join(", ") + ". Offer these when the requested hours are taken."
-                            : "NOTHING ELSE IS OPEN ON THAT DATE.",
+                          "THE REGISTER HAS ALREADY BEEN CHECKED FOR THESE HOURS. The sentence below is the answer and it is settled.",
+                          "Include it in your reply EXACTLY as written, word for word and figure for figure.",
+                          "Do not restate any date, time or window in your own words anywhere in the reply, and do not work any of them out again -- a figure you rewrite is a figure you can get wrong.",
+                          "Around that sentence you may greet the customer, and offer to book when the hours are free or to take one of the open windows when they are not.",
+                          "THE SENTENCE: " + require("./booking-register").verdictSentence(verdict),
                         ] : []),
                         ...(bookingShaped ? [
                           "These rows are a booking register. Use the Date, Start Time and End Time columns, or their exact equivalents.",

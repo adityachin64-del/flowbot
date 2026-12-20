@@ -777,9 +777,10 @@ test("the answer step is handed a verdict, not asked to reach one", async () => 
     } },
   });
   const readPrompt = JSON.stringify(prompts[prompts.length - 1]);
-  assert.match(readPrompt, /VERDICT: NOT FREE/);
-  assert.match(readPrompt, /Party 16:00-19:00/);
   assert.match(readPrompt, /ALREADY BEEN CHECKED/);
+  // The figures are quoted, not described, so the model cannot rewrite them.
+  assert.match(readPrompt, /THE SENTENCE: 31\/12\/2026, 16:00 to 19:00, is not available: Party 16:00 to 19:00/);
+  assert.match(readPrompt, /EXACTLY as written/);
 });
 
 test("a free interval is settled the same way", async () => {
@@ -800,8 +801,8 @@ test("a free interval is settled the same way", async () => {
     } },
   });
   const readPrompt = JSON.stringify(prompts[prompts.length - 1]);
-  assert.match(readPrompt, /VERDICT: FREE/);
-  assert.match(readPrompt, /STILL OPEN ON THAT DATE/);
+  assert.match(readPrompt, /THE SENTENCE: 31\/12\/2026, 20:00 to 22:00, is free\./);
+  assert.match(readPrompt, /EXACTLY as written/);
 });
 
 test("with no hours to check, the rows are handed over as before", async () => {
@@ -813,6 +814,6 @@ test("with no hours to check, the rows are handed over as before", async () => {
     },
   });
   const readPrompt = JSON.stringify(prompts[prompts.length - 1]);
-  assert.equal(/VERDICT:/.test(readPrompt), false);
+  assert.equal(/THE SENTENCE:/.test(readPrompt), false);
   assert.match(readPrompt, /ACTUAL GOOGLE SHEETS READ RESULT/);
 });

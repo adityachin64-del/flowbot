@@ -148,4 +148,35 @@ function availability(values, request) {
   };
 }
 
-module.exports = { toMinutes, toClock, dateKey, parseBookings, overlaps, freeWindows, availability, DAY_OPENS, DAY_CLOSES };
+/**
+ * The verdict as one finished sentence.
+ *
+ * Handing over the numbers and asking for them back in words was not enough: on
+ * a date holding only 16:00-19:00 the reply came back offering "09:00 to 14:00",
+ * a time borrowed from another day's row. A model asked to restate figures will
+ * sometimes restate different ones, so the figures are written here and quoted
+ * rather than described.
+ */
+const displayDate = (key) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ""));
+  // The sheet writes dates the way its owner does; the key is only for comparing.
+  return match ? match[3] + "/" + match[2] + "/" + match[1] : String(key || "");
+};
+
+function verdictSentence(verdict) {
+  if (!verdict) return "";
+  const windows = verdict.freeWindows.map((w) => w.startClock + " to " + w.endClock).join(", ");
+  const open = verdict.freeWindows.length
+    ? " Still open that day: " + windows + "."
+    : " Nothing else is open that day.";
+  if (verdict.free) {
+    return displayDate(verdict.date) + ", " + verdict.requested.startClock + " to " + verdict.requested.endClock + ", is free.";
+  }
+  const clashes = verdict.clashes
+    .map((c) => (c.event || c.name || "a booking") + " " + c.startClock + " to " + c.endClock)
+    .join(", and ");
+  return displayDate(verdict.date) + ", " + verdict.requested.startClock + " to " + verdict.requested.endClock
+    + ", is not available: " + clashes + "." + open;
+}
+
+module.exports = { toMinutes, toClock, dateKey, parseBookings, overlaps, freeWindows, availability, verdictSentence, displayDate, DAY_OPENS, DAY_CLOSES };

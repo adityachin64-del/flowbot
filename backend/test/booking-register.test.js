@@ -6,7 +6,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { toMinutes, toClock, dateKey, parseBookings, overlaps, freeWindows, availability } = require("../booking-register");
+const { toMinutes, toClock, dateKey, parseBookings, overlaps, freeWindows, availability, verdictSentence } = require("../booking-register");
 
 const SHEET = [
   ["Name", "Event Name", "Date", "Start Time", "End Time", "Status"],
@@ -113,4 +113,34 @@ test("free windows stop at closing time", () => {
   const late = [SHEET[0], ["X", "Y", "02/01/2027", "21:00", "23:00", "Confirmed"]];
   assert.deepEqual(freeWindows(parseBookings(late)).map((w) => toClock(w.start) + "-" + toClock(w.end)),
     ["09:00-21:00"]);
+});
+
+// Handing the numbers over and asking for them back in words was not enough: on
+// a date holding only 16:00-19:00 the reply offered "09:00 to 14:00", a time
+// borrowed from another day. The sentence is written here and quoted instead.
+
+test("the verdict is a finished sentence, in the owner's date format", () => {
+  const taken = verdictSentence(availability(SHEET, { date: "31/12/2026", start: "4pm", end: "7pm" }));
+  assert.match(taken, /^31\/12\/2026, 16:00 to 19:00, is not available: Party 16:00 to 19:00\./);
+  // The windows it offers are the ones actually open on that date, not another's.
+  assert.match(taken, /Still open that day: 09:00 to 16:00, 19:00 to 23:00\./);
+  assert.equal(/14:00/.test(taken), false, "14:00 belongs to 30 December, not this answer");
+
+  assert.equal(verdictSentence(availability(SHEET, { date: "31/12/2026", start: "8pm", end: "10pm" })),
+    "31/12/2026, 20:00 to 22:00, is free.");
+});
+
+test("a fully booked day says there is nothing else open", () => {
+  const full = [SHEET[0], ["X", "Y", "03/01/2027", "09:00", "23:00", "Confirmed"]];
+  const line = verdictSentence(availability(full, { date: "03/01/2027", start: "10:00", end: "12:00" }));
+  assert.match(line, /Nothing else is open that day\./);
+});
+
+test("two clashes are both named", () => {
+  const line = verdictSentence(availability(SHEET, { date: "30/12/2026", start: "13:00", end: "20:00" }));
+  assert.match(line, /Birthday Party 14:00 to 16:00, and Reception 17:00 to 19:00/);
+});
+
+test("nothing to say when there is no verdict", () => {
+  assert.equal(verdictSentence(null), "");
 });
