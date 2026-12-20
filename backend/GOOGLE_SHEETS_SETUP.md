@@ -34,6 +34,6 @@ Normal FlowBot customers do **not** need a Google Cloud project, API key, OAuth 
 
 ## AI Employee Google Sheets access
 
-After connecting Google, the AI Employee can list the user's spreadsheets, inspect worksheets, read ranges, write or append values, find matching rows, update or delete matching rows, insert rows, clear ranges, create/delete/rename worksheets, and format cell ranges. It can also create a new spreadsheet. The employee uses the spreadsheet URL/ID supplied in the conversation or selects from the connected account's spreadsheet list. Clearly requested row deletions and updates execute without a redundant confirmation; ambiguous targets must be clarified. The connected account's Google permissions remain the access boundary.
+After connecting Google, the AI Employee can list the user's spreadsheets, inspect worksheets, read ranges, write or append values, find matching rows, update or delete matching rows, clear ranges, and create/delete/rename worksheets. The employee uses the spreadsheet URL/ID supplied in the conversation or selects from the connected account's spreadsheet list. Clearly requested row deletions and updates execute without a redundant confirmation; ambiguous targets must be clarified. The connected account's Google permissions remain the access boundary.
 
 Google refresh tokens are encrypted at rest in PostgreSQL and are never sent to the browser. Disconnecting in FlowBot removes the stored connection; customers can also revoke FlowBot access from their Google Account security settings.
