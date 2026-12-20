@@ -914,7 +914,7 @@ const DOCS = [
     h1: "AI Employee: your WhatsApp business colleague",
     body: [
       "<p class=\"lead\">AI Employee handles customer conversations using business instructions, the rest of the FlowBot canvas, indexed business documents and information customers share. It is designed to own the request and take the next useful step, not just repeat an FAQ.</p>",
-      "<h2>Available employee blocks</h2>",
+      "<h2>Available employee and related blocks</h2>",
       "<ul>",
       "<li><strong>AI Employee</strong> (<code>ai_employee</code>): general-purpose business employee with business instructions, customer memory, PDF knowledge, photo understanding, scheduling and connected Google Sheets actions.</li>",
       "<li><strong>Sarvam AI Employee</strong> (<code>ai_employee_sarvam</code>): the same employee workflow using the configured Sarvam provider.</li>",
