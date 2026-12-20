@@ -135,6 +135,32 @@ async function sendEmailSmtp(c, vars) {
 const AI_PROVIDERS = new Set(["groq", "sarvam", "sarvam_glm", "anthropic", "openai", "gemini"]);
 const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b", sarvam_glm: "glm5.3-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
 
+const supportedSheetsActions = new Set(["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "add_sheet", "delete_sheet", "rename_sheet"]);
+// Small planners keep inventing names for the same few intents, with
+// check_availability the standing offender. Asking the prompt not to is
+// not a guarantee, so translate the known aliases rather than failing the
+// customer the turn before the sheet is even read. Deliberately absent:
+// delete/clear/cancel aliases. Guessing a destructive action from a name
+// the schema never defined is not a recovery, it is data loss.
+const sheetsActionAliases = {
+  check_availability: "read", get_availability: "read", availability: "read",
+  check_slot: "read", check_slots: "read", check_booking: "read", check_bookings: "read",
+  read_rows: "read", get_rows: "read", list_rows: "read", read_sheet: "read",
+  get_sheet: "read", read_values: "read", get_values: "read",
+  search: "find_rows", search_rows: "find_rows", find: "find_rows", find_row: "find_rows",
+  lookup: "find_rows", lookup_rows: "find_rows", query_rows: "find_rows", filter_rows: "find_rows",
+  append: "append_rows", append_row: "append_rows", add_row: "append_rows", add_rows: "append_rows",
+  insert_row: "append_rows", insert_rows: "append_rows", create_row: "append_rows",
+  book: "append_rows", book_slot: "append_rows", create_booking: "append_rows", add_booking: "append_rows",
+  update: "update_rows", update_row: "update_rows", edit_row: "update_rows", edit_rows: "update_rows",
+  modify_row: "update_rows", modify_rows: "update_rows",
+  list_spreadsheet: "list_spreadsheets", list_sheet: "list_sheets",
+};
+const canonicalSheetsAction = (name) => {
+  const key = String(name || "").toLowerCase().trim().replace(/[\s-]+/g, "_");
+  return supportedSheetsActions.has(key) ? key : (sheetsActionAliases[key] || "");
+};
+
 // Log only diagnostic metadata. Never log prompts, conversation history, tokens, or response bodies.
 function logAiDiagnostic(event, details = {}) {
   console.error("[FlowBot AI]", JSON.stringify({ event, ...details }));
@@ -171,7 +197,7 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   // Preserve both the opening instructions and priority facts at the end.
   const maxSystemChars = Math.max(4000, Number(requestOptions.maxSystemChars) || 400000);
   const system = rawSystem.length > maxSystemChars
-    ? `${rawSystem.slice(0, Math.floor(maxSystemChars * 0.55))}\\n\\n[Less relevant context omitted.]\\n\\n${rawSystem.slice(-Math.floor(maxSystemChars * 0.45))}`
+    ? `${rawSystem.slice(0, Math.floor(maxSystemChars * 0.55))}\n\n[Less relevant context omitted.]\n\n${rawSystem.slice(-Math.floor(maxSystemChars * 0.45))}`
     : rawSystem;
   // Per-feature limits: only AI Employee opts into tighter context and output budgets.
   const historyMessages = Math.max(0, Number.isFinite(Number(requestOptions.historyMessages)) ? Number(requestOptions.historyMessages) : 8);
@@ -1523,7 +1549,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       .replace(/[^a-z0-9]+/g, " ")
       .replace(/\b(a|an|the|for|to|can|could|would|you|me|i|want|need|please|help|with)\b/g, " ")
       .replace(/\bing\b/g, "")
-      .replace(/\\s+/g, " ").trim();
+      .replace(/\s+/g, " ").trim();
     const editDistance = (left, right) => {
       const row = Array.from({ length: right.length + 1 }, (_, index) => index);
       for (let i = 1; i <= left.length; i++) {
@@ -2617,7 +2643,7 @@ AI EMPLOYEE RULES:
 - Format clearly for WhatsApp. Use natural language and the amount of detail the customer needs. Never expose internal memory, JSON or tool details.
 
 BUSINESS KNOWLEDGE (use only when relevant):
-${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge ${index + 1}]\\n${part}`).join("\\n\\n") : "No matching business-specific knowledge found. Use general knowledge only for ordinary non-business-specific questions. For business-specific facts, say they are not present in the available information; do not promise staff confirmation or a callback unless explicitly configured."}`,
+${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge ${index + 1}]\n${part}`).join("\n\n") : "No matching business-specific knowledge found. Use general knowledge only for ordinary non-business-specific questions. For business-specific facts, say they are not present in the available information; do not promise staff confirmation or a callback unless explicitly configured."}`,
       };
     }
     let employeeMemory = null;
@@ -2649,14 +2675,14 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
         timeZone: businessTimezone, dateStyle: "full", timeStyle: "long"
       }).format(instant);
       employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") +
-        "\\n\\nBUILT-IN CALENDAR & CLOCK (enabled by the owner):\\n" +
-        "Current real instant (UTC): " + instant.toISOString() + ".\\n" +
-        "Business IANA timezone: " + businessTimezone + ".\\n" +
-        "Business local date and time: " + localNow + ".\\n" +
-        "Interpret every appointment date/time, availability check, booking, cancellation and reschedule in the BUSINESS timezone above. Never use the customer's device, profile, remembered or inferred timezone for business scheduling.\\n" +
-        "When calling the booking tool, always set timezone to this exact business IANA timezone: " + businessTimezone + ".\\n" +
-        "Use this built-in clock for date arithmetic and timezone conversion.\\n" +
-        "BOOKING POLICY: the PDF/owner instructions decide whether scheduler or human approval is required. If no such requirement is stated, directly confirm the customer's clear appointment/meeting request; do not use the scheduler just because it is enabled.\\n" +
+        "\n\nBUILT-IN CALENDAR & CLOCK (enabled by the owner):\n" +
+        "Current real instant (UTC): " + instant.toISOString() + ".\n" +
+        "Business IANA timezone: " + businessTimezone + ".\n" +
+        "Business local date and time: " + localNow + ".\n" +
+        "Interpret every appointment date/time, availability check, booking, cancellation and reschedule in the BUSINESS timezone above. Never use the customer's device, profile, remembered or inferred timezone for business scheduling.\n" +
+        "When calling the booking tool, always set timezone to this exact business IANA timezone: " + businessTimezone + ".\n" +
+        "Use this built-in clock for date arithmetic and timezone conversion.\n" +
+        "BOOKING POLICY: the PDF/owner instructions decide whether scheduler or human approval is required. If no such requirement is stated, directly confirm the customer's clear appointment/meeting request; do not use the scheduler just because it is enabled.\n" +
         "This is FlowBot's built-in booking store, not Google Calendar or an external calendar. Never claim external availability."
       };
     }
@@ -2726,11 +2752,20 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                 const possibleRecordUpdate = /\b(add|update|change|edit|delete|remove|save|record|enter|log|register|book|order|purchase|enquiry|inquiry|lead|prospect|customer|client|name|phone|mobile|email|address|company|business|quantity|budget|payment|delivery|appointment|meeting|interested|requirement|requested|contact|website|url|quote|feedback|ticket|want|need|looking|availability|available|free|occupied|vacant|slot|hall|venue)\b/i.test(sheetIntentText) ||
                   /\b(i am|i'm|this is|my name|my number|my email|our company|we are)\b/i.test(sheetIntentText) ||
                   /(?:\+?\d[\d ().-]{7,}\d|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i.test(sheetIntentText);
-                const linkedSheetUrls = possibleRecordUpdate && hooks?.getAiEmployeeGoogleSheetsSources
+                let sheetsAction = envelope.googleSheetsAction;
+                // The owner's configured sheet has to be discoverable on the turn the
+                // employee actually asks for it. Keying discovery off the keyword list
+                // alone missed every turn where the employee itself set googleSheetsAction
+                // -- "auto" is exactly what the brain prompt tells it to send for an
+                // availability or booking request -- while the customer's own wording
+                // carried no keyword. An empty link list is not a harmless miss either:
+                // inspectEmployeeSheets treats it as "nothing configured" and falls back to
+                // enumerating the owner's whole Drive, which is both slow and the opposite
+                // of the prompt's instruction not to switch to unrelated spreadsheets.
+                const sheetsTurnPossible = possibleRecordUpdate || !!sheetsAction || !!envelope.bookingAction;
+                const linkedSheetUrls = sheetsTurnPossible && hooks?.getAiEmployeeGoogleSheetsSources
                   ? await hooks.getAiEmployeeGoogleSheetsSources(cur.id).catch(() => [])
                   : [];
-                let sheetsAction = envelope.googleSheetsAction;
-                const supportedSheetsActions = new Set(["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "add_sheet", "delete_sheet", "rename_sheet"]);
                 const proposedSheetsAction = sheetsAction;
                 const proposedActionName = String(sheetsAction?.action || "").toLowerCase();
                 const shouldPlanSheetsAction = !!sheetsAction || (possibleRecordUpdate && linkedSheetUrls.length > 0) || (!!envelope.bookingAction && linkedSheetUrls.length > 0);
@@ -2754,12 +2789,30 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     if (!sheetsAction && plan.reply) customerReply = String(plan.reply).slice(0, 1200);
                   }
                   if (sheetsAction) {
-                    const finalActionName = String(sheetsAction.action || "").toLowerCase();
-                    if (!supportedSheetsActions.has(finalActionName)) throw new Error("The Google Sheets planner returned an unsupported action. Please retry or check the booking sheet configuration.");
+                    const requestedActionName = String(sheetsAction.action || "").toLowerCase();
+                    const finalActionName = canonicalSheetsAction(requestedActionName);
+                    if (!finalActionName) {
+                      // Log the name itself: without it an owner reading the deploy log
+                      // cannot tell which invented action to teach the prompt about.
+                      console.error("AI Employee Google Sheets planner returned an unsupported action:", JSON.stringify(requestedActionName).slice(0, 120));
+                      throw new Error("The Google Sheets planner returned an unsupported action. Please retry or check the booking sheet configuration.");
+                    }
+                    if (finalActionName !== requestedActionName) {
+                      console.warn("AI Employee Google Sheets planner alias mapped:", requestedActionName, "->", finalActionName);
+                      sheetsAction = { ...sheetsAction, action: finalActionName };
+                    }
                     const result = await hooks.executeAiEmployeeGoogleSheetsAction(sheetsAction);
                     sheetBookingOwnsBooking = sheetBookingOwnsBooking || !!envelope.bookingAction;
                     const readActions = ["read", "read_range", "list_spreadsheets", "list_sheets", "find_rows"];
-                    const isAvailabilityCheck = /\\b(availability|available|free|occupied|vacant|slot)\\b/i.test(sheetIntentText);
+                    // The interval routinely lands a turn after the question ("from 10am to
+                    // 1pm"), and that follow-up carries no availability word of its own.
+                    // Judging intent from the current message alone therefore misses the
+                    // second half of every availability exchange and dumps raw sheet JSON
+                    // at the customer, so weigh the recent turns too. The window stays
+                    // short: an availability question six turns back is finished business.
+                    const availabilityIntent = /\b(availability|available|free|occupied|vacant|slot)\b/i;
+                    const isAvailabilityCheck = availabilityIntent.test(sheetIntentText)
+                      || (hist || []).slice(-4).some((m) => availabilityIntent.test(String(m?.content || "")));
                     if (isAvailabilityCheck && ["read", "read_range"].includes(finalActionName)) {
                       const availabilityPrompt = [
                         "Answer the customer's availability question using ONLY the actual rows returned from the connected Google Sheet.",
@@ -2772,17 +2825,17 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                         "CUSTOMER REQUEST: " + sheetIntentText,
                         "RECENT CONVERSATION: " + JSON.stringify((hist || []).slice(-6).map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 500) }))),
                         "ACTUAL GOOGLE SHEETS READ RESULT: " + JSON.stringify(result).slice(0, 18000)
-                      ].join("\\n");
+                      ].join("\n");
                       const availabilityAnswer = await aiReply(
                         { context: "You verify appointment availability from actual spreadsheet rows. Never guess or fabricate a booking." },
                         [], availabilityPrompt, session.vars, hooks?.consumeAiQuota, employeeProvider,
                         { historyMessages: 0, userChars: 22000, maxTokens: 450, retryMaxTokens: 550, maxSystemChars: 1800, enforceOutputLimit: true }
                       );
                       if (!availabilityAnswer.ok) throw new Error(availabilityAnswer.error || "Could not verify the requested booking interval.");
-                      customerReply = String(availabilityAnswer.text || "").replace(/\\x60\\x60\\x60(?:text)?|\\x60\\x60\\x60/gi, "").trim().slice(0, 1800);
+                      customerReply = String(availabilityAnswer.text || "").replace(/\x60\x60\x60(?:text)?|\x60\x60\x60/gi, "").trim().slice(0, 1800);
                     } else {
                       const resultText = readActions.includes(finalActionName) ? JSON.stringify(result, null, 2) : ("Google Sheets operation completed" + (Number.isFinite(Number(result?.changed)) ? " for " + result.changed + " row(s)." : "."));
-                      customerReply = String(sheetsAction.successMessage || (readActions.includes(finalActionName) ? "Here are the Google Sheets results:\\n" + resultText : "Done. " + resultText)).slice(0,3500);
+                      customerReply = String(sheetsAction.successMessage || (readActions.includes(finalActionName) ? "Here are the Google Sheets results:\n" + resultText : "Done. " + resultText)).slice(0,3500);
                     }
                   }
                 }
@@ -2926,4 +2979,4 @@ function claimsBookingConfirmation(reply) {
   return /\b(?:booking|appointment|reservation|slot)\b[^.!?\n]{0,80}\b(?:confirmed|booked|reserved)\b|\b(?:confirmed|booked|reserved)\b[^.!?\n]{0,80}\b(?:booking|appointment|reservation|slot)\b|\byou(?:'re| are)\s+(?:booked|confirmed)\b/i.test(value);
 }
 
-module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation };
+module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, supportedSheetsActions };
