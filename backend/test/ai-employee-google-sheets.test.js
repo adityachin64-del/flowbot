@@ -8,7 +8,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson } = require("../engine");
+const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, CLAIMS_A_WRITE } = require("../engine");
 const { findSpreadsheetReferences, appendRowsFrom, matchColumnOutcome, appendPayloadFrom } = require("../google-sheets");
 const { AI_EMPLOYEE_TYPES } = require("../ai-employee-types");
 
@@ -550,4 +550,62 @@ test("a conversation that never touched a register is left alone", async () => {
     },
   });
   assert.equal(calls.length, 0);
+});
+
+// A customer was told "your booking is saved" on a turn that wrote nothing. The
+// register never held the row, nothing failed, and nothing was logged.
+
+test("a claim that something was just written is recognised", () => {
+  for (const reply of [
+    "Perfect! Your booking is saved: 31/12/2026, 1:00 PM - 3:00 PM.",
+    "Done, the hall has been booked for you.",
+    "I have recorded that in the register.",
+    "I've saved it under Aditya.",
+    "Your slot is now reserved.",
+    "That booking is recorded.",
+  ]) assert.equal(CLAIMS_A_WRITE.test(reply), true, reply);
+});
+
+test("reporting a row that already exists is not a claim of writing", () => {
+  // These follow a read, not a write, and must not be rewritten.
+  for (const reply of [
+    "Yes, I can see your booking for 31 December in the register.",
+    "The register shows a Birthday Party from 2pm to 4pm.",
+    "Shall I go ahead and book it for you?",
+    "30 December is completely free from 2pm to 4pm.",
+    "I could not complete that Google Sheets operation.",
+  ]) assert.equal(CLAIMS_A_WRITE.test(reply), false, reply);
+});
+
+test("a booking claimed without a write is withdrawn before the customer sees it", async () => {
+  const { calls, replies } = await runTurn("ai_employee_sarvam", "yes", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sessionExtra: { aiEmployeeSheetRegisterTouched: true },
+    // The model confirms a booking while asking for no sheet action at all, and
+    // the planner agrees there is nothing to do. This is what production did.
+    envelope: {
+      reply: "Perfect! Your booking is saved: 31/12/2026, 1:00 PM - 3:00 PM. Confirmed.",
+      memoryDelta: [], dataAction: null, bookingAction: null, googleSheetsAction: null,
+    },
+    // The planner decides there is nothing to do and answers as though the row
+    // had been written anyway, which is the reply the customer actually got.
+    plannerPlan: { reply: "Perfect! Your booking is saved: 31/12/2026, 1:00 PM - 3:00 PM.", action: null },
+  });
+  assert.equal(calls.length, 0, "no write happened");
+  const reply = replies.join(" ");
+  assert.equal(/booking is saved/i.test(reply), false, "the false confirmation must not reach the customer");
+  assert.match(reply, /have not saved that yet/i);
+});
+
+test("a real write is still confirmed normally", async () => {
+  const { calls, replies } = await runTurn("ai_employee_sarvam", "yes book it", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "Booking that now.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "append_rows", spreadsheetId: SHEET_ID, sheetName: "Bookings",
+        values: { "Date": "31/12/2026", "Start Time": "13:00", "End Time": "15:00" } },
+    },
+  });
+  assert.equal(calls.length, 1);
+  assert.match(replies.join(" "), /that is recorded/i);
 });
