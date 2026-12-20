@@ -845,6 +845,11 @@ const stripControl = (replies) => {
 // Simulator keeps media structured so the UI can render an actual preview instead
 // of exposing the Cloudinary URL as ordinary message text.
 const simulatorReplies = (replies) => replies.flatMap((m) => {
+  // Owner-authored cards use the same structured shape Shopify results do, so the
+  // simulator draws one kind of product card whatever the products came from.
+  if (typeof m === "string" && m.startsWith("__FLOWBOT_PRODUCT_CARDS__:")) {
+    try { return [{ type: "shopify_products", products: JSON.parse(m.slice("__FLOWBOT_PRODUCT_CARDS__:".length)) }]; } catch { return []; }
+  }
   if (typeof m === "string" && m.startsWith("__FLOWBOT_SHOPIFY_PRODUCTS__:")) {
     try { return [{ type: "shopify_products", products: JSON.parse(m.slice("__FLOWBOT_SHOPIFY_PRODUCTS__:".length)) }]; } catch { return []; }
   }

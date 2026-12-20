@@ -2333,7 +2333,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   </div>
                 </>)}
 
-                {(selNode.type === "store_catalog" || selNode.type === "cart") && (
+                {(selNode.type === "store_catalog" || selNode.type === "cart" || selNode.type === "product_showcase") && (
                   <MiniStoreEditors
                     type={selNode.type}
                     config={selNode.config}

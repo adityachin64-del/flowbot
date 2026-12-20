@@ -15,6 +15,7 @@ const BLOCKS = [
   ["product_card","Product Card","Show product name, price, description and link.",["name","price","description","link"],"single"],
   ["catalog","Mini Catalog","List products or services in a message.",["title","items","cards"],"single"],
   ["store_catalog","Store Catalog","WhatsApp mini-store product cards; up to 3 products per block, shared customer cart across catalog blocks.",["title","currency","products"],"single"],
+  ["product_showcase","Product Showcase","A row of product cards -- picture, name, price and a short line -- each with its own Add to Cart button. Shares one cart with Store Catalog. Up to 3 products per block.",["title","currency","products","buttonLabel"],"single"],
   ["cart","Cart","Shared Mini Store cart with quantity updates, item removal and checkout.",["title","currency","checkoutMessage"],"single"],
   ["product_search","Product Search","Search products; branches found/not found.",["question","notFound","items"],"two"],
   ["order_status","Order Status","Collect an order ID and respond with order context.",["question","ack"],"single"],

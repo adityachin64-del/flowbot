@@ -870,6 +870,7 @@ function miniStoreProducts(node) {
   const c = node?.config || {};
   if (node?.type === "store_catalog") return (Array.isArray(c.products) ? c.products : []).slice(0, MINI_STORE_CARD_LIMIT);
   if (node?.type === "catalog" && c.cards === true) return (Array.isArray(c.items) ? c.items : []).slice(0, MINI_STORE_CARD_LIMIT);
+  if (node?.type === "product_showcase") return (Array.isArray(c.products) ? c.products : []).slice(0, MINI_STORE_CARD_LIMIT);
   return [];
 }
 
@@ -1214,6 +1215,54 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
               description: item.description ? interp(item.description, session.vars) : "",
               image: interp(String(item.image || "").trim(), session.vars),
             }, { currency: c.currency || "₹", buttonLabel: `Add to Cart ${i + 1}` }));
+          }
+          session.state = `mini_store|${cur.id}|select`;
+          return;
+        }
+
+        // A shop window rather than a list. The simulator draws real cards -- picture,
+        // name, price, the line of description -- and puts the buttons under the row,
+        // which is the shape a customer recognises from every store they have used.
+        // WhatsApp cannot draw that, so there it degrades to the card this codebase
+        // already sends: the photograph with the words under it and its own button.
+        // Both ends hand over to the same cart, so the difference is only in the
+        // drawing, never in what gets bought.
+        case "product_showcase": {
+          const showcase = miniStoreProducts(cur);
+          if (!showcase.length) {
+            out.push(sys("error.storeCatalogEmpty"));
+            cur = next(cur.id, 0);
+            break;
+          }
+          const currency = c.currency || "₹";
+          const addLabel = (index) => `${c.buttonLabel || "Add to Cart"} ${index + 1}`;
+          const drawn = showcase.map((item, index) => ({
+            name: interp(item.name || "Product", session.vars),
+            price: interp(String(item.price ?? ""), session.vars),
+            specifications: item.specifications ? interp(item.specifications, session.vars) : "",
+            description: item.description ? interp(item.description, session.vars) : "",
+            image: interp(String(item.image || "").trim(), session.vars),
+            index,
+          }));
+          session.miniStoreLastCatalog = cur.id;
+          if (hooks?.simulator) {
+            if (c.title) out.push(interp(c.title, session.vars));
+            out.push("__FLOWBOT_PRODUCT_CARDS__:" + JSON.stringify(drawn.map((item) => ({
+              id: "showcase-" + item.index,
+              title: item.name,
+              image: item.image,
+              description: [item.specifications, item.description].filter(Boolean).join(" · "),
+              variants: item.price === "" ? [] : [{ price: item.price, currencyCode: currency }],
+            }))));
+            out.push(`\u2063MENU:${JSON.stringify({
+              prompt: sys("menu.chooseOption") || "Which one would you like?",
+              options: drawn.map((item) => addLabel(item.index)),
+            })}`);
+          } else {
+            if (c.title) out.push(interp(c.title, session.vars));
+            for (const item of drawn) {
+              out.push(...productCard(item, { currency, buttonLabel: addLabel(item.index) }));
+            }
           }
           session.state = `mini_store|${cur.id}|select`;
           return;

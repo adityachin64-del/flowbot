@@ -117,6 +117,20 @@ const NODE_TYPES = {
       ],
     }),
   },
+  product_showcase: {
+    label: "Product Showcase", icon: "🛒", color: "#0EA5E9",
+    desc: "A row of product cards with Add to Cart under each. Shares the Store Catalog cart.",
+    defaults: () => ({
+      title: "Our picks for you",
+      currency: "₹",
+      buttonLabel: "Add to Cart",
+      products: [
+        { name: "Classic Watch", price: 1999, specifications: "Stainless steel · Water resistant", description: "Everyday analog watch.", image: "" },
+        { name: "Leather Wallet", price: 899, specifications: "Full grain leather", description: "Slim six-card wallet.", image: "" },
+      ],
+    }),
+    outputs: () => 1,
+  },
   store_catalog: {
     label: "Store Catalog", icon: "🛍️", color: "#0D9488",
     desc: "Mini Store product cards. Up to 3 products per block; shared cart across all Store Catalog blocks.",
@@ -515,7 +529,7 @@ const BLOCK_CATEGORIES = [
   { id: "conversation", label: "Conversation", icon: "💬", blocks: ["welcome", "text", "menu", "clickable_menu", "quick_reply", "interactive_list", "language", "goodbye"] },
   { id: "lead", label: "Leads & Forms", icon: "🎯", blocks: ["collect", "collect_name", "collect_email", "collect_phone", "collect_address", "collect_number", "lead_qualify", "appointment", "booking_confirm", "csat", "feedback"] },
   { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
-  { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
+  { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "product_showcase", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
   { id: "ai", label: "AI", icon: "🤖", blocks: ["ai_reply", "ai_takeover", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_shopping_assistant", "image_reader"] },
   { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["google_sheets_add_row", "google_sheets_find_row", "google_sheets_update_row", "google_sheets_get_rows", "http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email"] },
@@ -533,7 +547,7 @@ const branchLabels = {
   product_search: ["found", "not found"],
   image_reader: ["read", "no photo"],
   http_request: ["success", "error"],
-  google_sheets_add_row: ["success", "error"], google_sheets_find_row: ["found", "not found"], google_sheets_update_row: ["success", "error"], google_sheets_get_rows: ["success", "error"],
+  product_showcase: ["next"], google_sheets_add_row: ["success", "error"], google_sheets_find_row: ["found", "not found"], google_sheets_update_row: ["success", "error"], google_sheets_get_rows: ["success", "error"],
   shopify_action: ["success", "error"],
   shopify_list_products: ["success", "error"], shopify_search_products: ["success", "error"], shopify_get_product: ["success", "error"], shopify_get_inventory: ["success", "error"], shopify_create_product: ["success", "error"], shopify_update_product: ["success", "error"], shopify_list_orders: ["success", "error"], shopify_get_order: ["success", "error"], shopify_update_order: ["success", "error"], shopify_add_order_tags: ["success", "error"], shopify_create_draft_order: ["success", "error"],
   send_email: ["success", "error"],
