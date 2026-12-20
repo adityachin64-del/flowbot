@@ -11,7 +11,8 @@ const WHATSAPP_MINI_STORE = require("./seo-mini-store");
 const SHOPIFY_PAGE = require("./seo-shopify");
 const GLOBAL_LEAD_SEO_PAGES = require("./seo-global-lead-pages");
 const GLOBAL_LEAD_ARTICLES = require("./seo-global-lead-articles");
-const LASTMOD = "2026-12-15"; // bump when page copy changes
+const SEARCH_GUIDANCE = require("./seo-search-guidance");
+const LASTMOD = "2026-12-20"; // bump when page copy changes
 
 /* ------------------------------ helpers ------------------------------ */
 
@@ -465,6 +466,11 @@ const HOME = {
 <section>
   <h2>Start from a real template, not a blank canvas</h2>
   <p>FlowBot includes complete, working bots you can load with one click and make your own: a <a href="/whatsapp-bot-for-restaurants">restaurant ordering bot</a>, a <a href="/whatsapp-bot-for-hotels">77-block hotel concierge</a>, an <a href="/whatsapp-bot-for-ecommerce">online store bot</a> with catalog and order tracking, a bank assistant, a chess academy bot with class bookings, and a gym bot with free-trial booking. <a href="/whatsapp-bot-templates">Browse all templates →</a></p>
+</section>
+
+<section>
+  <h2>How Google Search is evolving in 2026</h2>
+  <p>Search is handling more detailed, multi-part questions, and Google's latest public guidance puts renewed emphasis on accurate, useful pages that satisfy the complete task. We reviewed Google's documentation alongside reporting from independent search journalists and published a practical guide to what changed, what did not, and how FlowBot is updating its product and editorial pages. <a href="/google-search-seo-guide-2026">Read the sourced Google Search and AI SEO guide →</a></p>
 </section>
 
 <section>
@@ -1906,7 +1912,7 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
 
 };
 
-const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER, ...GLOBAL_LEAD_SEO_PAGES.pages, ...GLOBAL_LEAD_ARTICLES.pages];
+const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER, ...GLOBAL_LEAD_SEO_PAGES.pages, ...GLOBAL_LEAD_ARTICLES.pages, ...SEARCH_GUIDANCE.pages];
 
 /* ------------------------- sitemap + llms.txt ------------------------- */
 
