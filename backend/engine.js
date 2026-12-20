@@ -191,12 +191,6 @@ function parseModelJson(text) {
   }
 }
 
-// Phrases that tell a customer something has just been written. Deliberately
-// narrow: it matches a completed write, not a question about an existing row,
-// so "yes, your booking is confirmed" after reading one is left alone while
-// "your booking is saved" on a turn that wrote nothing is not.
-const CLAIMS_A_WRITE = /\b(is|has been|have|'ve|was|are)\s+(now\s+)?(saved|booked|recorded|reserved|locked in|added to the register|written)\b|\bi\s+(have\s+)?(just\s+)?(saved|booked|recorded|reserved|added|written)\b|\bbooking (is|has been) (saved|confirmed and saved|recorded|added)\b/i;
-
 const SHEETS_PLAN_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -3225,16 +3219,6 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     }
                   }
                 }
-                // The rules have always said never to confirm a booking before the
-                // register accepts it, and a customer was told "your booking is saved"
-                // on a turn that wrote nothing. Nothing failed, so nothing was logged;
-                // the row simply never existed. A claim about a write is the one thing
-                // worth checking against whether a write happened, because the customer
-                // leaves believing the hall is theirs.
-                if (!sheetWriteSucceeded && linkedSheetUrls.length > 0 && CLAIMS_A_WRITE.test(String(customerReply || ""))) {
-                  console.error("AI Employee claimed a booking that was never written:", JSON.stringify(String(customerReply || "").slice(0, 160)));
-                  customerReply = "Sorry, I have not saved that yet. Please confirm the name, the event, the date and the start and end times once more and I will write it to the register.";
-                }
               } catch (sheetError) {
                 customerReply = "I could not complete that Google Sheets operation: " + String(sheetError.message || "Request failed.").slice(0,350);
                 logAiDiagnostic("AI_EMPLOYEE_GOOGLE_SHEETS_ACTION_FAILED", { errorCode: "SHEETS_ACTION_FAILED" });
@@ -3385,4 +3369,4 @@ function claimsBookingConfirmation(reply) {
   return /\b(?:booking|appointment|reservation|slot)\b[^.!?\n]{0,80}\b(?:confirmed|booked|reserved)\b|\b(?:confirmed|booked|reserved)\b[^.!?\n]{0,80}\b(?:booking|appointment|reservation|slot)\b|\byou(?:'re| are)\s+(?:booked|confirmed)\b/i.test(value);
 }
 
-module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, CLAIMS_A_WRITE };
+module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson };
