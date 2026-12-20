@@ -3215,15 +3215,22 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                       // not: it read a 16:00 start as "ending at 4 PM" and sold a slot that
                       // was already taken. So the comparison happens in code and the answer
                       // is handed over settled.
+                      // "what about 12pm to 2pm that day?" names no date, because the date
+                      // is the one just discussed. The planner leaves requestedDate empty,
+                      // the arithmetic cannot run without it, and with no verdict to quote
+                      // the reply falls back to promising a check. The date carries over.
+                      const askedDate = sheetsAction.requestedDate || session.aiEmployeeLastAskedDate || "";
                       const verdict = bookingShaped
                         ? require("./booking-register").availability(result?.values, {
-                            date: sheetsAction.requestedDate, start: sheetsAction.requestedStart, end: sheetsAction.requestedEnd,
+                            date: askedDate, start: sheetsAction.requestedStart, end: sheetsAction.requestedEnd,
                           })
                         : null;
+                      if (verdict) session.aiEmployeeLastAskedDate = sheetsAction.requestedDate || session.aiEmployeeLastAskedDate;
                       if (bookingShaped) console.warn("AI Employee availability verdict:", JSON.stringify(verdict ? { date: verdict.date, free: verdict.free, clashes: verdict.clashes.length } : null));
                       const readPrompt = [
                         "Answer the customer using ONLY the actual rows returned from the connected Google Sheet below.",
                         "Every turn in this conversation reads the register, so some of them will not be asking about it. When the customer's message is small talk, thanks, a goodbye or anything the rows have no bearing on, simply reply to what they said and leave the rows out of it.",
+                        "The register has already been read and its rows are below. Never reply that you are about to check, are checking, will check, or will confirm shortly -- there is nothing left to go and do, and a customer told to wait is a customer who waits for nothing. Answer from the rows now, or ask one question if something is genuinely missing.",
                         "Never invent rows, values or bookings. If the rows do not contain the answer, say so plainly.",
                         "Reply as a short message to the customer. Never show JSON, ranges, column letters or internal field names.",
                         ...(verdict ? [

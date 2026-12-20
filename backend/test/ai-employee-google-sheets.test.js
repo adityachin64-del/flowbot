@@ -910,3 +910,60 @@ test("a find_rows on an ordinary sheet is left as a find_rows", async () => {
   });
   assert.equal(calls[0].action, "find_rows");
 });
+
+test("a follow-up inherits the date it is following up on", async () => {
+  // "what about 12pm to 2pm that day?" names no date. Without one the arithmetic
+  // cannot run, and with no verdict to quote the reply promises a check instead.
+  const { prompts } = await runTurn("ai_employee_sarvam", "what about 12pm to 2pm that day?", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sessionExtra: { aiEmployeeSheetRegisterTouched: true, aiEmployeeLastAskedDate: "31/12/2026" },
+    sheetValues: [
+      ["Name", "Event Name", "Date", "Start Time", "End Time", "Status"],
+      ["Murgi", "Party", "31/12/2026", "16:00", "19:00", "Confirmed"],
+    ],
+    envelope: {
+      reply: "Let me check.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: null,
+    },
+    plannerPlan: { reply: "Checking.", action: {
+      name: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null,
+      matchColumn: null, matchValue: null, rows: null,
+      requestedDate: null, requestedStart: "12:00", requestedEnd: "14:00",
+    } },
+  });
+  const readPrompt = JSON.stringify(prompts[prompts.length - 1]);
+  assert.match(readPrompt, /THE SENTENCE: 31\/12\/2026, 12:00 to 14:00, is free\./);
+});
+
+test("the date is remembered from the turn that named it", async () => {
+  const { session } = await runTurn("ai_employee_sarvam", "is 31 dec 4pm to 7pm free?", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sheetValues: [
+      ["Name", "Event Name", "Date", "Start Time", "End Time", "Status"],
+      ["Murgi", "Party", "31/12/2026", "16:00", "19:00", "Confirmed"],
+    ],
+    envelope: {
+      reply: "Checking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "auto" },
+    },
+    plannerPlan: { reply: "Checking.", action: {
+      name: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null,
+      matchColumn: null, matchValue: null, rows: null,
+      requestedDate: "31/12/2026", requestedStart: "16:00", requestedEnd: "19:00",
+    } },
+  });
+  assert.equal(session.aiEmployeeLastAskedDate, "31/12/2026");
+});
+
+test("the answer step is told the checking is already done", async () => {
+  const { prompts } = await runTurn("ai_employee_sarvam", "is 31 dec free", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "Checking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings" },
+    },
+  });
+  const readPrompt = JSON.stringify(prompts[prompts.length - 1]);
+  assert.match(readPrompt, /Never reply that you are about to check/);
+  assert.match(readPrompt, /a customer told to wait is a customer who waits for nothing/);
+});
