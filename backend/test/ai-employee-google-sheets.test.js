@@ -25,7 +25,8 @@ const completion = (content) => ({
 
 /** Drive one employee turn with the model stubbed out. */
 async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [], sourcesThrow = false, readAnswer = "That slot is free.",
-  sheetValues = [["Date", "Start Time", "End Time"], ["30/12/2026", "14:00", "15:00"]] } = {}) {
+  sheetValues = [["Date", "Start Time", "End Time"], ["30/12/2026", "14:00", "15:00"]], sessionExtra = null,
+  plannerPlan = { reply: "Checking the register.", action: { name: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null, matchColumn: null, matchValue: null, rows: null } } } = {}) {
   const calls = [];
   const flow = {
     id: "flow-1",
@@ -33,7 +34,7 @@ async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [
     nodes: [{ id: "employee", type, config: { context: "Front desk assistant.", ...nodeConfig } }],
     edges: [],
   };
-  const session = { state: "employee", vars: {}, aiEmployeeAutonomousNodeId: "employee" };
+  const session = { state: "employee", vars: {}, aiEmployeeAutonomousNodeId: "employee", ...(sessionExtra || {}) };
 
   const hooks = {
     getAiEmployeeMemory: async () => ({
@@ -46,6 +47,10 @@ async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [
       if (sourcesThrow) throw Object.assign(new Error("remaining connection slots are reserved"), { code: "53300" });
       return findSpreadsheetReferences(flow.nodes, [], [], [], pdfChunks);
     },
+    inspectAiEmployeeGoogleSheets: async () => ({
+      spreadsheets: [{ id: SHEET_ID, name: "Sheet_sample", url: SHEET_URL,
+        sheets: [{ name: "Bookings", headers: sheetValues[0] || [], sampleRows: sheetValues.slice(1) }] }],
+    }),
     executeAiEmployeeGoogleSheetsAction: async (action) => {
       calls.push(action);
       return { range: "'Bookings'!A1:C3", values: sheetValues };
@@ -59,12 +64,18 @@ async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [
   // to put the returned rows into words.
   const prompts = [];
   global.fetch = async (url, init) => {
-    prompts.push(JSON.parse(init.body));
-    return completion(prompts.length === 1 ? JSON.stringify(envelope) : readAnswer);
+    const body = JSON.parse(init.body);
+    prompts.push(body);
+    const sent = JSON.stringify(body.messages || []);
+    // Three different calls land here: the employee's own turn, the planner
+    // deciding a sheet action, and the step that puts read rows into words.
+    if (/data and operations brain/.test(sent)) return completion(JSON.stringify(plannerPlan));
+    if (prompts.length === 1) return completion(JSON.stringify(envelope));
+    return completion(readAnswer);
   };
   try {
     const replies = await handleMessage(flow, message, session, undefined, false, hooks);
-    return { calls, replies, prompts };
+    return { calls, replies, prompts, session };
   } finally {
     global.fetch = originalFetch;
     if (originalKey === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = originalKey;
@@ -497,4 +508,46 @@ test("a write confirms what was recorded, not that an integration ran", async ()
   assert.match(reply, /Start Time 14:00/);
   assert.match(reply, /End Time 16:00/);
   assert.equal(/Google Sheets operation completed/.test(reply), false);
+});
+
+// A customer was told 4pm-6pm was free while a second booking sat unread in the
+// register, and then told the register had been checked. "check for 4pm-6pm" and
+// "check again" match none of the keywords that reach the sheet, so whether to
+// re-read came down to the model's memory of its own previous reply.
+
+test("a register read is remembered on the session", async () => {
+  const { session } = await runTurn("ai_employee_sarvam", "is 30 dec free", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "Checking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings" },
+    },
+  });
+  assert.equal(session.aiEmployeeSheetRegisterTouched, true);
+});
+
+test("a follow-up with no keywords still reaches the register once it is in play", async () => {
+  // The model answers without asking for a sheet action, exactly as it did in
+  // production. The turn must reach the sheet anyway.
+  const { calls } = await runTurn("ai_employee_sarvam", "check for 4pm-6pm", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sessionExtra: { aiEmployeeSheetRegisterTouched: true },
+    envelope: {
+      reply: "That slot is free.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: null,
+    },
+  });
+  assert.equal(calls.length, 1, "a register conversation must re-read rather than answer from memory");
+});
+
+test("a conversation that never touched a register is left alone", async () => {
+  // Without the flag, an ordinary message must not start calling Google.
+  const { calls } = await runTurn("ai_employee_sarvam", "check for 4pm-6pm", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "Sure.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: null,
+    },
+  });
+  assert.equal(calls.length, 0);
 });

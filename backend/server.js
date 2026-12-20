@@ -487,6 +487,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     return googleSheets.runAction(flow.userId, config, vars);
   };
   hooks.executeAiEmployeeGoogleSheetsAction = async (action) => googleSheets.executeEmployeeAction(flow.userId, action);
+  hooks.inspectAiEmployeeGoogleSheets = async (userId, request) => googleSheets.inspectEmployeeSheets(userId, request);
   hooks.getAiEmployeeGoogleSheetsSources = async (nodeId) => {
     const result = await store.pool.query(
       "SELECT document_manifest FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2 LIMIT 1",
