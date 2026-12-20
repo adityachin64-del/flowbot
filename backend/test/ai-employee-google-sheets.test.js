@@ -8,7 +8,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { handleMessage, canonicalSheetsAction, supportedSheetsActions } = require("../engine");
+const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions } = require("../engine");
 const { findSpreadsheetReferences } = require("../google-sheets");
 const { AI_EMPLOYEE_TYPES } = require("../ai-employee-types");
 
@@ -125,4 +125,40 @@ test("a sheet link is discovered in the description and in the PDF alike", () =>
   const expected = "https://docs.google.com/spreadsheets/d/" + SHEET_ID + "/edit";
   assert.deepEqual(fromDescription, [expected]);
   assert.deepEqual(fromPdf, [expected]);
+});
+
+// The planner is asked for {"action": {...}} where the inner object needs its own
+// "action" field. Production showed it filling the outer key and leaving the inner
+// name empty, so the turn failed with an action that said plainly what it wanted.
+
+test("an action object with no name at all is read from its shape", () => {
+  // The exact shape that failed in production: a locator, and nothing naming it.
+  assert.equal(resolveSheetsActionName({ spreadsheetId: "abc", sheetName: "Bookings" }), "read");
+  assert.equal(resolveSheetsActionName({ spreadsheetId: "abc", sheetName: "Bookings", range: "'Bookings'!A:C" }), "read");
+  assert.equal(resolveSheetsActionName({ spreadsheetUrl: "https://docs.google.com/spreadsheets/d/abc/edit" }), "read");
+  assert.equal(resolveSheetsActionName({ values: [["30/12/2026", "10:00", "13:00"]] }), "append_rows");
+  assert.equal(resolveSheetsActionName({ matchColumn: "Date", matchValue: "30/12/2026" }), "find_rows");
+  assert.equal(resolveSheetsActionName({ matchColumn: "Date", matchValue: "30/12/2026", values: { "End Time": "14:00" } }), "update_rows");
+});
+
+test("the name is taken from whichever key the planner used for it", () => {
+  assert.equal(resolveSheetsActionName({ action: "read", sheetName: "Bookings" }), "read");
+  assert.equal(resolveSheetsActionName({ type: "append_rows", values: [["x"]] }), "append_rows");
+  assert.equal(resolveSheetsActionName({ name: "find_rows", matchColumn: "Date" }), "find_rows");
+  assert.equal(resolveSheetsActionName({ operation: "check_availability", sheetName: "Bookings" }), "read");
+});
+
+test("an explicit name beats what the shape would have suggested", () => {
+  // values[][] alone reads as an append; a stated find_rows must still win.
+  assert.equal(resolveSheetsActionName({ action: "find_rows", values: [["x"]], matchColumn: "Date" }), "find_rows");
+});
+
+test("an unnamed action that cannot be read safely stays a failure", () => {
+  // rowNumber is the delete_row shape. Inferring a delete from an unnamed object
+  // would turn a planner slip into data loss, so it is left to fail.
+  assert.equal(resolveSheetsActionName({ rowNumber: 5 }), "");
+  assert.equal(resolveSheetsActionName({}), "");
+  assert.equal(resolveSheetsActionName({ newSheetName: "Q1" }), "");
+  assert.equal(resolveSheetsActionName(null), "");
+  assert.equal(resolveSheetsActionName("read"), "");
 });
