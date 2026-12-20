@@ -153,17 +153,16 @@ async function inspectEmployeeSheets(userId, action = {}) {
     files = data.files || [];
   }
   const inspected = [];
-  for (const file of files.slice(0, 12)) {
+  for (const file of files.slice(0, 8)) {
     const meta = file.sheets ? file : await sheetsRequest(token, encodeURIComponent(file.id) + "?includeGridData=false");
-    const tabs = [];
-    for (const item of (meta.sheets || []).slice(0, 8)) {
+    const tabs = await Promise.all((meta.sheets || []).slice(0, 5).map(async (item) => {
       const title = item.properties?.title;
-      if (!title) continue;
+      if (!title) return null;
       const range = "'" + title.replace(/'/g, "''") + "'!1:5";
       const values = await sheetsRequest(token, encodeURIComponent(file.id) + "/values/" + encodeURIComponent(range)).catch(() => ({}));
-      tabs.push({ name: title, headers: values.values?.[0] || [], sampleRows: (values.values || []).slice(1, 5) });
-    }
-    inspected.push({ id: file.id, name: file.name || meta.properties?.title, url: file.webViewLink || "https://docs.google.com/spreadsheets/d/" + file.id + "/edit", sheets: tabs });
+      return { name: title, headers: values.values?.[0] || [], sampleRows: (values.values || []).slice(1, 5) };
+    }));
+    inspected.push({ id: file.id, name: file.name || meta.properties?.title, url: file.webViewLink || "https://docs.google.com/spreadsheets/d/" + file.id + "/edit", sheets: tabs.filter(Boolean) });
   }
   return { spreadsheets: inspected };
 }
