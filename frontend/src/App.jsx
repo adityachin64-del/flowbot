@@ -987,9 +987,16 @@ function Builder({ user, onAuthed, onLogout }) {
         return { side: "bot", text: String(menu.prompt || "Choose an option"), options };
       } catch { /* malformed marker: fall through to safe plain-text rendering */ }
     }
-    const match = raw.match(/\n\n((?:\d+[.)]\s+[^\n]+\n?)+)(?:\n\nReply with a number\.)?$/);
+    // A menu block always closes with its reply instruction after the options:
+    // buildOptionPrompt appends one every time, in whatever language the bot
+    // speaks. Treating the trailing line as optional meant any message ending in
+    // a numbered list became buttons -- an assistant numbering two questions it
+    // needed answered had them turned into taps, and tapping one would have sent
+    // the question back as the customer's own words. Requiring that line tells a
+    // menu from ordinary prose without depending on how it is worded.
+    const match = raw.match(/\n\n((?:\d+[.)]\s+[^\n]+\n?)+)\n\n([^\n]{1,120})$/);
     const options = match ? [...match[1].matchAll(/^\d+[.)]\s+(.+)$/gm)].map((m) => m[1].trim()) : [];
-    const displayText = options.length ? raw.replace(/\n\n(?:\d+[.)]\s+[^\n]+\n?)+(?:\n\nReply with a number\.)?$/, "").trim() : raw.replace(/\u2063/g, "");
+    const displayText = options.length ? raw.replace(/\n\n(?:\d+[.)]\s+[^\n]+\n?)+\n\n[^\n]{1,120}$/, "").trim() : raw.replace(/\u2063/g, "");
     return { side: "bot", text: displayText, options };
   }
 
