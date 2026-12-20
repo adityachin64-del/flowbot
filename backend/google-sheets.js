@@ -173,15 +173,21 @@ async function inspectEmployeeSheets(userId, action = {}) {
   } else {
     const q = encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false");
     const fields = encodeURIComponent("files(id,name,webViewLink,modifiedTime),nextPageToken");
-    const response = await fetch("https://www.googleapis.com/drive/v3/files?q=" + q + "&pageSize=30&orderBy=modifiedTime%20desc&fields=" + fields, { headers: { Authorization: "Bearer " + token } });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error?.message || "Unable to inspect Google spreadsheets.");
-    files = data.files || [];
+    let pageToken = "";
+    do {
+      const page = new URLSearchParams({ q: "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false", pageSize: "100", orderBy: "modifiedTime desc", fields: "files(id,name,webViewLink,modifiedTime),nextPageToken" });
+      if (pageToken) page.set("pageToken", pageToken);
+      const response = await fetch("https://www.googleapis.com/drive/v3/files?" + page.toString(), { headers: { Authorization: "Bearer " + token } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error?.message || "Unable to inspect Google spreadsheets.");
+      files.push(...(data.files || []));
+      pageToken = data.nextPageToken || "";
+    } while (pageToken);
   }
   const inspected = [];
-  for (const file of files.slice(0, 8)) {
+  for (const file of files) {
     const meta = file.sheets ? file : await sheetsRequest(token, encodeURIComponent(file.id) + "?includeGridData=false");
-    const tabs = await Promise.all((meta.sheets || []).slice(0, 5).map(async (item) => {
+    const tabs = await Promise.all((meta.sheets || []).map(async (item) => {
       const title = item.properties?.title;
       if (!title) return null;
       const range = "'" + title.replace(/'/g, "''") + "'!1:5";
@@ -197,12 +203,18 @@ async function executeEmployeeAction(userId, action = {}) {
   const token = await getAccessToken(userId);
   const name = String(action.action || "").toLowerCase();
   if (name === "list_spreadsheets") {
-    const q = encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false");
-    const fields = encodeURIComponent("files(id,name,modifiedTime,webViewLink),nextPageToken");
-    const response = await fetch("https://www.googleapis.com/drive/v3/files?q=" + q + "&pageSize=100&orderBy=modifiedTime%20desc&fields=" + fields, { headers: { Authorization: "Bearer " + token } });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error?.message || "Unable to list Google spreadsheets.");
-    return { spreadsheets: data.files || [], nextPageToken: data.nextPageToken || null };
+    const spreadsheets = [];
+    let pageToken = "";
+    do {
+      const params = new URLSearchParams({ q: "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false", pageSize: "100", orderBy: "modifiedTime desc", fields: "files(id,name,modifiedTime,webViewLink),nextPageToken" });
+      if (pageToken) params.set("pageToken", pageToken);
+      const response = await fetch("https://www.googleapis.com/drive/v3/files?" + params.toString(), { headers: { Authorization: "Bearer " + token } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error?.message || "Unable to list Google spreadsheets.");
+      spreadsheets.push(...(data.files || []));
+      pageToken = data.nextPageToken || "";
+    } while (pageToken);
+    return { spreadsheets, total: spreadsheets.length };
   }
   const id = spreadsheetId(action.spreadsheetId || action.spreadsheetUrl);
   const tab = String(action.sheetName || "Sheet1");
