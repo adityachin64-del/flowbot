@@ -54,6 +54,7 @@ Read the AI Employee guide at https://flochatbot.com/docs/ai-employee and call g
 - Google Sheets connection is per FlowBot account, shared by employee blocks. Use google_sheets_action for spreadsheet/sheet discovery and supported read/write operations. Search existing rows before appending; use actual headers; never invent customer data.
 - Destructive Google Sheets actions (delete_sheet, delete_row, delete_rows, clear_range) require confirmation: I confirm this destructive Google Sheets change, after the owner explicitly asks for the change.
 - Employee workspace/record tools are account- and bot-scoped. Do not expose customer records outside the owner's request. Verified answers and Pro daily updates are owner-managed data.
+- Employee MCP tools: `list_ai_employees`, `get_ai_employee_workspace`, `list_ai_employee_records`, `get_ai_employee_record_history`, `save_ai_employee_verified_answer`, `update_ai_employee_verified_answer`, `retire_ai_employee_verified_answer`, `add_ai_employee_daily_update` and `delete_ai_employee_daily_update`.
 - MCP create/update operations still save inactive drafts. They do not activate a WhatsApp bot or send live customer messages.
 
 ## Feature-specific references
