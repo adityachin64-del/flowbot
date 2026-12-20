@@ -50,7 +50,7 @@ ecommerce, booking and support workflows:
 | Feedback | CSAT Rating, Feedback, Review Request |
 | Routing/logic | Language Router, Condition, Set Variable, Tag Customer, Save Note, Delay / Wait (1-30 s) |
 | 🌐 Integrations | HTTP Request / API; Shopify nodes for product search/details/create/update, inventory reads, order list/details/notes/tags/draft orders and order/product event triggers; Send Email. Shopify checkout, inventory writes and automatic WhatsApp webhook replies are not yet supported. |
-| 🤖 AI (optional) | AI Reply, AI Takeover, AI Employee, Sarvam AI Employee, AI Employee Pro and AI Sales Employee; employee features include business/PDF knowledge, customer memory, Learning Center, scheduler, photo/invoice reading and Google Sheets automation |
+| 🤖 AI (optional) | AI Reply, AI Takeover, AI Employee, Sarvam AI Employee, AI Employee Pro and AI Sales Employee; employee features include business/PDF knowledge, customer memory, Learning Center, scheduler, photo/invoice reading, standalone Image Reader and Google Sheets automation |
 | Info & inputs | Collect Number (validated), Location/Map, Contact Card |
 | 🧪 Block Lab | Build your own blocks from steps: say / ask (validated) / set variable / call an API / AI chat (BYOK) / choices |
 | Media/utilities | Send Link, Image / Media Link, Media (image/video/document/audio by URL; native on Meta, caption + link elsewhere) |
