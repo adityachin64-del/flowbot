@@ -3146,6 +3146,16 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     });
                     if (book?.id && tab?.name) sheetsAction = { action: "read", spreadsheetId: book.id, sheetName: tab.name };
                   }
+                  // A booking register is answered from all of its rows or not at all.
+                  // The planner reaches for find_rows on a follow-up -- a reasonable
+                  // choice for looking one booking up, and the wrong one here: it returns
+                  // matches and a count, never the rows themselves, so the arithmetic has
+                  // nothing to work from and the reply falls back to "let me check the
+                  // register", which is what a customer asking about a second time slot
+                  // kept being told. Availability needs every row for that date anyway.
+                  if (bookingRegister && sheetsAction && ["find_rows", "read_range"].includes(String(sheetsAction.action))) {
+                    sheetsAction = { ...sheetsAction, action: "read", range: undefined };
+                  }
                   if (sheetsAction) {
                     const requestedActionName = String(sheetsAction.action || "").toLowerCase();
                     const finalActionName = resolveSheetsActionName(sheetsAction);

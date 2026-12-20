@@ -872,3 +872,41 @@ test("a sheet that is not a booking register is not read on a hunch", async () =
   });
   assert.equal(calls.length, 0);
 });
+
+test("a lookup on a booking register is widened to read every row", async () => {
+  // find_rows returns matches and a count, never the rows, so the arithmetic has
+  // nothing to work from and the reply falls back to "let me check the register".
+  // Availability needs every row for the date regardless.
+  const { calls } = await runTurn("ai_employee_sarvam", "what about 12pm to 2pm that day?", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sessionExtra: { aiEmployeeSheetRegisterTouched: true },
+    envelope: {
+      reply: "Let me check.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: null,
+    },
+    plannerPlan: { reply: "Checking.", action: {
+      name: "find_rows", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null,
+      matchColumn: "Date", matchValue: "31/12/2026", rows: null,
+      requestedDate: "31/12/2026", requestedStart: "12:00", requestedEnd: "14:00",
+    } },
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].action, "read", "a booking register is read whole");
+});
+
+test("a find_rows on an ordinary sheet is left as a find_rows", async () => {
+  const { calls } = await runTurn("ai_employee_sarvam", "find Meera's order", {
+    nodeConfig: { context: "Orders live in " + SHEET_URL },
+    sheetValues: [["Order ID", "Customer", "Item"], ["A-1", "Meera", "Chairs"]],
+    envelope: {
+      reply: "Looking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: null,
+    },
+    plannerPlan: { reply: "Looking.", action: {
+      name: "find_rows", spreadsheetId: SHEET_ID, sheetName: "Orders", range: null,
+      matchColumn: "Customer", matchValue: "Meera", rows: null,
+      requestedDate: null, requestedStart: null, requestedEnd: null,
+    } },
+  });
+  assert.equal(calls[0].action, "find_rows");
+});
