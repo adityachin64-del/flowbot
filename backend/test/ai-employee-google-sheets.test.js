@@ -8,7 +8,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, CLAIMS_A_WRITE, PROMISES_A_CHECK } = require("../engine");
+const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, CLAIMS_A_WRITE } = require("../engine");
 const { findSpreadsheetReferences, appendRowsFrom, matchColumnOutcome, appendPayloadFrom } = require("../google-sheets");
 const { AI_EMPLOYEE_TYPES } = require("../ai-employee-types");
 
@@ -672,26 +672,9 @@ test("a successful write disarms the offer so a second yes writes nothing", asyn
 // "will confirm in just a moment." Three turns, and the register was never read
 // on any of them. A promise to look something up is not a lookup.
 
-test("a promise to check is recognised", () => {
-  for (const reply of [
-    "Let me check that for you now.",
-    "Yes, I'm pulling it up right now, one moment!",
-    "Sorry for the wait! I'm checking the register and will confirm in just a moment.",
-    "I'll check and get back to you.",
-    "Give me a second.",
-  ]) assert.equal(PROMISES_A_CHECK.test(reply), true, reply);
-});
 
-test("an actual answer is not mistaken for a promise", () => {
-  for (const reply of [
-    "30 December is free from 2pm to 4pm.",
-    "There is a Reception booked from 5pm to 7pm that overlaps.",
-    "Done, that is recorded: Date 31/12/2026.",
-    "Which date would you like?",
-  ]) assert.equal(PROMISES_A_CHECK.test(reply), false, reply);
-});
 
-test("a stalled turn reads the register this conversation is already using", async () => {
+test("a turn the planner asks nothing for still reads the register", async () => {
   // The planner asks for nothing and the model promises a check. The read that
   // the conversation has been working from runs instead.
   const { calls, replies } = await runTurn("ai_employee_sarvam", "did you check", {

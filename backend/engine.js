@@ -195,11 +195,6 @@ function parseModelJson(text) {
 // narrow: it matches a completed write, not a question about an existing row,
 // so "yes, your booking is confirmed" after reading one is left alone while
 // "your booking is saved" on a turn that wrote nothing is not.
-// Replies that promise a lookup instead of carrying one out. Being wrong about
-// one of these is cheap: the worst case is reading the register again, which
-// changes nothing and answers the customer either way.
-const PROMISES_A_CHECK = /\b(let me check|i'?ll check|i am checking|i'?m checking|checking (?:the|that|it|now)|pulling it up|one moment|just a moment|give me a (?:moment|second|sec)|will confirm|bear with me|hold on|right away|in a moment|shortly)\b/i;
-
 const CLAIMS_A_WRITE = /\b(is|has been|have|'ve|was|are)\s+(now\s+)?(saved|booked|recorded|reserved|locked in|added to the register|written)\b|\bi\s+(have\s+)?(just\s+)?(saved|booked|recorded|reserved|added|written)\b|\bbooking (is|has been) (saved|confirmed and saved|recorded|added)\b/i;
 
 const SHEETS_PLAN_SCHEMA = {
@@ -3106,16 +3101,19 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     sheetsAction = sheetsActionFromPlan(plan.action);
                     if (!sheetsAction && plan.reply) customerReply = String(plan.reply).slice(0, 1200);
                   }
-                  // "Let me check that for you now." Then, asked whether it had: "I'm
-                  // pulling it up right now." Then: "will confirm in just a moment." The
-                  // register was never touched on any of those turns. A model saying it
-                  // is about to do something is not a turn that does it, and the customer
-                  // sits through a conversation where nothing is ever looked up. When the
-                  // planner asks for nothing and the reply promises a check, the read this
-                  // conversation is already working from runs instead, turning the promise
-                  // into the answer it was standing in for.
-                  if (!sheetsAction && session.aiEmployeeLastSheetRead && PROMISES_A_CHECK.test(String(customerReply || ""))) {
-                    console.warn("AI Employee promised a check without asking for one; re-reading the register");
+                  // Asked for 8pm-10pm, it answered with a Corporate Meeting from 18:00
+                  // and a Reception from 20:30. Neither exists. The register holds a
+                  // Birthday Party at 14:00 and a Reception at 17:00, and the turn never
+                  // read it -- the planner asked for nothing, so the model's own sentence
+                  // went out, invented times and all, and then said it had re-read when
+                  // challenged.
+                  //
+                  // Matching phrases in the reply was the wrong answer to that: a
+                  // fabrication reads exactly like a fact. So once a conversation is
+                  // working a register, every turn in it reads the register, and every
+                  // reply is written from the rows that came back. A read costs one call
+                  // and removes the only way the employee can invent a booking.
+                  if (!sheetsAction && session.aiEmployeeLastSheetRead) {
                     sheetsAction = { ...session.aiEmployeeLastSheetRead };
                   }
                   if (sheetsAction) {
@@ -3174,6 +3172,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                       // was read. The reply is written from the rows, in their own terms.
                       const readPrompt = [
                         "Answer the customer using ONLY the actual rows returned from the connected Google Sheet below.",
+                        "Every turn in this conversation reads the register, so some of them will not be asking about it. When the customer's message is small talk, thanks, a goodbye or anything the rows have no bearing on, simply reply to what they said and leave the rows out of it.",
                         "Never invent rows, values or bookings. If the rows do not contain the answer, say so plainly.",
                         "Reply as a short message to the customer. Never show JSON, ranges, column letters or internal field names.",
                         ...(bookingShaped ? [
@@ -3381,4 +3380,4 @@ function claimsBookingConfirmation(reply) {
   return /\b(?:booking|appointment|reservation|slot)\b[^.!?\n]{0,80}\b(?:confirmed|booked|reserved)\b|\b(?:confirmed|booked|reserved)\b[^.!?\n]{0,80}\b(?:booking|appointment|reservation|slot)\b|\byou(?:'re| are)\s+(?:booked|confirmed)\b/i.test(value);
 }
 
-module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, CLAIMS_A_WRITE, PROMISES_A_CHECK };
+module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, CLAIMS_A_WRITE };
