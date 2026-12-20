@@ -151,6 +151,44 @@ function getIntegrationCatalog() {
       rules: ["Use actual worksheet headers, not guessed column names.", "Prefer spreadsheet URLs referenced by the current bot Flow/PDF knowledge.", "Find existing rows before appending to avoid duplicates.", "Only write facts supplied by the user/customer or verified in the sheet.", "Require explicit confirmation for destructive actions."]
     },
     {
+      id: "inbox_support",
+      label: "Inbox, live chat handover and resolver tickets",
+      setupDoc: "inbox-and-testing",
+      relatedDocs: ["inbox-and-testing", "go-live"],
+      workflowBlocks: ["human_handoff", "human_handoff_resolver"],
+      rules: [
+        "The Inbox is the human-support workspace for reviewing customer conversations and taking over a chat; do not confuse it with the customer-facing flow canvas.",
+        "The human_handoff block marks a session as handed to a human. The human_handoff_resolver block pauses that customer's bot and resumes only after the authorized resolver sends the matching #TICKET_ID command to the bot number.",
+        "Never invent a ticket ID, resolver identity or customer conversation. Use live account tools only when they are actually exposed and authorized; documentation knowledge alone does not grant Inbox access.",
+        "Do not claim that an MCP action has sent a WhatsApp message or resolved a ticket unless a dedicated live tool confirms that action."
+      ]
+    },
+    {
+      id: "broadcasts_analytics_testing",
+      label: "Broadcasts, funnel analytics and workflow testing",
+      setupDoc: "inbox-and-testing",
+      relatedDocs: ["inbox-and-testing", "blocks"],
+      rules: [
+        "Broadcasts are outbound campaign messages to the owner's eligible audience; distinguish campaign scheduling/status from ordinary one-to-one customer replies.",
+        "Before advising on a broadcast, check audience eligibility, WhatsApp provider/template rules, timing and the owner's intended recipients. Never imply a broadcast was sent from a documentation-only tool.",
+        "Funnel analytics describe observed flow progression and drop-off; do not invent conversion rates or customer counts without live analytics data.",
+        "Time Machine and Chaos Test are testing tools. Simulations must not be represented as real customer activity or live WhatsApp delivery."
+      ]
+    },
+    {
+      id: "scheduler_business_hours",
+      label: "Appointments, scheduler and business timezone rules",
+      setupDoc: "ai-employee",
+      relatedDocs: ["ai-employee", "blocks"],
+      workflowBlocks: ["appointment", "booking_confirm", "business_hours", "ai_employee", "ai_employee_pro", "ai_sales_employee"],
+      rules: [
+        "Use the business timezone configured by the owner when interpreting opening hours, appointment availability and booking times; do not silently substitute the server timezone.",
+        "Business Hours supports configured timezone windows, including overnight ranges, and routes open/closed. Appointment and Booking Confirm blocks are separate workflow steps; inspect their live schemas before wiring them.",
+        "AI Employee scheduler booking tools are owner-scoped. List bookings only for the requested date range and update only the selected booking status; status updates do not themselves send a customer notification.",
+        "Do not promise an appointment until the configured availability/restriction rules and any required human confirmation have been satisfied."
+      ]
+    },
+    {
       id: "whatsapp_channels",
       label: "WhatsApp provider channels",
       setupDoc: "go-live",
