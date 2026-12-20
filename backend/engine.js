@@ -271,9 +271,14 @@ function sheetsActionFromPlan(action) {
   if (Array.isArray(action.rows) && action.rows.length) {
     // Pairs back into the header mapping appendRowsFrom already orders against
     // the sheet's real columns.
-    built.values = action.rows
+    const mappings = action.rows
       .filter(Array.isArray)
       .map((cells) => Object.fromEntries(cells.filter((cell) => cell && cell.column != null).map((cell) => [String(cell.column), cell.value ?? ""])));
+    // An update changes columns on the rows it matched, so it takes one mapping
+    // of column to value. The executor rejects an array outright, which made
+    // every cancellation fail before it reached the sheet: marking a booking
+    // Cancelled is an update, and an update was the one shape this never built.
+    built.values = name === "update_rows" ? Object.assign({}, ...mappings) : mappings;
   } else if (action.values != null) {
     built.values = action.values;
   }

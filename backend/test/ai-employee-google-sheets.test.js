@@ -723,3 +723,41 @@ test("a new request that opens with ok is not treated as accepting an offer", as
   assert.match(plannerPrompt, /NOT an acceptance when the reply asks for a different date or time/);
   assert.match(plannerPrompt, /opens with a word like ok or sure/);
 });
+
+// Marking a booking Cancelled is an update, and update_rows takes one mapping of
+// column to value -- the executor rejects an array outright. Every cancellation
+// failed on that before it ever reached the sheet.
+
+test("a cancellation builds the mapping update_rows actually takes", () => {
+  const action = sheetsActionFromPlan({
+    name: "update_rows", spreadsheetId: "abc", sheetName: "Bookings",
+    matchColumn: "Name", matchValue: "Rohan", range: null,
+    rows: [[{ column: "Status", value: "Cancelled" }]],
+  });
+  assert.equal(action.action, "update_rows");
+  assert.equal(action.matchColumn, "Name");
+  assert.equal(action.matchValue, "Rohan");
+  assert.deepEqual(action.values, { Status: "Cancelled" });
+  // This is the check executeEmployeeAction makes before touching the sheet.
+  assert.equal(Array.isArray(action.values), false);
+  assert.equal(action.values && typeof action.values === "object", true);
+});
+
+test("an update naming several columns merges them into one mapping", () => {
+  const action = sheetsActionFromPlan({
+    name: "update_rows", spreadsheetId: "abc", sheetName: "Bookings",
+    matchColumn: "Name", matchValue: "Rohan", range: null,
+    rows: [[{ column: "Status", value: "Cancelled" }, { column: "End Time", value: "18:00" }]],
+  });
+  assert.deepEqual(action.values, { Status: "Cancelled", "End Time": "18:00" });
+});
+
+test("an append still builds rows, not a mapping", () => {
+  const action = sheetsActionFromPlan({
+    name: "append_rows", spreadsheetId: "abc", sheetName: "Bookings", range: null,
+    matchColumn: null, matchValue: null,
+    rows: [[{ column: "Name", value: "Rohan" }, { column: "Date", value: "31/12/2026" }]],
+  });
+  assert.deepEqual(action.values, [{ Name: "Rohan", Date: "31/12/2026" }]);
+  assert.deepEqual(appendRowsFrom(action.values, ["Name", "Event Name", "Date"]), [["Rohan", "", "31/12/2026"]]);
+});
