@@ -57,6 +57,16 @@ Read the AI Employee guide at https://flochatbot.com/docs/ai-employee and call g
 - Employee MCP tools: `list_ai_employees`, `get_ai_employee_workspace`, `list_ai_employee_records`, `get_ai_employee_record_history`, `save_ai_employee_verified_answer`, `update_ai_employee_verified_answer`, `retire_ai_employee_verified_answer`, `add_ai_employee_daily_update` and `delete_ai_employee_daily_update`. Scheduler tools: `list_ai_employee_bookings` and `update_ai_employee_booking_status`.
 - MCP create/update operations still save inactive drafts. They do not activate a WhatsApp bot or send live customer messages.
 
+## Inbox, broadcasts, analytics and scheduling
+
+For human-support workflows, read `get_integration_reference("inbox_support")` and the `inbox-and-testing` guide. The `human_handoff` block hands a conversation to a person; `human_handoff_resolver` pauses the bot and resumes only after the authorized resolver sends the matching `#TICKET_ID` command. Do not invent ticket IDs or claim a handover was completed without a live result.
+
+For outbound campaigns and reporting, read `get_integration_reference("broadcasts_analytics_testing")`. Keep broadcast delivery, funnel analytics and test/simulation results distinct. Do not report campaign delivery or real conversion metrics without live account data and a confirming tool.
+
+For appointments and opening hours, read `get_integration_reference("scheduler_business_hours")` plus the AI Employee guide. Use the owner's configured business timezone. Employee booking tools are owner-scoped; changing a booking status does not itself notify the customer. Inspect live block schemas before designing appointment flows and never promise availability without checking the configured rules.
+
+These integration references provide product guidance, not additional permissions. Claude can only perform actions exposed by the authenticated MCP toolset; documentation does not grant Inbox, broadcast or analytics access.
+
 ## Feature-specific references
 
 ### WhatsApp Mini Store and AI Shopping Assistant
