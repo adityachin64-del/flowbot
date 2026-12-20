@@ -35,7 +35,7 @@ real past conversations) and **Chaos Test** (100 simulated messy customers).
                                  └──────────────┘
 ```
 
-## The 47 pre-embedded blocks (+ your own via Block Lab)
+## 50+ pre-embedded blocks (+ your own via Block Lab)
 
 FlowBot includes core conversation blocks plus practical WhatsApp automation blocks for
 ecommerce, booking and support workflows:
