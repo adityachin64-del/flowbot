@@ -200,6 +200,46 @@ async function inspectEmployeeSheets(userId, action = {}) {
   return { spreadsheets: inspected };
 }
 
+const isHeaderMapping = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Rows to append, from whatever shape the caller supplied.
+ *
+ * This path wanted rows of cells while the Sheets flow blocks next door take a
+ * mapping of column header to value, and reject arrays outright. The two shapes
+ * are exact opposites, and a planner sees the blocks' shape in the owner's own
+ * flow configuration, so it produces the mapping and the append refused it.
+ *
+ * Returns null when a mapping was given and the real headers are needed to order
+ * it, so the caller can fetch them only in that case.
+ */
+function appendRowsFrom(values, columns) {
+  let rows = values;
+  if (isHeaderMapping(rows)) rows = [rows];
+  // A single flat row of scalars is a row, not a list of rows.
+  if (Array.isArray(rows) && rows.length && rows.every((cell) => !isHeaderMapping(cell) && !Array.isArray(cell))) rows = [rows];
+  if (Array.isArray(rows) && rows.length && rows.every(isHeaderMapping)) {
+    if (rows.every((mapping) => !Object.keys(mapping).length)) throw new Error("Provide rows to append.");
+    if (!columns) return null;
+    if (!columns.length) throw new Error("Add column headers in the first row of your Google Sheet.");
+    const ordered = rows.map((mapping) => {
+      // Header matching is case-insensitive, as it already is for find_rows and
+      // update_rows; a planner rarely reproduces a header's exact casing.
+      const byKey = new Map(Object.entries(mapping).map(([key, value]) => [String(key).toLowerCase().trim(), value]));
+      return columns.map((column) => byKey.get(String(column).toLowerCase().trim()) ?? "");
+    });
+    // A mapping whose keys match no header orders into a row of blanks. Appending
+    // that would quietly add an empty line to the owner's sheet and report success,
+    // which is worse than refusing: the customer is told their booking is recorded.
+    if (ordered.every((row) => row.every((cell) => String(cell ?? "").trim() === ""))) {
+      throw new Error("None of the provided fields match this sheet's columns.");
+    }
+    return ordered;
+  }
+  if (!Array.isArray(rows) || !rows.length || !rows.every(Array.isArray)) throw new Error("Provide rows to append.");
+  return rows;
+}
+
 async function executeEmployeeAction(userId, action = {}) {
   const token = await getAccessToken(userId);
   const name = String(action.action || "").toLowerCase();
@@ -234,8 +274,13 @@ async function executeEmployeeAction(userId, action = {}) {
     return sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(action.range || quoted + "!A1") + "?valueInputOption=USER_ENTERED", { method: "PUT", body: JSON.stringify({ values: action.values }) });
   }
   if (name === "append_rows") {
-    if (!Array.isArray(action.values) || !action.values.length) throw new Error("Provide rows to append.");
-    return sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(range) + ":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS", { method: "POST", body: JSON.stringify({ values: action.values }) });
+    const supplied = action.values != null ? action.values : action.fields;
+    let rows = appendRowsFrom(supplied, null);
+    if (rows === null) {
+      const headerData = await sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent("'" + tab + "'!1:1"));
+      rows = appendRowsFrom(supplied, (headerData.values?.[0] || []).map((value) => String(value)));
+    }
+    return sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(range) + ":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS", { method: "POST", body: JSON.stringify({ values: rows }) });
   }
   if (name === "clear_range") return sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(action.range || range) + ":clear", { method: "POST", body: "{}" });
   if (name === "add_sheet") {
@@ -283,4 +328,4 @@ async function executeEmployeeAction(userId, action = {}) {
   throw new Error("Unsupported Google Sheets action: " + name);
 }
 
-module.exports = { begin, callback, status, disconnect, runAction, executeEmployeeAction, inspectEmployeeSheets, findSpreadsheetReferences };
+module.exports = { begin, callback, status, disconnect, runAction, executeEmployeeAction, inspectEmployeeSheets, findSpreadsheetReferences, appendRowsFrom };

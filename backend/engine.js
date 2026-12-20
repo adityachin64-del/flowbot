@@ -178,12 +178,15 @@ const resolveSheetsActionName = (action) => {
   // Deletes and clears never are -- a wrong guess there destroys the owner's data,
   // so an unnamed destructive action stays a failure.
   const has = (key) => action[key] != null;
-  const rows = Array.isArray(action.values) && action.values.every((row) => Array.isArray(row));
-  if (rows && action.values.length) return "append_rows";
+  // "values" arrives in whichever shape the planner felt like: rows of cells, or a
+  // mapping of column header to value, which is what the Sheets flow blocks take.
+  // Either one says data is being written, so neither should read as a lookup.
+  const carriesData = has("values") || has("fields");
   if (has("matchColumn") || has("matchValue")) {
     const mapping = action.values && typeof action.values === "object" && !Array.isArray(action.values);
     return mapping ? "update_rows" : "find_rows";
   }
+  if (carriesData) return "append_rows";
   if (has("spreadsheetId") || has("spreadsheetUrl") || has("sheetName") || has("range")) return "read";
   return "";
 };

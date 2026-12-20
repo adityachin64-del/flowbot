@@ -9,7 +9,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions } = require("../engine");
-const { findSpreadsheetReferences } = require("../google-sheets");
+const { findSpreadsheetReferences, appendRowsFrom } = require("../google-sheets");
 const { AI_EMPLOYEE_TYPES } = require("../ai-employee-types");
 
 const SHEET_URL = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_ABC/edit#gid=0";
@@ -241,4 +241,60 @@ test("a sheet that is not a booking register gets the plain summary rules", asyn
   const readPrompt = JSON.stringify(prompts[1]);
   assert.equal(/booking register/.test(readPrompt), false, "no booking rules for a sheet without date and time columns");
   assert.match(readPrompt, /Summarise only what answers the question/);
+});
+
+// The employee append wanted rows of cells; the Sheets flow blocks next door take
+// a mapping of column header to value and reject arrays outright. A planner sees
+// the blocks' shape in the owner's own flow, so it sends the mapping -- and the
+// booking failed with "Provide rows to append." on the turn after the customer
+// said yes.
+
+const BOOKING_COLUMNS = ["Date", "Start Time", "End Time"];
+
+test("a booking sent as a header mapping is ordered against the real columns", () => {
+  const mapping = { "Date": "30/12/2026", "Start Time": "14:00", "End Time": "16:00" };
+  assert.equal(appendRowsFrom(mapping, null), null, "a mapping must ask for the headers first");
+  assert.deepEqual(appendRowsFrom(mapping, BOOKING_COLUMNS), [["30/12/2026", "14:00", "16:00"]]);
+});
+
+test("header matching ignores casing and stray spacing", () => {
+  const mapping = { "date": "30/12/2026", "START TIME": "14:00", " End Time ": "16:00" };
+  assert.deepEqual(appendRowsFrom(mapping, BOOKING_COLUMNS), [["30/12/2026", "14:00", "16:00"]]);
+});
+
+test("a column the mapping never mentions is left empty, not shifted", () => {
+  // Writing by position would put the end time under Start Time here.
+  const mapping = { "Date": "30/12/2026", "End Time": "16:00" };
+  assert.deepEqual(appendRowsFrom(mapping, BOOKING_COLUMNS), [["30/12/2026", "", "16:00"]]);
+});
+
+test("rows of cells still pass through untouched", () => {
+  assert.deepEqual(appendRowsFrom([["30/12/2026", "14:00", "16:00"]], null), [["30/12/2026", "14:00", "16:00"]]);
+  // A single flat row is a row, not a list of rows.
+  assert.deepEqual(appendRowsFrom(["30/12/2026", "14:00", "16:00"], null), [["30/12/2026", "14:00", "16:00"]]);
+});
+
+test("several bookings at once are each ordered", () => {
+  const rows = appendRowsFrom([
+    { "Date": "30/12/2026", "Start Time": "14:00", "End Time": "16:00" },
+    { "Date": "31/12/2026", "Start Time": "10:00", "End Time": "12:00" },
+  ], BOOKING_COLUMNS);
+  assert.deepEqual(rows, [["30/12/2026", "14:00", "16:00"], ["31/12/2026", "10:00", "12:00"]]);
+});
+
+test("nothing to append is still a failure, and a headerless sheet says so", () => {
+  assert.throws(() => appendRowsFrom(undefined, null), /Provide rows to append/);
+  assert.throws(() => appendRowsFrom([], null), /Provide rows to append/);
+  assert.throws(() => appendRowsFrom({}, null), /Provide rows to append/);
+  assert.throws(() => appendRowsFrom({ Date: "30/12/2026" }, []), /column headers in the first row/);
+  // Headers the sheet does not have would order into a row of blanks. Appending
+  // that reports success while recording nothing, so it has to fail instead.
+  assert.throws(() => appendRowsFrom({ Day: "30/12/2026", From: "14:00" }, BOOKING_COLUMNS), /match this sheet's columns/);
+});
+
+test("an unnamed action carrying values is a write, whatever shape they came in", () => {
+  assert.equal(resolveSheetsActionName({ values: { Date: "30/12/2026" }, sheetName: "Bookings" }), "append_rows");
+  assert.equal(resolveSheetsActionName({ fields: { Date: "30/12/2026" }, sheetName: "Bookings" }), "append_rows");
+  // A match column still means find or update, not append.
+  assert.equal(resolveSheetsActionName({ matchColumn: "Date", matchValue: "30/12/2026" }), "find_rows");
 });
