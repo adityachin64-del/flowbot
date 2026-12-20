@@ -457,6 +457,25 @@ function buildServer(userId) {
     } catch (error) { return fail(error.message); }
   });
 
+
+  server.tool("list_ai_employee_bookings", "List AI Employee scheduler bookings across the authenticated user's bots for an inclusive date range. Dates must use YYYY-MM-DD.", {
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+  }, async ({ from, to }) => {
+    try {
+      if (to < from) return fail("The end date must not be before the start date.");
+      return result({ bookings: await store.listBookingsForOwner(userId, from, to), statuses: ["confirmed","completed","cancelled","no_show"] });
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("update_ai_employee_booking_status", "Update the status of one booking owned by the authenticated FlowBot account. This changes the booking record; it does not send a customer notification.", {
+    bookingId: z.string().min(1).max(64), status: z.enum(["confirmed","completed","cancelled","no_show"])
+  }, async ({ bookingId, status }) => {
+    try {
+      const booking = await store.setBookingStatusForOwner(userId, bookingId, status);
+      return booking ? result({ booking }) : fail("Booking not found in this FlowBot account.");
+    } catch (error) { return fail(error.message); }
+  });
+
   server.tool("google_sheets_action", "Use the authenticated user's connected Google Sheets account. Supports spreadsheet/sheet discovery, reads, writes, append, row search/update/delete, range clear and sheet add/delete/rename. For delete_sheet, delete_row, delete_rows or clear_range, confirmation must be exactly: I confirm this destructive Google Sheets change.", {
     action: z.record(z.any()), confirmation: z.string().optional()
   }, async ({ action, confirmation }) => {
