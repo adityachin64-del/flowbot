@@ -862,6 +862,17 @@ function miniStoreCartText(c, lines, sys) {
   return [interp(c.title || sys("cart.title"), {}), ...rows, "", `Subtotal: ${c.currency || items[0]?.currency || "₹"}${total.toFixed(2)}`].join("\n");
 }
 
+// The Mini Catalog lists {name, price}; the Store Catalog holds full products.
+// Card mode lets the first be sold through the second's cart, so both answer the
+// same question here and the select handler never has to know which it is.
+const MINI_STORE_CARD_LIMIT = 3;
+function miniStoreProducts(node) {
+  const c = node?.config || {};
+  if (node?.type === "store_catalog") return (Array.isArray(c.products) ? c.products : []).slice(0, MINI_STORE_CARD_LIMIT);
+  if (node?.type === "catalog" && c.cards === true) return (Array.isArray(c.items) ? c.items : []).slice(0, MINI_STORE_CARD_LIMIT);
+  return [];
+}
+
 function catalogText(c, vars) {
   const items = c.items || [];
   const lines = items.map((p, i) => {
@@ -1184,10 +1195,29 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           cur = next(cur.id, 0);
           break;
 
-        case "catalog":
-          out.push(catalogText(c, session.vars));
-          cur = next(cur.id, 0);
-          break;
+        case "catalog": {
+          // Off by default: a Mini Catalog already running keeps printing its list.
+          const cardItems = miniStoreProducts(cur);
+          if (!cardItems.length) {
+            out.push(catalogText(c, session.vars));
+            cur = next(cur.id, 0);
+            break;
+          }
+          if (c.title) out.push(interp(c.title, session.vars));
+          session.miniStoreLastCatalog = cur.id;
+          for (let i = 0; i < cardItems.length; i++) {
+            const item = cardItems[i] || {};
+            out.push(...productCard({
+              name: interp(item.name || "Product", session.vars),
+              price: interp(String(item.price ?? ""), session.vars),
+              specifications: item.specifications ? interp(item.specifications, session.vars) : "",
+              description: item.description ? interp(item.description, session.vars) : "",
+              image: interp(String(item.image || "").trim(), session.vars),
+            }, { currency: c.currency || "₹", buttonLabel: `Add to Cart ${i + 1}` }));
+          }
+          session.state = `mini_store|${cur.id}|select`;
+          return;
+        }
 
         case "store_catalog": {
           const products = (Array.isArray(c.products) ? c.products : []).slice(0, 100);
@@ -2095,12 +2125,12 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   if (session.state && session.state.startsWith("mini_store|")) {
     const [, nodeId, stage] = session.state.split("|");
     const node = byId[nodeId];
-    if (!node || node.type !== "store_catalog") {
+    if (!node || !miniStoreProducts(node).length) {
       session.state = null;
       return handleMessage(flow, text, session, trace, dryRun, hooks);
     }
     const c = node.config || {};
-    const products = (Array.isArray(c.products) ? c.products : []).slice(0, 3);
+    const products = miniStoreProducts(node);
     if (stage === "select") {
       const match = /^(?:add(?:\s+to\s+cart)?\s*)?(\d+)$/i.exec(t);
       const index = match ? Number(match[1]) - 1 : -1;
@@ -2207,7 +2237,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         if (lastMenu && menuTypes.has(lastMenu.type)) {
           session.state = null;
           await runFrom(lastMenu);
-        } else if (last?.type === "store_catalog") {
+        } else if (miniStoreProducts(last).length) {
           session.state = null;
           await runFrom(last);
         } else {

@@ -46,7 +46,9 @@ test("catalog covers every frontend built-in block and custom block", () => {
   const frontendTypes = new Set(frontendBlockTypes());
   assert.deepEqual([...catalogTypes].filter((type) => !frontendTypes.has(type)), ["custom"]);
   assert.equal(new Set(catalog.BLOCKS.map((block) => block[0])).size, catalog.BLOCKS.length);
-  assert.deepEqual(catalog.getBlock("catalog").configFields, ["title", "items"], "the existing Catalog block stays unchanged");
+  // "cards" is additive and defaults off, so a Mini Catalog already running still
+  // sends the same numbered list it always did. Title and items are untouched.
+  assert.deepEqual(catalog.getBlock("catalog").configFields, ["title", "items", "cards"]);
   assert.deepEqual(catalog.getBlock("store_catalog").configFields, ["title", "currency", "products"]);
   assert.deepEqual(catalog.getBlock("ai_shopping_assistant").configFields, ["greeting", "context"]);
   for (const [type, label, description, fields] of catalog.BLOCKS) {

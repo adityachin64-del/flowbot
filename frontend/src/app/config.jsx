@@ -110,6 +110,7 @@ const NODE_TYPES = {
     desc: "Lists products or services inside chat.",
     defaults: () => ({
       title: "Popular products",
+      cards: false,
       items: [
         { name: "Classic Sneakers", price: "₹1,999" },
         { name: "Travel Backpack", price: "₹1,499" },

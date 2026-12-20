@@ -13,7 +13,7 @@ const BLOCKS = [
   ["image","Image / Media Link","Send a caption and media URL as a link.",["caption","url"],"single"],
   ["coupon","Coupon Code","Send an offer and discount code.",["message","code"],"single"],
   ["product_card","Product Card","Show product name, price, description and link.",["name","price","description","link"],"single"],
-  ["catalog","Mini Catalog","List products or services in a message.",["title","items"],"single"],
+  ["catalog","Mini Catalog","List products or services in a message.",["title","items","cards"],"single"],
   ["store_catalog","Store Catalog","WhatsApp mini-store product cards; up to 3 products per block, shared customer cart across catalog blocks.",["title","currency","products"],"single"],
   ["cart","Cart","Shared Mini Store cart with quantity updates, item removal and checkout.",["title","currency","checkoutMessage"],"single"],
   ["product_search","Product Search","Search products; branches found/not found.",["question","notFound","items"],"two"],

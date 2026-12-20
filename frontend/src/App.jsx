@@ -2316,6 +2316,23 @@ function Builder({ user, onAuthed, onLogout }) {
                   </>)}
                 </>)}
 
+                {selNode.type === "catalog" && (<>
+                  <Field label="Product cards">
+                    <button type="button"
+                      onClick={() => updateConfig(selNode.id, { cards: !selNode.config.cards })}
+                      aria-pressed={selNode.config.cards === true}
+                      style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 12px", borderRadius: 9, border: "1px solid #cbd5e1", background: selNode.config.cards === true ? "#ecfdf5" : "#ffffff", color: "#0f172a", fontWeight: 700, cursor: "pointer" }}>
+                      <span>Show each product as a card with Add to Cart</span>
+                      <span>{selNode.config.cards === true ? "ON" : "OFF"}</span>
+                    </button>
+                  </Field>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: -5, marginBottom: 10 }}>
+                    Off sends the plain numbered list this block has always sent. On sends a card
+                    per product with its own Add to Cart button, sharing the same cart as Store
+                    Catalog. Cards cover the first 3 products, the limit WhatsApp buttons allow.
+                  </div>
+                </>)}
+
                 {(selNode.type === "store_catalog" || selNode.type === "cart") && (
                   <MiniStoreEditors
                     type={selNode.type}
