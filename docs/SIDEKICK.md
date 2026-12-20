@@ -8,7 +8,7 @@ FlowBot owns the Sidekick launcher, chat panel and authenticated Vercel API gate
 - Help plan and troubleshoot a workflow using live FlowBot schemas and documentation.
 - Create a new bot as an inactive draft, validate its graph and safely simulate it.
 - Inspect an existing bot and propose changes. Existing-bot edits require explicit user confirmation before `update_bot`.
-- Discover the tools currently exposed by the FlowBot MCP server at request time. It must not assume a stale hard-coded tool list.
+- Discover the tools currently exposed by the FlowBot MCP server at request time. It must not assume a stale hard-coded tool list. The current MCP includes AI Employee workspace/memory tools and account-scoped Google Sheets actions.
 - Search the indexed FlowBot repository docs and source as a secondary knowledge source; live MCP schemas and docs take precedence for current product behavior.
 
 ## How a request works
@@ -39,6 +39,9 @@ FlowBot owns the Sidekick launcher, chat panel and authenticated Vercel API gate
 - Order & Billing supports up to 100 items per list and distinguishes customer-facing `priceShown` from billing `priceUsed`.
 - Shopify is a separate OAuth-connected Admin API integration. Simulator supports cached List/Search Products only; other Shopify actions are blocked in simulation. Shopify sync does not populate the native Mini Store.
 - AI Takeover is optional AI-controlled flow navigation. Its live schema defines settings; sensitive actions are disabled by default.
+- AI Employee types are ai_employee, ai_employee_sarvam, ai_employee_pro and ai_sales_employee; Pro/Sales add owner learning, daily updates, customer recall, booking reminders and incoming invoice/document PDF reading.
+- AI Employee uses the FlowBot account's connected Google Sheets connection. It inspects actual worksheet names, headers and rows; searches before appending; updates clear matches; and does not write on ordinary greetings or information questions.
+- MCP tools can inspect employee workspaces, customer records/history and verified answers, manage verified knowledge and Pro daily updates, and run Google Sheets actions. Destructive Sheets actions require explicit confirmation.
 - FlowBot currently supports WhatsApp providers Meta Cloud API, Twilio, Green API, Whapi.cloud and Whinta. Instagram automation is not currently available as a FlowBot channel/MCP integration.
 
 ## Safety and permissions
@@ -70,7 +73,7 @@ Never expose either value in frontend variables or source control.
 When a feature changes:
 1. Update the canonical block entry and output-port behavior in `backend/block-catalog.js`.
 2. Update the actual user guide and detailed behavior in `backend/docs.js`; update `MCP.md` and `llms.txt` for AI clients.
-3. Update integration rules in `backend/plugins/mcp/knowledge.js` if the feature has special setup, simulation or safety constraints.
+3. Update integration rules in `backend/plugins/mcp/knowledge.js` if the feature has special setup, simulation or safety constraints. Add or update MCP tools in `backend/plugins/mcp/mcp.js` when owners need the feature through Claude; preserve user/bot/node ownership checks and destructive-action confirmation.
 4. Add/update engine and MCP tests.
 5. Merge the FlowBot change to `main`. Sidekick's GitHub webhook indexes the new commit and refreshes docs/source in D1.
 6. Confirm `/health` and authenticated `/v1/knowledge/status` show the expected commit and indexed file count.
