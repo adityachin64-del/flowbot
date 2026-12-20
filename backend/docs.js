@@ -906,6 +906,56 @@ const DOCS = [
   },
 
   {
+    slug: "ai-employee",
+    navLabel: "AI Employee",
+    title: "AI Employee, AI Employee Pro & Google Sheets — FlowBot Docs",
+    desc: "Configure FlowBot AI Employee for business knowledge, customer memory, Learning Center, PDF and invoice reading, photo understanding, scheduling, Google Sheets automation and sales workflows.",
+    h1: "AI Employee: your WhatsApp business colleague",
+    body: [
+      "<p class=\"lead\">AI Employee handles customer conversations using business instructions, the rest of the FlowBot canvas, indexed business documents and information customers share. It is designed to own the request and take the next useful step, not just repeat an FAQ.</p>",
+      "<h2>Available employee blocks</h2>",
+      "<ul>",
+      "<li><strong>AI Employee</strong> (<code>ai_employee</code>): general-purpose business employee with business instructions, customer memory, PDF knowledge, photo understanding, scheduling and connected Google Sheets actions.</li>",
+      "<li><strong>Sarvam AI Employee</strong> (<code>ai_employee_sarvam</code>): the same employee workflow using the configured Sarvam provider.</li>",
+      "<li><strong>AI Employee Pro</strong> (<code>ai_employee_pro</code>): adds owner-in-the-loop learning, daily owner updates, learned customer-record fields, customer recall, booking reminders and incoming WhatsApp PDF/invoice reading.</li>",
+      "<li><strong>AI Sales Employee</strong> (<code>ai_sales_employee</code>): sales-focused Pro employee for buyer qualification, product recommendations and sales follow-through, while retaining Pro learning, memory, PDF, scheduler and Sheets capabilities.</li>",
+      "</ul>",
+      "<p>These blocks use the FlowBot provider already configured for the account. Do not paste provider API keys into their block configuration. Legacy employee block types remain readable for existing flows.</p>",
+      "<h2>Business instructions and canvas knowledge</h2>",
+      "<p>Write the business, products/services, pricing, policies, tone, operating rules and escalation conditions in <strong>Business instructions</strong>. The employee also receives relevant structured information from the flow canvas, such as FAQ, catalog, location, booking and connected workflow blocks. Use real values and explicit rules; do not rely on the model to infer business policies.</p>",
+      "<h2>Business knowledge PDF</h2>",
+      "<p>Upload a text-based PDF to index it for this employee. FlowBot extracts and chunks the document once, then retrieves relevant passages for customer questions. Keep the uploaded PDF under 4 MB and extracted text under the documented processing limit. Scanned/image-only business PDFs need OCR before they can be indexed; do not assume an unreadable page was understood.</p>",
+      "<h2>Customer photos and incoming invoices</h2>",
+      "<p>Photo understanding lets the employee interpret customer images such as products, damaged items or documents when image reading is enabled. AI Employee Pro and AI Sales Employee can read incoming WhatsApp PDF attachments when <strong>Incoming PDF Reading</strong> is enabled. Invoice extraction includes supplier/customer details, tax identifiers, invoice number/date, line items, quantities, prices, taxes and totals. Unclear values are marked as unclear; the employee must not guess missing numbers.</p>",
+      "<h2>Google Sheets connection and automatic record keeping</h2>",
+      "<ol class=\"steps\">",
+      "<li>Sign in to FlowBot and open <strong>Integrations → Google Sheets</strong>.</li>",
+      "<li>Connect the Google account that owns or can edit the required spreadsheets and approve the requested Drive metadata and Sheets permissions.</li>",
+      "<li>Open an AI Employee block. The existing account connection is shared by AI Employee blocks in that FlowBot account; you do not need a separate OAuth connection for every block.</li>",
+      "<li>Put the spreadsheet URL in the Flow or business-knowledge PDF when a particular sheet is the preferred source. The employee discovers spreadsheet names, worksheet names, real headers and sample rows before mapping data.</li>",
+      "<li>Describe what should be tracked in Business instructions and Data this employee should remember. For example, explain which customer enquiries count as leads and which columns represent name, phone, requirement and status.</li>",
+      "</ol>",
+      "<p>Supported operations include listing spreadsheets and worksheets, reading ranges, writing ranges, appending rows, finding rows, updating/deleting matching rows, clearing ranges, and adding/deleting/renaming worksheets. The employee searches for an existing customer or lead before appending, updates a clearly matching record instead of duplicating it, and uses only customer facts from the conversation or verified sheet rows. Greetings and ordinary information questions do not trigger writes. If multiple sheets or rows are plausible, it asks one focused question.</p>",
+      "<p>Deleting rows, deleting worksheets and clearing ranges are destructive. The employee requires clear owner intent and an identifiable target. Disconnect Google from FlowBot Integrations to revoke the account Sheets connection.</p>",
+      "<h2>Learning Center and owner updates (Pro)</h2>",
+      "<p>When the employee cannot answer confidently, it can queue the question for the owner instead of inventing a policy. The owner can approve an answer in the Learning Center; approved answers become verified business knowledge. AI Employee Pro and AI Sales Employee also support owner updates that take priority over older documents for a chosen duration. An update can expire automatically or remain pinned until deleted.</p>",
+      "<p>Pro customer memory keeps task-related details and a change history. The owner can inspect saved records, see the learned field schema and correct verified answers. Sensitive-looking fields such as passwords, tokens, OTPs and card details are excluded from prompt context.</p>",
+      "<h2>Calendar and clock scheduler</h2>",
+      "<p>Enable the scheduler when the business process requires checking calendar availability or managing a booking slot. Enabling it does not force every conversation through the scheduler: the employee uses it when business instructions or knowledge explicitly require an availability check. A booking is not confirmed until the scheduler/business rules confirm it. Configure the business timezone and booking rules carefully.</p>",
+      "<h2>Claude MCP access</h2>",
+      "<p>Claude can discover the four employee block types and their exact configuration fields through FlowBot live MCP catalog. After OAuth authorization, it can list employee blocks, inspect the owner employee workspace, read customer memory records and history, manage verified Learning Center answers and Pro daily updates, and use account-scoped Google Sheets actions. Destructive Sheets actions require an explicit confirmation phrase. MCP bot edits remain inactive drafts; MCP does not activate a bot or send live WhatsApp messages.</p>",
+      "<h2>Safety and testing</h2>",
+      "<ul>",
+      "<li>Never invent customer-specific details, invoice values, payment status, availability or spreadsheet rows.</li>",
+      "<li>Keep OAuth tokens, API keys, payment secrets and provider credentials out of prompts and bot configs.</li>",
+      "<li>Review Google Sheets headers and existing records before writes; check duplicates and use the narrowest possible range.</li>",
+      "<li>Test a draft with safe simulation and review its instructions, connections and fallbacks before manually activating it.</li>",
+      "<li>AI Employee features that require live WhatsApp, Google OAuth, Cloudinary, vision or calendar configuration need their own integration setup; successful MCP graph validation does not prove those external connections work.</li>",
+      "</ul>",
+    ].join("\n"),
+  },
+
+  {
     slug: "mcp",
     navLabel: "Claude & MCP",
     title: "Connect Claude to FlowBot — MCP Setup, Tools & Workflow Guide",
@@ -938,7 +988,7 @@ const DOCS = [
 <h2>3. The required workflow Claude should follow</h2>
 <ol class="steps">
 <li>Call <code>get_flowbot_knowledge</code> first. This returns the documentation index, current block catalog, integration references and generation rules.</li>
-<li>Call <code>get_block_reference</code> and <code>get_workflow_rules</code>. For Shopify, Mini Store or payments, also call <code>get_integration_reference</code> with the matching integration ID.</li>
+<li>Call <code>get_block_reference</code> and <code>get_workflow_rules</code>. For AI Employee, Google Sheets, Shopify, Mini Store or payments, also call <code>get_integration_reference</code> with the matching integration ID.</li>
 <li>Use <code>search_flowbot_docs</code> to find the relevant guide, then <code>get_flowbot_doc</code> to read the complete page.</li>
 <li>When changing an existing bot, call <code>get_bot</code> first and preserve unrelated nodes, settings and valid connections.</li>
 <li>Build the complete graph using exact block types, config fields and zero-based output ports. Connect success and error branches intentionally.</li>
@@ -952,17 +1002,26 @@ const DOCS = [
 <p>In Simulator, Shopify List Products and Search Products read the last synced cache and return structured WhatsApp-style product-card data. All other Shopify actions are blocked in MCP simulation. Product creation/update, order note updates, order tagging and draft-order creation are live writes when used by an activated flow; never use these actions as tests.</p>
 <p>The native WhatsApp Mini Store is separate from Shopify Admin sync. Free supports 3 products per Store Catalog block; Starter supports 20 and Scale supports 100. Each product can have one image, and multiple Store Catalog blocks share one customer cart. Shopify products are not automatically mirrored into the native Mini Store.</p>\n<p>The <code>ai_shopping_assistant</code> block uses the plan-managed provider (Groq on Free, Sarvam on Starter/Scale) to understand a shopper request, recommend products grounded in configured Store Catalog entries and add selected items to the same cart. It does not check live inventory or invent product details. The <code>ai_takeover</code> block is optional AI-controlled workflow navigation; read its live schema and keep sensitive actions disabled by default. Use <code>get_integration_reference</code> with <code>ai_shopping_assistant</code> or <code>ai_takeover</code> for current setup and limits.</p>
 
-<h2>5. MCP tool names</h2>
+<h2>5. AI Employee and Google Sheets</h2>
+<p>The live catalog includes <code>ai_employee</code>, <code>ai_employee_sarvam</code>, <code>ai_employee_pro</code> and <code>ai_sales_employee</code>. AI Employee uses business instructions, canvas knowledge, indexed PDFs, customer memory, photo reading, scheduler rules and the Google Sheets account connection. Pro and Sales add Learning Center, owner updates, customer recall, learned record fields, booking reminders and incoming invoice/document PDF reading.</p>
+<p>Use <code>list_ai_employees</code> to discover employee blocks, then <code>get_ai_employee_workspace</code> for safe settings, learned fields, open questions, verified answers, daily updates and Sheets connection status. <code>list_ai_employee_records</code> and <code>get_ai_employee_record_history</code> read customer memory and its audit trail. Verified Learning Center answers and Pro daily updates can be managed through the dedicated MCP tools.</p>
+<p><code>google_sheets_action</code> uses the same Google account connected in FlowBot Integrations. It supports spreadsheet and worksheet discovery, reads, writes, appends, row search/update/delete, range clear and worksheet add/delete/rename. Read actual headers and existing rows before writing; search before append to prevent duplicates. Delete/clear actions require explicit confirmation. OAuth tokens are never returned.</p>
+<p>See the complete <a href="/docs/ai-employee">AI Employee guide</a> and the live <code>ai_employee</code> / <code>google_sheets</code> integration references.</p>
+
+<h2>6. MCP tool names</h2>
 <div class="tablewrap"><table>
 <tr><th>Purpose</th><th>Tools</th></tr>
 <tr><td>Bot lifecycle</td><td><code>list_bots</code>, <code>get_bot</code>, <code>create_bot</code>, <code>update_bot</code>, <code>simulate_bot</code></td></tr>
 <tr><td>Block catalog</td><td><code>list_blocks</code>, <code>search_blocks</code>, <code>get_block_details</code>, <code>get_block_reference</code>, <code>get_workflow_rules</code>, <code>list_custom_blocks</code></td></tr>
 <tr><td>Docs and integrations</td><td><code>get_flowbot_knowledge</code>, <code>search_flowbot_docs</code>, <code>get_flowbot_doc</code>, <code>get_integration_reference</code></td></tr>
+<tr><td>AI Employee</td><td><code>list_ai_employees</code>, <code>get_ai_employee_workspace</code>, <code>list_ai_employee_records</code>, <code>get_ai_employee_record_history</code></td></tr>
+<tr><td>Learning Center and Pro updates</td><td><code>save_ai_employee_verified_answer</code>, <code>update_ai_employee_verified_answer</code>, <code>retire_ai_employee_verified_answer</code>, <code>add_ai_employee_daily_update</code>, <code>delete_ai_employee_daily_update</code></td></tr>
+<tr><td>Google Sheets</td><td><code>google_sheets_action</code></td></tr>
 <tr><td>Shopify read-only</td><td><code>list_shopify_stores</code>, <code>search_shopify_products</code></td></tr>
 <tr><td>Graph validation</td><td><code>validate_bot</code></td></tr>
 </table></div>
 
-<h2>6. Security and boundaries</h2>
+<h2>7. Security and boundaries</h2>
 <ul>
 <li>OAuth uses Authorization Code + PKCE S256. Every grant is tied to the FlowBot account that explicitly approved it.</li>
 <li>Bot reads and writes are restricted to bots owned by that account.</li>
