@@ -988,7 +988,7 @@ const DOCS = [
 <h2>3. The required workflow Claude should follow</h2>
 <ol class="steps">
 <li>Call <code>get_flowbot_knowledge</code> first. This returns the documentation index, current block catalog, integration references and generation rules.</li>
-<li>Call <code>get_block_reference</code> and <code>get_workflow_rules</code>. For Shopify, Mini Store or payments, also call <code>get_integration_reference</code> with the matching integration ID.</li>
+<li>Call <code>get_block_reference</code> and <code>get_workflow_rules</code>. For AI Employee, Google Sheets, Shopify, Mini Store or payments, also call <code>get_integration_reference</code> with the matching integration ID.</li>
 <li>Use <code>search_flowbot_docs</code> to find the relevant guide, then <code>get_flowbot_doc</code> to read the complete page.</li>
 <li>When changing an existing bot, call <code>get_bot</code> first and preserve unrelated nodes, settings and valid connections.</li>
 <li>Build the complete graph using exact block types, config fields and zero-based output ports. Connect success and error branches intentionally.</li>
@@ -1002,12 +1002,21 @@ const DOCS = [
 <p>In Simulator, Shopify List Products and Search Products read the last synced cache and return structured WhatsApp-style product-card data. All other Shopify actions are blocked in MCP simulation. Product creation/update, order note updates, order tagging and draft-order creation are live writes when used by an activated flow; never use these actions as tests.</p>
 <p>The native WhatsApp Mini Store is separate from Shopify Admin sync. Free supports 3 products per Store Catalog block; Starter supports 20 and Scale supports 100. Each product can have one image, and multiple Store Catalog blocks share one customer cart. Shopify products are not automatically mirrored into the native Mini Store.</p>\n<p>The <code>ai_shopping_assistant</code> block uses the plan-managed provider (Groq on Free, Sarvam on Starter/Scale) to understand a shopper request, recommend products grounded in configured Store Catalog entries and add selected items to the same cart. It does not check live inventory or invent product details. The <code>ai_takeover</code> block is optional AI-controlled workflow navigation; read its live schema and keep sensitive actions disabled by default. Use <code>get_integration_reference</code> with <code>ai_shopping_assistant</code> or <code>ai_takeover</code> for current setup and limits.</p>
 
-<h2>5. MCP tool names</h2>
+<h2>5. AI Employee and Google Sheets</h2>
+<p>The live catalog includes <code>ai_employee</code>, <code>ai_employee_sarvam</code>, <code>ai_employee_pro</code> and <code>ai_sales_employee</code>. AI Employee uses business instructions, canvas knowledge, indexed PDFs, customer memory, photo reading, scheduler rules and the Google Sheets account connection. Pro and Sales add Learning Center, owner updates, customer recall, learned record fields, booking reminders and incoming invoice/document PDF reading.</p>
+<p>Use <code>list_ai_employees</code> to discover employee blocks, then <code>get_ai_employee_workspace</code> for safe settings, learned fields, open questions, verified answers, daily updates and Sheets connection status. <code>list_ai_employee_records</code> and <code>get_ai_employee_record_history</code> read customer memory and its audit trail. Verified Learning Center answers and Pro daily updates can be managed through the dedicated MCP tools.</p>
+<p><code>google_sheets_action</code> uses the same Google account connected in FlowBot Integrations. It supports spreadsheet and worksheet discovery, reads, writes, appends, row search/update/delete, range clear and worksheet add/delete/rename. Read actual headers and existing rows before writing; search before append to prevent duplicates. Delete/clear actions require explicit confirmation. OAuth tokens are never returned.</p>
+<p>See the complete <a href="/docs/ai-employee">AI Employee guide</a> and the live <code>ai_employee</code> / <code>google_sheets</code> integration references.</p>
+
+<h2>6. MCP tool names</h2>
 <div class="tablewrap"><table>
 <tr><th>Purpose</th><th>Tools</th></tr>
 <tr><td>Bot lifecycle</td><td><code>list_bots</code>, <code>get_bot</code>, <code>create_bot</code>, <code>update_bot</code>, <code>simulate_bot</code></td></tr>
 <tr><td>Block catalog</td><td><code>list_blocks</code>, <code>search_blocks</code>, <code>get_block_details</code>, <code>get_block_reference</code>, <code>get_workflow_rules</code>, <code>list_custom_blocks</code></td></tr>
 <tr><td>Docs and integrations</td><td><code>get_flowbot_knowledge</code>, <code>search_flowbot_docs</code>, <code>get_flowbot_doc</code>, <code>get_integration_reference</code></td></tr>
+<tr><td>AI Employee</td><td><code>list_ai_employees</code>, <code>get_ai_employee_workspace</code>, <code>list_ai_employee_records</code>, <code>get_ai_employee_record_history</code></td></tr>
+<tr><td>Learning Center and Pro updates</td><td><code>save_ai_employee_verified_answer</code>, <code>update_ai_employee_verified_answer</code>, <code>retire_ai_employee_verified_answer</code>, <code>add_ai_employee_daily_update</code>, <code>delete_ai_employee_daily_update</code></td></tr>
+<tr><td>Google Sheets</td><td><code>google_sheets_action</code></td></tr>
 <tr><td>Shopify read-only</td><td><code>list_shopify_stores</code>, <code>search_shopify_products</code></td></tr>
 <tr><td>Graph validation</td><td><code>validate_bot</code></td></tr>
 </table></div>
