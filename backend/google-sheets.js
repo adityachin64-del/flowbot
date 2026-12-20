@@ -2,7 +2,7 @@
 const crypto = require("crypto");
 const store = require("./store");
 
-const SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+const SCOPE = "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly";
 function settings() {
   const clientId = process.env.GOOGLE_SHEETS_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_SHEETS_CLIENT_SECRET;
@@ -136,4 +136,77 @@ async function runAction(userId, config, vars = {}) {
   }
   throw new Error("Choose Add Row, Find Row, Update Row, or Get Rows.");
 }
-module.exports = { begin, callback, status, disconnect, runAction };
+
+async function executeEmployeeAction(userId, action = {}) {
+  const token = await getAccessToken(userId);
+  const name = String(action.action || "").toLowerCase();
+  if (name === "list_spreadsheets") {
+    const q = encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false");
+    const fields = encodeURIComponent("files(id,name,modifiedTime,webViewLink),nextPageToken");
+    const response = await fetch("https://www.googleapis.com/drive/v3/files?q=" + q + "&pageSize=100&orderBy=modifiedTime%20desc&fields=" + fields, { headers: { Authorization: "Bearer " + token } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error?.message || "Unable to list Google spreadsheets.");
+    return { spreadsheets: data.files || [], nextPageToken: data.nextPageToken || null };
+  }
+  const id = spreadsheetId(action.spreadsheetId || action.spreadsheetUrl);
+  const tab = String(action.sheetName || "Sheet1").replace(/'/g, "''");
+  const quoted = "'" + tab + "'";
+  const meta = await sheetsRequest(token, encodeURIComponent(id) + "?includeGridData=false");
+  const sheet = (meta.sheets || []).find((item) => item.properties?.title === tab);
+  const sheetId = sheet?.properties?.sheetId;
+  const batch = (requests) => sheetsRequest(token, encodeURIComponent(id) + ":batchUpdate", { method: "POST", body: JSON.stringify({ requests }) });
+  const range = action.range || quoted + "!A:ZZ";
+  const read = async () => sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(range));
+  if (name === "list_sheets") return { sheets: (meta.sheets || []).map((x) => x.properties) };
+  if (!sheet && name !== "add_sheet") throw new Error("Worksheet not found: " + tab);
+  if (name === "read" || name === "read_range") { const d = await read(); return { range: d.range, values: d.values || [] }; }
+  if (name === "write" || name === "write_range") {
+    if (!Array.isArray(action.values)) throw new Error("Values must be a two-dimensional array.");
+    return sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(action.range || quoted + "!A1") + "?valueInputOption=USER_ENTERED", { method: "PUT", body: JSON.stringify({ values: action.values }) });
+  }
+  if (name === "append_rows") {
+    if (!Array.isArray(action.values) || !action.values.length) throw new Error("Provide rows to append.");
+    return sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(range) + ":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS", { method: "POST", body: JSON.stringify({ values: action.values }) });
+  }
+  if (name === "clear_range") return sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(action.range || range) + ":clear", { method: "POST", body: "{}" });
+  if (name === "add_sheet") {
+    if (!action.newSheetName) throw new Error("Provide a worksheet name.");
+    return batch([{ addSheet: { properties: { title: String(action.newSheetName) } } }]);
+  }
+  if (name === "delete_sheet") return batch([{ deleteSheet: { sheetId } }]);
+  if (name === "rename_sheet") {
+    if (!action.newSheetName) throw new Error("Provide the new worksheet name.");
+    return batch([{ updateSheetProperties: { properties: { sheetId, title: String(action.newSheetName) }, fields: "title" } }]);
+  }
+  if (["find_rows", "update_rows", "delete_rows"].includes(name)) {
+    const d = await read(), rows = d.values || [], headers = rows[0] || [];
+    const col = headers.findIndex((h) => String(h).toLowerCase() === String(action.matchColumn || "").toLowerCase());
+    if (col < 0) throw new Error("Match column was not found.");
+    const matches = [];
+    for (let i = 1; i < rows.length; i++) {
+      const actual = String(rows[i]?.[col] ?? ""), expected = String(action.matchValue ?? "");
+      const ok = action.matchMode === "contains" ? actual.toLowerCase().includes(expected.toLowerCase()) : actual === expected;
+      if (ok) matches.push({ index: i, rowNumber: i + 1, row: rows[i] });
+    }
+    if (name === "find_rows") return { matches: matches.map((m) => ({ rowNumber: m.rowNumber, row: Object.fromEntries(headers.map((h, i) => [h, m.row[i] ?? ""])) }), count: matches.length };
+    if (!matches.length) return { changed: 0 };
+    if (name === "update_rows") {
+      if (!action.values || typeof action.values !== "object" || Array.isArray(action.values)) throw new Error("Provide column values to update.");
+      for (const m of matches) {
+        const next = [...m.row];
+        for (const [key, value] of Object.entries(action.values)) {
+          const i = headers.findIndex((h) => String(h).toLowerCase() === key.toLowerCase());
+          if (i < 0) throw new Error("Unknown column: " + key);
+          next[i] = value;
+        }
+        await sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(quoted + "!A" + m.rowNumber + ":ZZ" + m.rowNumber) + "?valueInputOption=USER_ENTERED", { method: "PUT", body: JSON.stringify({ values: [next] }) });
+      }
+      return { changed: matches.length };
+    }
+    await batch(matches.reverse().map((m) => ({ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: m.index, endIndex: m.index + 1 } } })));
+    return { changed: matches.length };
+  }
+  throw new Error("Unsupported Google Sheets action: " + name);
+}
+
+module.exports = { begin, callback, status, disconnect, runAction, executeEmployeeAction };
