@@ -919,8 +919,8 @@ const DOCS = [
       "<li><strong>AI Employee</strong> (<code>ai_employee</code>): general-purpose business employee with business instructions, customer memory, PDF knowledge, photo understanding, scheduling and connected Google Sheets actions.</li>",
       "<li><strong>Sarvam AI Employee</strong> (<code>ai_employee_sarvam</code>): the same employee workflow using the configured Sarvam provider.</li>",
       "<li><strong>AI Employee Pro</strong> (<code>ai_employee_pro</code>): adds owner-in-the-loop learning, daily owner updates, learned customer-record fields, customer recall, booking reminders and incoming WhatsApp PDF/invoice reading.</li>",
-      "<li><strong>AI Sales Employee</strong> (<code>ai_sales_employee</code>): sales-focused Pro employee for buyer qualification, product recommendations and sales follow-through, while retaining Pro learning, memory, PDF, scheduler and Sheets capabilities.</li>
-<li><strong>Image Reader</strong> (<code>image_reader</code>): a standalone photo-reading block that saves extracted text to a session variable and branches to success or retry/failure handling.</li>",
+      "      "<li><strong>AI Sales Employee</strong> (<code>ai_sales_employee</code>): sales-focused Pro employee for buyer qualification, product recommendations and sales follow-through, while retaining Pro learning, memory, PDF, scheduler and Sheets capabilities.</li>",
+      "<li><strong>Image Reader</strong> (<code>image_reader</code>): a standalone photo-reading block that saves extracted text to a session variable and branches to success or retry/failure handling.</li>",
       "</ul>",
       "<p>These blocks use the FlowBot provider already configured for the account. Do not paste provider API keys into their block configuration. Legacy employee block types remain readable for existing flows.</p>",
       "<h2>Business instructions and canvas knowledge</h2>",
