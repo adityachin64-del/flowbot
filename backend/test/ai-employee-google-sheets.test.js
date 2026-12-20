@@ -842,3 +842,33 @@ test("with no hours to check, the rows are handed over as before", async () => {
   assert.equal(/THE SENTENCE:/.test(readPrompt), false);
   assert.match(readPrompt, /ACTUAL GOOGLE SHEETS READ RESULT/);
 });
+
+test("the first turn of a conversation reads the register too", async () => {
+  // There is no earlier read to repeat on turn one, and the planner answering
+  // with nothing sent out "let me check the register" -- a promise, on the one
+  // turn where the customer asks their actual question.
+  const { calls, replies } = await runTurn("ai_employee_sarvam", "is 31 dec 4pm to 7pm free?", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    readAnswer: "31/12/2026, 16:00 to 19:00, is not available.",
+    envelope: {
+      reply: "Let me check the register for that date and time.",
+      memoryDelta: [], dataAction: null, bookingAction: null, googleSheetsAction: null,
+    },
+    plannerPlan: { reply: "Checking.", action: null },
+  });
+  assert.equal(calls.length, 1, "the register must be read on the first turn as well");
+  assert.equal(calls[0].sheetName, "Bookings");
+  assert.equal(/Let me check the register/.test(replies.join(" ")), false, "the promise must not be what goes out");
+});
+
+test("a sheet that is not a booking register is not read on a hunch", async () => {
+  const { calls } = await runTurn("ai_employee_sarvam", "hello there", {
+    nodeConfig: { context: "Orders live in " + SHEET_URL },
+    sheetValues: [["Order ID", "Customer", "Item"], ["A-1", "Meera", "Chairs"]],
+    envelope: {
+      reply: "Hi!", memoryDelta: [], dataAction: null, bookingAction: null, googleSheetsAction: null,
+    },
+    plannerPlan: { reply: "Nothing to do.", action: null },
+  });
+  assert.equal(calls.length, 0);
+});

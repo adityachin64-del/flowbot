@@ -3033,6 +3033,10 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                 if (shouldPlanSheetsAction && sheetSourcesUnavailable) {
                   throw new Error("The connected Google Sheet could not be looked up just now. Please try again in a moment.");
                 }
+                // Declared out here so the fallback below can see what the inspection
+                // found; it runs after the planner block closes.
+                let inspection = null;
+                let bookingRegister = false;
                 if (shouldPlanSheetsAction) {
                   if (!sheetsAction || proposedActionName === "auto" || !supportedSheetsActions.has(proposedActionName)) {
                     // Reached through a hook like every other outside call on this path, so
@@ -3046,7 +3050,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     // answers the customer. The structure is learned once and kept; live
                     // rows still come from the read itself, so nothing goes stale that
                     // matters.
-                    const inspection = session.aiEmployeeSheetInspection || await inspectSheets(flow.userId, {
+                    inspection = session.aiEmployeeSheetInspection || await inspectSheets(flow.userId, {
                       ...(sheetsAction || {}),
                       spreadsheetUrls: linkedSheetUrls
                     });
@@ -3058,7 +3062,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     // link reads as reference material. The planner was answering
                     // availability from the sheet and then refusing to write to it,
                     // sending the customer off to a booking process that does not exist.
-                    const bookingRegister = (inspection?.spreadsheets || []).some((book) =>
+                    bookingRegister = (inspection?.spreadsheets || []).some((book) =>
                       (book?.sheets || []).some((tab) => {
                         const headers = (tab?.headers || []).map((header) => String(header).toLowerCase());
                         return headers.some((h) => h.includes("date")) && headers.some((h) => h.includes("start")) && headers.some((h) => h.includes("end"));
@@ -3128,6 +3132,19 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                   // and removes the only way the employee can invent a booking.
                   if (!sheetsAction && session.aiEmployeeLastSheetRead) {
                     sheetsAction = { ...session.aiEmployeeLastSheetRead };
+                  } else if (!sheetsAction && bookingRegister) {
+                    // Nothing to fall back on yet: this is the first turn of the
+                    // conversation, so there is no earlier read to repeat. The planner
+                    // still answered with nothing, and the reply that went out was "let me
+                    // check the register" -- a promise, on the one turn where a customer
+                    // asks their actual question. A register is configured and inspected,
+                    // so read it. The worst this costs is a read nobody needed.
+                    const book = (inspection?.spreadsheets || [])[0];
+                    const tab = (book?.sheets || []).find((sheet) => {
+                      const headers = (sheet?.headers || []).map((header) => String(header).toLowerCase());
+                      return headers.some((h) => h.includes("date")) && headers.some((h) => h.includes("start")) && headers.some((h) => h.includes("end"));
+                    });
+                    if (book?.id && tab?.name) sheetsAction = { action: "read", spreadsheetId: book.id, sheetName: tab.name };
                   }
                   if (sheetsAction) {
                     const requestedActionName = String(sheetsAction.action || "").toLowerCase();
