@@ -67,8 +67,8 @@ export default function AIEmployeeGoogleSheetsConnect() {
           <div style={{ fontSize: 13, fontWeight: 800, color: "#0f172a" }}>Google Sheets connection</div>
           <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>
             {status.connected
-              ? "Connected" + (status.account ? " as " + status.account : "") + ". AI Employee can work with your permitted spreadsheets."
-              : "Connect Google to let AI Employee, AI Employee Pro and AI Sales Employee read and manage spreadsheet data."}
+              ? "Connected" + (status.account ? " as " + status.account : "") + ". AI Employee, AI Employee Pro and AI Sales Employee can read and edit your permitted spreadsheets."
+              : "Connect Google to let AI Employee, AI Employee Pro and AI Sales Employee read and edit spreadsheet data."}
           </div>
         </div>
         <button type="button" disabled={busy} onClick={connect}
