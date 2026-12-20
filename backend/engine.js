@@ -3071,7 +3071,18 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                       if (!readAnswer.ok) throw new Error(readAnswer.error || "Could not read the connected Google Sheet.");
                       customerReply = String(readAnswer.text || "").replace(/\x60\x60\x60(?:text)?|\x60\x60\x60/gi, "").trim().slice(0, 1800);
                     } else {
-                      customerReply = String(sheetsAction.successMessage || ("Done. Google Sheets operation completed" + (Number.isFinite(Number(result?.changed)) ? " for " + result.changed + " row(s)." : "."))).slice(0, 3500);
+                      // "Google Sheets operation completed" is a sentence about the
+                      // integration, said to someone who just booked a hall. What was
+                      // written is already known, so say that instead -- composed here
+                      // rather than by the model, because a confirmation is the one reply
+                      // that must not contain anything that was not actually recorded.
+                      const written = [].concat(sheetsAction.values || [])
+                        .filter((row) => row && typeof row === "object" && !Array.isArray(row))
+                        .map((row) => Object.entries(row).filter(([, value]) => String(value ?? "").trim() !== "").map(([column, value]) => column + " " + value).join(", "))
+                        .filter(Boolean);
+                      customerReply = String(sheetsAction.successMessage
+                        || (written.length ? "Done, that is recorded: " + written.join("; ") + "."
+                          : "Done, that is recorded" + (Number.isFinite(Number(result?.changed)) ? " for " + result.changed + " row(s)." : "."))).slice(0, 3500);
                     }
                   }
                 }

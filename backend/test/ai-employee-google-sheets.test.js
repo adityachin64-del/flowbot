@@ -477,3 +477,24 @@ test("a reply with no object in it still fails", () => {
   assert.throws(() => parseModelJson(""));
   assert.throws(() => parseModelJson('{"reply": "truncated mid'));
 });
+
+test("a write confirms what was recorded, not that an integration ran", async () => {
+  // "Done. Google Sheets operation completed." is a sentence about the
+  // integration, said to someone who just booked a hall.
+  const { replies } = await runTurn("ai_employee_sarvam", "yes please book it", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "Booking that now.",
+      memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: {
+        action: "append_rows", spreadsheetId: SHEET_ID, sheetName: "Bookings",
+        values: { "Date": "30/12/2026", "Start Time": "14:00", "End Time": "16:00" },
+      },
+    },
+  });
+  const reply = replies.join(" ");
+  assert.match(reply, /Date 30\/12\/2026/);
+  assert.match(reply, /Start Time 14:00/);
+  assert.match(reply, /End Time 16:00/);
+  assert.equal(/Google Sheets operation completed/.test(reply), false);
+});
