@@ -2766,7 +2766,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                         "Do not create or modify bookings. Return only a concise customer-facing answer; never say the slot is free unless every returned booking row has been checked.",
                         "BUSINESS TIMEZONE: " + businessTimezone,
                         "CUSTOMER REQUEST: " + sheetIntentText,
-                        "RECENT CONVERSATION: " + JSON.stringify((hist || []).slice(-6).map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 500) })),
+                        "RECENT CONVERSATION: " + JSON.stringify((hist || []).slice(-6).map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 500) }))),
                         "ACTUAL GOOGLE SHEETS READ RESULT: " + JSON.stringify(result).slice(0, 18000)
                       ].join("\\n");
                       const availabilityAnswer = await aiReply(
