@@ -3029,7 +3029,13 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                           "A row conflicts only when it is on the same calendar date and existingStart < requestedEnd AND existingEnd > requestedStart.",
                           "A booking ending exactly at the requested start, or starting exactly at the requested end, does not conflict.",
                           "If the register holds no row for the requested date, the whole of that date is free.",
-                          "Do not create or change a booking here. Never call an interval free until every returned row has been checked.",
+                          // Phrased as a capability limit, this came back out of the model as
+                          // one: "I can't create the booking from here, I can only check
+                          // availability." It is a limit on this step, not on the employee,
+                          // and the customer has no reason to hear about either.
+                          "This turn only reads the register, so do not say or imply that a booking has been made.",
+                          "Never tell the customer that you are unable to make bookings, and never send them to another booking process. If the interval is free, say so and offer to book it; the row is written once they confirm.",
+                          "Never call an interval free until every returned row has been checked.",
                           "If the requested interval is ambiguous, or the needed columns are absent, ask one concise clarification instead.",
                         ] : [
                           "Summarise only what answers the question. If many rows match, give the most relevant few rather than all of them.",

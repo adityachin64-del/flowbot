@@ -434,3 +434,21 @@ test("a plan still using the old nested name is accepted rather than wasting a r
   assert.equal(sheetsPlanProblem(plan), "");
   assert.equal(sheetsActionFromPlan(plan.action).action, "read");
 });
+
+test("the read step never tells the customer it cannot make bookings", async () => {
+  // Phrased as a capability limit, the old rule came back out of the model as
+  // one: "I can't create the booking from here, I can only check availability."
+  const { prompts } = await runTurn("ai_employee_sarvam", "book 31 dec 2pm to 4pm", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "Let me check.",
+      memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings" },
+    },
+  });
+  const readPrompt = JSON.stringify(prompts[1]);
+  assert.match(readPrompt, /Never tell the customer that you are unable to make bookings/);
+  assert.match(readPrompt, /offer to book it/);
+  // The phrasing that leaked must not come back.
+  assert.equal(/Do not create or change a booking here/.test(readPrompt), false);
+});
