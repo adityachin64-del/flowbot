@@ -1018,6 +1018,7 @@ const DOCS = [
 <tr><td>Docs and integrations</td><td><code>get_flowbot_knowledge</code>, <code>search_flowbot_docs</code>, <code>get_flowbot_doc</code>, <code>get_integration_reference</code></td></tr>
 <tr><td>AI Employee</td><td><code>list_ai_employees</code>, <code>get_ai_employee_workspace</code>, <code>list_ai_employee_records</code>, <code>get_ai_employee_record_history</code></td></tr>
 <tr><td>Learning Center and Pro updates</td><td><code>save_ai_employee_verified_answer</code>, <code>update_ai_employee_verified_answer</code>, <code>retire_ai_employee_verified_answer</code>, <code>add_ai_employee_daily_update</code>, <code>delete_ai_employee_daily_update</code></td></tr>
+<tr><td>Scheduler bookings</td><td><code>list_ai_employee_bookings</code>, <code>update_ai_employee_booking_status</code></td></tr>
 <tr><td>Google Sheets</td><td><code>google_sheets_action</code></td></tr>
 <tr><td>Shopify read-only</td><td><code>list_shopify_stores</code>, <code>search_shopify_products</code></td></tr>
 <tr><td>Graph validation</td><td><code>validate_bot</code></td></tr>
