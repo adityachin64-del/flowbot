@@ -200,7 +200,7 @@ const SHEETS_PLAN_SCHEMA = {
     action: {
       type: ["object", "null"],
       additionalProperties: false,
-      required: ["name", "spreadsheetId", "sheetName", "range", "matchColumn", "matchValue", "rows"],
+      required: ["name", "spreadsheetId", "sheetName", "range", "matchColumn", "matchValue", "rows", "requestedDate", "requestedStart", "requestedEnd"],
       properties: {
         name: { type: "string", enum: [...supportedSheetsActions] },
         spreadsheetId: { type: "string" },
@@ -208,6 +208,11 @@ const SHEETS_PLAN_SCHEMA = {
         range: { type: ["string", "null"] },
         matchColumn: { type: ["string", "null"] },
         matchValue: { type: ["string", "null"] },
+        // Pulled out of the customer's words, never judged against the register
+        // here: whether those hours are free is worked out from the rows in code.
+        requestedDate: { type: ["string", "null"] },
+        requestedStart: { type: ["string", "null"] },
+        requestedEnd: { type: ["string", "null"] },
         rows: {
           type: ["array", "null"],
           items: {
@@ -259,7 +264,7 @@ function sheetsActionFromPlan(action) {
   const name = canonicalSheetsAction(action.name) || resolveSheetsActionName(action);
   if (!name) return null;
   const built = { action: name };
-  for (const key of ["spreadsheetId", "spreadsheetUrl", "sheetName", "range", "matchColumn", "matchValue", "matchMode", "rowNumber", "newSheetName"]) {
+  for (const key of ["spreadsheetId", "spreadsheetUrl", "sheetName", "range", "matchColumn", "matchValue", "matchMode", "rowNumber", "newSheetName", "requestedDate", "requestedStart", "requestedEnd"]) {
     if (action[key] != null && action[key] !== "") built[key] = action[key];
   }
   if (Array.isArray(action.rows) && action.rows.length) {
@@ -3187,11 +3192,32 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     if (isReadAction) {
                       // Raw JSON was never an answer to put in front of a customer, whatever
                       // was read. The reply is written from the rows, in their own terms.
+                      // The model pulled the hours out of the customer's sentence, which it
+                      // is good at. Whether those hours are free is arithmetic, which it is
+                      // not: it read a 16:00 start as "ending at 4 PM" and sold a slot that
+                      // was already taken. So the comparison happens in code and the answer
+                      // is handed over settled.
+                      const verdict = bookingShaped
+                        ? require("./booking-register").availability(result?.values, {
+                            date: sheetsAction.requestedDate, start: sheetsAction.requestedStart, end: sheetsAction.requestedEnd,
+                          })
+                        : null;
+                      if (bookingShaped) console.warn("AI Employee availability verdict:", JSON.stringify(verdict ? { date: verdict.date, free: verdict.free, clashes: verdict.clashes.length } : null));
                       const readPrompt = [
                         "Answer the customer using ONLY the actual rows returned from the connected Google Sheet below.",
                         "Every turn in this conversation reads the register, so some of them will not be asking about it. When the customer's message is small talk, thanks, a goodbye or anything the rows have no bearing on, simply reply to what they said and leave the rows out of it.",
                         "Never invent rows, values or bookings. If the rows do not contain the answer, say so plainly.",
                         "Reply as a short message to the customer. Never show JSON, ranges, column letters or internal field names.",
+                        ...(verdict ? [
+                          "THE REGISTER HAS ALREADY BEEN CHECKED FOR THESE HOURS AND THE ANSWER BELOW IS SETTLED. State it as it stands. Do not re-compare times yourself, do not re-count the rows, and do not reach a different conclusion from the one given here.",
+                          "REQUESTED: " + verdict.date + " from " + verdict.requested.startClock + " to " + verdict.requested.endClock,
+                          verdict.free
+                            ? "VERDICT: FREE. Nothing on that date overlaps those hours. Say so and offer to book it."
+                            : "VERDICT: NOT FREE. These bookings overlap the requested hours: " + verdict.clashes.map((c) => (c.event || c.name || "Booking") + " " + c.startClock + "-" + c.endClock).join("; ") + ". Say which one clashes.",
+                          verdict.freeWindows.length
+                            ? "STILL OPEN ON THAT DATE: " + verdict.freeWindows.map((w) => w.startClock + "-" + w.endClock).join(", ") + ". Offer these when the requested hours are taken."
+                            : "NOTHING ELSE IS OPEN ON THAT DATE.",
+                        ] : []),
                         ...(bookingShaped ? [
                           "These rows are a booking register. Use the Date, Start Time and End Time columns, or their exact equivalents.",
                           "Interpret every date and time in the business timezone, and resolve an omitted year to the next upcoming occurrence.",

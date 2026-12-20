@@ -754,3 +754,65 @@ test("a conversation inspects the spreadsheet once, not on every turn", async ()
   assert.equal(second.inspections.length, 0, "the second turn already knows the columns");
   assert.equal(second.calls.length, 1, "but still reads the rows, which do change");
 });
+
+// The model extracts the hours a customer asked for. Whether those hours are
+// free is worked out in code and handed to it settled, because it read a 16:00
+// start as "ending at 4 PM" and sold a slot that was already taken.
+
+test("the answer step is handed a verdict, not asked to reach one", async () => {
+  const { prompts } = await runTurn("ai_employee_sarvam", "is 31 dec 4pm to 7pm free", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sheetValues: [
+      ["Name", "Event Name", "Date", "Start Time", "End Time", "Status"],
+      ["Murgi", "Party", "31/12/2026", "16:00", "19:00", "Confirmed"],
+    ],
+    envelope: {
+      reply: "Checking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "auto" },
+    },
+    plannerPlan: { reply: "Checking.", action: {
+      name: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null,
+      matchColumn: null, matchValue: null, rows: null,
+      requestedDate: "31/12/2026", requestedStart: "4pm", requestedEnd: "7pm",
+    } },
+  });
+  const readPrompt = JSON.stringify(prompts[prompts.length - 1]);
+  assert.match(readPrompt, /VERDICT: NOT FREE/);
+  assert.match(readPrompt, /Party 16:00-19:00/);
+  assert.match(readPrompt, /ALREADY BEEN CHECKED/);
+});
+
+test("a free interval is settled the same way", async () => {
+  const { prompts } = await runTurn("ai_employee_sarvam", "is 31 dec 8pm to 10pm free", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sheetValues: [
+      ["Name", "Event Name", "Date", "Start Time", "End Time", "Status"],
+      ["Murgi", "Party", "31/12/2026", "16:00", "19:00", "Confirmed"],
+    ],
+    envelope: {
+      reply: "Checking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "auto" },
+    },
+    plannerPlan: { reply: "Checking.", action: {
+      name: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null,
+      matchColumn: null, matchValue: null, rows: null,
+      requestedDate: "31/12/2026", requestedStart: "20:00", requestedEnd: "22:00",
+    } },
+  });
+  const readPrompt = JSON.stringify(prompts[prompts.length - 1]);
+  assert.match(readPrompt, /VERDICT: FREE/);
+  assert.match(readPrompt, /STILL OPEN ON THAT DATE/);
+});
+
+test("with no hours to check, the rows are handed over as before", async () => {
+  const { prompts } = await runTurn("ai_employee_sarvam", "what is booked on 31 dec", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "Checking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings" },
+    },
+  });
+  const readPrompt = JSON.stringify(prompts[prompts.length - 1]);
+  assert.equal(/VERDICT:/.test(readPrompt), false);
+  assert.match(readPrompt, /ACTUAL GOOGLE SHEETS READ RESULT/);
+});

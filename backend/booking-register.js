@@ -1,0 +1,151 @@
+"use strict";
+
+// Whether a hall is free at a given hour is arithmetic, not judgement.
+//
+// Asked about 4pm-7pm on a date already holding 16:00-19:00, the employee read
+// the 16:00 as "ending at 4 PM" and called the slot free. On another turn it
+// answered with a Corporate Meeting that does not exist. Both are what happens
+// when interval comparison is left to a language model: it is excellent at
+// pulling "30th dec 4pm to 7pm" out of a sentence and unreliable at deciding
+// whether that overlaps a row.
+//
+// So the split is that one. The model extracts what the customer asked for, and
+// everything below decides what the register says about it.
+
+const DAY_OPENS = 9 * 60;   // 09:00
+const DAY_CLOSES = 23 * 60; // 23:00
+
+/** Minutes past midnight, from "14:00", "2:00 PM", "2pm", "2.30pm" or 1430. */
+function toMinutes(value) {
+  const raw = String(value == null ? "" : value).trim().toLowerCase();
+  if (!raw) return null;
+  const match = /^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?$/.exec(raw);
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2] || 0);
+  const suffix = match[3];
+  if (!Number.isFinite(hour) || !Number.isFinite(minute) || minute > 59) return null;
+  if (suffix === "pm" && hour < 12) hour += 12;
+  if (suffix === "am" && hour === 12) hour = 0;
+  // Without am/pm a bare hour is read as the sheet writes it: 24-hour.
+  if (hour > 23) return null;
+  return hour * 60 + minute;
+}
+
+/** "HH:MM" from minutes, for quoting a time back in the shape the sheet uses. */
+function toClock(minutes) {
+  const m = Math.max(0, Math.min(24 * 60, Number(minutes) || 0));
+  return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+}
+
+/** A date key that compares equal across 30/12/2026, 30-12-2026 and 2026-12-30. */
+function dateKey(value) {
+  const raw = String(value == null ? "" : value).trim();
+  if (!raw) return "";
+  const dmy = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/.exec(raw);
+  if (dmy) {
+    const year = dmy[3].length === 2 ? "20" + dmy[3] : dmy[3];
+    return year + "-" + dmy[2].padStart(2, "0") + "-" + dmy[1].padStart(2, "0");
+  }
+  const ymd = /^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/.exec(raw);
+  if (ymd) return ymd[1] + "-" + ymd[2].padStart(2, "0") + "-" + ymd[3].padStart(2, "0");
+  return raw.toLowerCase();
+}
+
+const headerIndex = (headers, ...wanted) => headers.findIndex((header) => {
+  const name = String(header).toLowerCase().trim();
+  return wanted.some((want) => name === want || name.includes(want));
+});
+
+/**
+ * The bookings a sheet read actually contains.
+ *
+ * Rows whose Status is Cancelled are dropped here rather than left for the
+ * caller to remember: those hours are free again, and every caller wants them
+ * gone. A row missing a usable date or times is dropped too — it cannot block
+ * anything, and guessing at what it meant is how a booking gets double sold.
+ */
+function parseBookings(values) {
+  const rows = Array.isArray(values) ? values : [];
+  const headers = (rows[0] || []).map((h) => String(h));
+  const at = {
+    date: headerIndex(headers, "date"),
+    start: headerIndex(headers, "start"),
+    end: headerIndex(headers, "end"),
+    name: headerIndex(headers, "name"),
+    event: headerIndex(headers, "event"),
+    status: headerIndex(headers, "status"),
+  };
+  if (at.date < 0 || at.start < 0 || at.end < 0) return null;
+  const bookings = [];
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i] || [];
+    const status = at.status >= 0 ? String(row[at.status] ?? "").trim().toLowerCase() : "";
+    if (status === "cancelled" || status === "canceled") continue;
+    const start = toMinutes(row[at.start]);
+    const end = toMinutes(row[at.end]);
+    const date = dateKey(row[at.date]);
+    if (!date || start == null || end == null || end <= start) continue;
+    bookings.push({
+      rowNumber: i + 1,
+      date,
+      start,
+      end,
+      name: at.name >= 0 ? String(row[at.name] ?? "").trim() : "",
+      event: at.event >= 0 ? String(row[at.event] ?? "").trim() : "",
+      status: at.status >= 0 ? String(row[at.status] ?? "").trim() : "",
+    });
+  }
+  return bookings;
+}
+
+/** Half-open overlap: a booking ending exactly when another starts is no clash. */
+const overlaps = (a, b) => a.start < b.end && a.end > b.start;
+
+/** The open stretches of one day, given what is already booked on it. */
+function freeWindows(bookings, opens = DAY_OPENS, closes = DAY_CLOSES) {
+  const taken = [...bookings].sort((x, y) => x.start - y.start);
+  const windows = [];
+  let cursor = opens;
+  for (const booking of taken) {
+    if (booking.start > cursor) windows.push({ start: cursor, end: Math.min(booking.start, closes) });
+    cursor = Math.max(cursor, booking.end);
+    if (cursor >= closes) break;
+  }
+  if (cursor < closes) windows.push({ start: cursor, end: closes });
+  return windows.filter((w) => w.end > w.start);
+}
+
+/**
+ * What the register says about one requested interval.
+ *
+ * Returns null when the request cannot be read, so the caller falls back to
+ * asking rather than answering from a half-understood question.
+ */
+function availability(values, request) {
+  const bookings = parseBookings(values);
+  if (!bookings) return null;
+  const date = dateKey(request?.date);
+  const start = toMinutes(request?.start);
+  const end = toMinutes(request?.end);
+  if (!date || start == null || end == null || end <= start) return null;
+
+  const onDate = bookings.filter((booking) => booking.date === date);
+  const clashes = onDate.filter((booking) => overlaps(booking, { start, end }));
+  return {
+    date,
+    requested: { start, end, startClock: toClock(start), endClock: toClock(end) },
+    free: clashes.length === 0,
+    clashes: clashes.map((booking) => ({
+      ...booking, startClock: toClock(booking.start), endClock: toClock(booking.end),
+    })),
+    bookingsOnDate: onDate.map((booking) => ({
+      ...booking, startClock: toClock(booking.start), endClock: toClock(booking.end),
+    })),
+    freeWindows: freeWindows(onDate).map((window) => ({
+      start: window.start, end: window.end, startClock: toClock(window.start), endClock: toClock(window.end),
+    })),
+  };
+}
+
+module.exports = { toMinutes, toClock, dateKey, parseBookings, overlaps, freeWindows, availability, DAY_OPENS, DAY_CLOSES };
