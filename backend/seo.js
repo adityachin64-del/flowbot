@@ -1920,7 +1920,7 @@ const sitemapXml = (extra = []) => {
     ),
     ...extra.map(
       (p) =>
-        `  <url>\n    <loc>${CANONICAL}${p.path}</loc>\n    <lastmod>${LASTMOD}</lastmod>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
+        `  <url>\n    <loc>${CANONICAL}${p.path}</loc>\n    <lastmod>${p.lastmod || LASTMOD}</lastmod>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
     ),
     `  <url>\n    <loc>${CANONICAL}/app</loc>\n    <lastmod>2026-12-04</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.9</priority>\n  </url>`,
   ];
