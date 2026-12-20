@@ -8,6 +8,8 @@ const store = require("../../store");
 const { handleMessage } = require("../../engine");
 const payments = require("../../payments");
 const knowledge = require("./knowledge");
+const googleSheets = require("../../google-sheets");
+const employeeTypes = require("../../ai-employee-types");
 const blockCatalog = require("../../block-catalog");
 const { layout: layoutFlow, completeConnections } = require("../../assistant");
 
@@ -337,6 +339,134 @@ function buildServer(userId) {
           inventoryQuantity: variant.inventoryQuantity
         }))
       })) });
+    } catch (error) { return fail(error.message); }
+  });
+
+
+  async function ownedEmployee(botId, nodeId) {
+    const flow = await store.get(botId);
+    if (!owns(flow, userId)) return { error: "Bot not found." };
+    const node = (flow.nodes || []).find((item) => String(item.id) === String(nodeId) && employeeTypes.isAiEmployee(item.type));
+    if (!node) return { error: "AI Employee block not found." };
+    return { flow, node };
+  }
+
+  server.tool("list_ai_employees", "List AI Employee blocks in the authenticated user's bots.", {}, async () => {
+    try {
+      const { rows } = await store.pool.query("SELECT id,name,nodes FROM flows WHERE user_id=$1 ORDER BY updated_at DESC", [userId]);
+      return result(rows.flatMap((flow) => (Array.isArray(flow.nodes) ? flow.nodes : []).filter((node) => employeeTypes.isAiEmployee(node.type)).map((node) => ({
+        botId: flow.id, botName: flow.name, nodeId: node.id, type: node.type,
+        schedulerEnabled: node.config?.schedulerEnabled === true, imageReading: node.config?.imageReading !== false,
+        pdfReading: ["ai_employee_pro","ai_sales_employee"].includes(node.type) && node.config?.pdfReading !== false,
+        captureEnabled: node.config?.captureEnabled !== false
+      }))));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("get_ai_employee_workspace", "Read safe AI Employee configuration, learned fields, Learning Center questions and answers, Pro daily updates and Google Sheets connection status. Customer record contents are returned only by list_ai_employee_records.", {
+    botId: z.string().min(1).max(64), nodeId: z.string().min(1).max(64)
+  }, async ({ botId, nodeId }) => {
+    try {
+      const owned = await ownedEmployee(botId, nodeId);
+      if (owned.error) return fail(owned.error);
+      const { flow, node } = owned, config = node.config || {};
+      const [settings, fields, questions, verifiedAnswers, updates, sheets] = await Promise.all([
+        store.getAiEmployeeSettings(botId, nodeId), store.listAiEmployeeRecordFields(botId, nodeId, 40),
+        store.listAiEmployeeLearningQuestions(botId, nodeId), store.listAiEmployeeVerifiedKnowledge(botId, nodeId),
+        employeeTypes.isProEmployee(node.type) ? store.listAiEmployeeDailyUpdates(botId, nodeId, { liveOnly: false, limit: 30 }) : Promise.resolve([]),
+        store.pool.query("SELECT email,updated_at FROM google_sheets_connections WHERE user_id=$1", [userId]).catch(() => ({ rows: [] }))
+      ]);
+      return result({
+        bot: { id: flow.id, name: flow.name, active: !!flow.active },
+        employee: { nodeId: node.id, type: node.type, greeting: config.greeting || "", businessInstructions: config.context || "",
+          captureInstructions: config.captureInstructions || "", tone: config.tone || "friendly", captureEnabled: config.captureEnabled !== false,
+          schedulerEnabled: config.schedulerEnabled === true, imageReading: config.imageReading !== false,
+          pdfReading: employeeTypes.isProEmployee(node.type) && config.pdfReading !== false },
+        settings: { tone: settings.tone || "friendly", captureInstructions: settings.captureInstructions || "", enabled: settings.enabled !== false,
+          bookingReminderMinutes: settings.bookingReminderMinutes || 0, learningFollowUpHours: settings.learningFollowUpHours ?? 24,
+          learningOwnerAlerts: settings.learningOwnerAlerts !== false, ownerNumbersConfigured: Array.isArray(settings.learningOwnerNumbers) && settings.learningOwnerNumbers.length > 0 },
+        recordFields: fields, openQuestions: questions, verifiedAnswers, dailyUpdates: updates,
+        googleSheets: { connected: !!sheets.rows.length, account: sheets.rows[0]?.email || null, updatedAt: sheets.rows[0]?.updated_at || null },
+        note: "Customer records are available through list_ai_employee_records. Owner phone numbers, OAuth tokens and provider credentials are not returned."
+      });
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("list_ai_employee_records", "Read customer memory records for one of the authenticated user's AI Employee blocks.", {
+    botId: z.string().min(1).max(64), nodeId: z.string().min(1).max(64), limit: z.number().int().min(1).max(200).optional(), contact: z.string().max(200).optional()
+  }, async ({ botId, nodeId, limit = 50, contact }) => {
+    try {
+      const owned = await ownedEmployee(botId, nodeId); if (owned.error) return fail(owned.error);
+      const rows = await store.listAiEmployeeRecords(botId, nodeId, limit, contact || null);
+      const sensitive = /(password|passcode|secret|token|api.?key|card.?number|cvv|otp|bank.?account)/i;
+      return result(rows.map((row) => ({ ...row, data: Object.fromEntries(Object.entries(row.data || {}).filter(([key]) => !sensitive.test(key))) })));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("get_ai_employee_record_history", "Read change history for one customer record belonging to the authenticated user's AI Employee block.", {
+    botId: z.string().min(1).max(64), nodeId: z.string().min(1).max(64), recordId: z.string().min(1).max(64)
+  }, async ({ botId, nodeId, recordId }) => {
+    try {
+      const owned = await ownedEmployee(botId, nodeId); if (owned.error) return fail(owned.error);
+      const rows = await store.getAiEmployeeRecordHistory(botId, nodeId, recordId);
+      const sensitive = /(password|passcode|secret|token|api.?key|card.?number|cvv|otp|bank.?account)/i;
+      const safe = (value) => value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => !sensitive.test(key))) : value;
+      return result(rows.map((row) => ({ ...row, old_data: safe(row.old_data), new_data: safe(row.new_data) })));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("save_ai_employee_verified_answer", "Save an owner-verified question and answer in an AI Employee Learning Center. This does not send a customer message.", {
+    botId: z.string().min(1).max(64), nodeId: z.string().min(1).max(64), question: z.string().min(1).max(1200), answer: z.string().min(1).max(6000)
+  }, async ({ botId, nodeId, question, answer }) => {
+    try { const owned = await ownedEmployee(botId, nodeId); if (owned.error) return fail(owned.error);
+      return result(await store.addAiEmployeeVerifiedKnowledge(botId, nodeId, question, answer));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("update_ai_employee_verified_answer", "Edit an active verified answer in an AI Employee Learning Center.", {
+    botId: z.string().min(1).max(64), nodeId: z.string().min(1).max(64), knowledgeId: z.string().min(1).max(64), answer: z.string().min(1).max(6000)
+  }, async ({ botId, nodeId, knowledgeId, answer }) => {
+    try { const owned = await ownedEmployee(botId, nodeId); if (owned.error) return fail(owned.error);
+      return result(await store.updateAiEmployeeVerifiedKnowledge(botId, nodeId, knowledgeId, answer));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("retire_ai_employee_verified_answer", "Retire an active verified answer from an AI Employee Learning Center.", {
+    botId: z.string().min(1).max(64), nodeId: z.string().min(1).max(64), knowledgeId: z.string().min(1).max(64)
+  }, async ({ botId, nodeId, knowledgeId }) => {
+    try { const owned = await ownedEmployee(botId, nodeId); if (owned.error) return fail(owned.error);
+      return result({ retired: await store.retireAiEmployeeVerifiedKnowledge(botId, nodeId, knowledgeId) });
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("add_ai_employee_daily_update", "Add an owner update for AI Employee Pro or AI Sales Employee. hours=0 pins it until manually deleted.", {
+    botId: z.string().min(1).max(64), nodeId: z.string().min(1).max(64), body: z.string().min(1).max(600), hours: z.number().int().min(0).max(720).optional()
+  }, async ({ botId, nodeId, body, hours = 24 }) => {
+    try { const owned = await ownedEmployee(botId, nodeId); if (owned.error) return fail(owned.error);
+      if (!employeeTypes.isProEmployee(owned.node.type)) return fail("Daily owner updates require AI Employee Pro or AI Sales Employee.");
+      return result(await store.addAiEmployeeDailyUpdate(botId, nodeId, body, { source: "mcp", hours }));
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("delete_ai_employee_daily_update", "Delete one owner-created daily update from AI Employee Pro or AI Sales Employee.", {
+    botId: z.string().min(1).max(64), nodeId: z.string().min(1).max(64), updateId: z.string().min(1).max(64)
+  }, async ({ botId, nodeId, updateId }) => {
+    try { const owned = await ownedEmployee(botId, nodeId); if (owned.error) return fail(owned.error);
+      if (!employeeTypes.isProEmployee(owned.node.type)) return fail("Daily owner updates require AI Employee Pro or AI Sales Employee.");
+      return result({ deleted: await store.deleteAiEmployeeDailyUpdate(botId, nodeId, updateId) });
+    } catch (error) { return fail(error.message); }
+  });
+
+  server.tool("google_sheets_action", "Use the authenticated user's connected Google Sheets account. Supports spreadsheet/sheet discovery, reads, writes, append, row search/update/delete, range clear and sheet add/delete/rename. For delete_sheet, delete_row, delete_rows or clear_range, confirmation must be exactly: I confirm this destructive Google Sheets change.", {
+    action: z.record(z.any()), confirmation: z.string().optional()
+  }, async ({ action, confirmation }) => {
+    try {
+      const name = String(action?.action || "").toLowerCase();
+      const allowed = ["list_spreadsheets","list_sheets","read","read_range","write","write_range","append_rows","find_rows","update_rows","delete_rows","delete_row","clear_range","add_sheet","delete_sheet","rename_sheet"];
+      if (!allowed.includes(name)) return fail("Unsupported Google Sheets action. Supported actions: " + allowed.join(", "));
+      if (["delete_sheet","delete_row","delete_rows","clear_range"].includes(name) && confirmation !== "I confirm this destructive Google Sheets change")
+        return fail("This action can delete or clear data. Ask the owner for explicit confirmation, then repeat with the exact confirmation phrase.");
+      return result(await googleSheets.executeEmployeeAction(userId, action));
     } catch (error) { return fail(error.message); }
   });
 
