@@ -42,6 +42,7 @@ FlowBot owns the Sidekick launcher, chat panel and authenticated Vercel API gate
 - AI Employee types are ai_employee, ai_employee_sarvam, ai_employee_pro and ai_sales_employee; Pro/Sales add owner learning, daily updates, customer recall, booking reminders and incoming invoice/document PDF reading.
 - AI Employee uses the FlowBot account's connected Google Sheets connection. It inspects actual worksheet names, headers and rows; searches before appending; updates clear matches; and does not write on ordinary greetings or information questions.
 - MCP tools can inspect employee workspaces, customer records/history and verified answers, manage verified knowledge and Pro daily updates, and run Google Sheets actions. Destructive Sheets actions require explicit confirmation.
+- Employee MCP tool names: `list_ai_employees`, `get_ai_employee_workspace`, `list_ai_employee_records`, `get_ai_employee_record_history`, `save_ai_employee_verified_answer`, `update_ai_employee_verified_answer`, `retire_ai_employee_verified_answer`, `add_ai_employee_daily_update` and `delete_ai_employee_daily_update`. Google Sheets uses `google_sheets_action`.
 - FlowBot currently supports WhatsApp providers Meta Cloud API, Twilio, Green API, Whapi.cloud and Whinta. Instagram automation is not currently available as a FlowBot channel/MCP integration.
 
 ## Safety and permissions
