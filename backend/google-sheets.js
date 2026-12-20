@@ -142,9 +142,9 @@ function findSpreadsheetReferences(...sources) {
   const visit = (value, depth = 0) => {
     if (depth > 8 || value == null) return;
     if (typeof value === "string") {
-      const matches = value.match(/https?:\\/\\/docs\\.google\\.com\\/spreadsheets\\/d\\/[a-zA-Z0-9_-]+(?:\\/[^\\s<>"']*)?/g) || [];
+      const matches = value.match(/https?:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9_-]+(?:\/[^\s<>"']*)?/g) || [];
       for (const raw of matches) {
-        const clean = raw.replace(/[),.;!?\\]}]+$/, "");
+        const clean = raw.replace(/[),.;!?}\]]+$/, "");
         try {
           const id = spreadsheetId(clean);
           found.add("https://docs.google.com/spreadsheets/d/" + id + "/edit");
