@@ -50,7 +50,7 @@ MCP tool discovery is live. Start with `get_flowbot_knowledge` to receive the cu
 
 Read the AI Employee guide at https://flochatbot.com/docs/ai-employee and call get_integration_reference with ai_employee or google_sheets before designing these workflows.
 
-- Exact block types: ai_employee, ai_employee_sarvam, ai_employee_pro and ai_sales_employee. Their config schemas are returned by get_block_details; do not invent fields.
+- Exact employee block types: ai_employee, ai_employee_sarvam, ai_employee_pro and ai_sales_employee. The standalone photo-reading block is image_reader. Their config schemas are returned by get_block_details; do not invent fields.
 - AI Employee uses business instructions, indexed PDF knowledge, customer memory, photo reading, scheduler rules and the Google Sheets connection already linked to the authenticated FlowBot account.
 - Pro and Sales add owner-in-the-loop learning, daily updates, customer recall, learned record fields, booking reminders and incoming invoice/document PDF reading.
 - Google Sheets connection is per FlowBot account, shared by employee blocks. Use google_sheets_action for spreadsheet/sheet discovery and supported read/write operations. Search existing rows before appending; use actual headers; never invent customer data.
