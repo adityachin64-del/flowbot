@@ -28,6 +28,7 @@ async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [
   sheetValues = [["Date", "Start Time", "End Time"], ["30/12/2026", "14:00", "15:00"]], sessionExtra = null,
   plannerPlan = { reply: "Checking the register.", action: { name: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null, matchColumn: null, matchValue: null, rows: null } } } = {}) {
   const calls = [];
+  const inspections = [];
   const flow = {
     id: "flow-1",
     userId: "owner-1",
@@ -47,10 +48,13 @@ async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [
       if (sourcesThrow) throw Object.assign(new Error("remaining connection slots are reserved"), { code: "53300" });
       return findSpreadsheetReferences(flow.nodes, [], [], [], pdfChunks);
     },
-    inspectAiEmployeeGoogleSheets: async () => ({
+    inspectAiEmployeeGoogleSheets: async () => {
+      inspections.push(1);
+      return {
       spreadsheets: [{ id: SHEET_ID, name: "Sheet_sample", url: SHEET_URL,
         sheets: [{ name: "Bookings", headers: sheetValues[0] || [], sampleRows: sheetValues.slice(1) }] }],
-    }),
+      };
+    },
     executeAiEmployeeGoogleSheetsAction: async (action) => {
       calls.push(action);
       return { range: "'Bookings'!A1:C3", values: sheetValues };
@@ -75,7 +79,7 @@ async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [
   };
   try {
     const replies = await handleMessage(flow, message, session, undefined, false, hooks);
-    return { calls, replies, prompts, session };
+    return { calls, replies, prompts, session, inspections };
   } finally {
     global.fetch = originalFetch;
     if (originalKey === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = originalKey;
@@ -721,4 +725,32 @@ test("an append still builds rows, not a mapping", () => {
   });
   assert.deepEqual(action.values, [{ Name: "Rohan", Date: "31/12/2026" }]);
   assert.deepEqual(appendRowsFrom(action.values, ["Name", "Event Name", "Date"]), [["Rohan", "", "31/12/2026"]]);
+});
+
+test("a conversation inspects the spreadsheet once, not on every turn", async () => {
+  // Columns do not change between two messages, and re-reading them cost a
+  // metadata call plus a header read per worksheet on top of the real read.
+  const first = await runTurn("ai_employee_sarvam", "is 30 dec free", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "Checking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "auto" },
+    },
+  });
+  assert.equal(first.inspections.length, 1, "the first turn has to look");
+  assert.ok(first.session.aiEmployeeSheetInspection, "and remember what it found");
+
+  const second = await runTurn("ai_employee_sarvam", "what about 8pm", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    sessionExtra: {
+      aiEmployeeSheetRegisterTouched: true,
+      aiEmployeeSheetInspection: first.session.aiEmployeeSheetInspection,
+    },
+    envelope: {
+      reply: "Checking.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "auto" },
+    },
+  });
+  assert.equal(second.inspections.length, 0, "the second turn already knows the columns");
+  assert.equal(second.calls.length, 1, "but still reads the rows, which do change");
 });

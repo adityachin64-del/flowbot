@@ -3043,10 +3043,18 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     // the planner can be exercised without a Google account behind it.
                     const inspectSheets = hooks?.inspectAiEmployeeGoogleSheets
                       || ((userId, request) => require("./google-sheets").inspectEmployeeSheets(userId, request));
-                    const inspection = await inspectSheets(flow.userId, {
+                    // Inspection exists to find out what spreadsheets the owner has and what
+                    // columns they hold. Those do not change between two messages of one
+                    // conversation, and re-reading them every turn cost a metadata call
+                    // plus a header read per worksheet on top of the read that actually
+                    // answers the customer. The structure is learned once and kept; live
+                    // rows still come from the read itself, so nothing goes stale that
+                    // matters.
+                    const inspection = session.aiEmployeeSheetInspection || await inspectSheets(flow.userId, {
                       ...(sheetsAction || {}),
                       spreadsheetUrls: linkedSheetUrls
                     });
+                    if (!session.aiEmployeeSheetInspection && inspection?.spreadsheets?.length) session.aiEmployeeSheetInspection = inspection;
                     // A worksheet with a date and a start and end time is a booking
                     // register, and an owner who linked one into the block configured it
                     // to be used. Saying so matters: the stock block instructions tell the
