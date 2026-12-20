@@ -188,7 +188,7 @@ async function executeEmployeeAction(userId, action = {}) {
       const ok = action.matchMode === "contains" ? actual.toLowerCase().includes(expected.toLowerCase()) : actual === expected;
       if (ok) matches.push({ index: i, rowNumber: i + 1, row: rows[i] });
     }
-    if (name === "find_rows") return { matches: matches.map((m) => ({ rowNumber: m.rowNumber, row: Object.fromEntries(headers.map((h, i) => [h, m.row[i] ?? ""])) }), count: matches.length };
+    if (name === "find_rows") return { matches: matches.map((m) => ({ rowNumber: m.rowNumber, row: Object.fromEntries(headers.map((h, i) => [h, m.row[i] ?? ""])) })), count: matches.length };
     if (!matches.length) return { changed: 0 };
     if (name === "update_rows") {
       if (!action.values || typeof action.values !== "object" || Array.isArray(action.values)) throw new Error("Provide column values to update.");
