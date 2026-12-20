@@ -1,23 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
 
-const BOOKING_RULES = `Appointment availability rules:
-- Before confirming a requested time, read the Date, Start Time and End Time columns in the Bookings tab.
-- Check rows for the requested date.
-- A conflict exists when an existing start time is earlier than the requested end time AND the existing end time is later than the requested start time.
-- If a conflict exists, do not confirm that time; suggest another available slot.
-- Recheck availability immediately before writing.
-- Only use the three available columns: Date, Start Time and End Time.
-- Do not claim a booking is confirmed unless the time has been successfully recorded.
-- Use the business timezone and the appointment duration agreed with the customer.`;
-
 export default function AIEmployeeGoogleSheetsConnect() {
   const [status, setStatus] = useState({ connected: false });
   const [busy, setBusy] = useState(false);
-  const [templateBusy, setTemplateBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [template, setTemplate] = useState(null);
-  const [rulesCopied, setRulesCopied] = useState(false);
 
   const loadStatus = useCallback(async () => {
     try { setStatus(await api.googleSheetsStatus()); }
@@ -40,23 +27,6 @@ export default function AIEmployeeGoogleSheetsConnect() {
     } catch (error) {
       setMessage(error.message || "Could not connect Google Sheets.");
       setBusy(false);
-    }
-  };
-
-  const createTemplate = async () => {
-    setTemplateBusy(true); setMessage("");
-    try { setTemplate(await api.createAppointmentBookingSheetTemplate()); }
-    catch (error) { setMessage(error.message || "Could not create the booking template."); }
-    finally { setTemplateBusy(false); }
-  };
-
-  const copyBookingRules = async () => {
-    try {
-      await navigator.clipboard.writeText(BOOKING_RULES);
-      setRulesCopied(true);
-      window.setTimeout(() => setRulesCopied(false), 1800);
-    } catch {
-      setMessage("Could not copy the booking rules. Please try again.");
     }
   };
 
