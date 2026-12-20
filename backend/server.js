@@ -1303,7 +1303,7 @@ app.delete("/api/shopify/:shop", auth.requireAuth, requirePlanFeature("Shopify i
 /* ------------------- Google Sheets integration ------------------- */
 app.get("/api/integrations/google-sheets/connect", auth.requireAuth, wrap(googleSheets.begin));
 app.get("/api/integrations/google-sheets/callback", wrap(googleSheets.callback));
-app.get("/api/integrations/google-sheets/status", auth.requireAuth, wrap(googleSheets.status));
+app.get("/api/integrations/google-sheets/status", auth.requireAuth, wrap(googleSheets.status));\napp.post("/api/integrations/google-sheets/templates/appointment-bookings", auth.requireAuth, wrap(async (req, res) => res.status(201).json(await googleSheets.createAppointmentBookingTemplate(req.user.id))));
 app.delete("/api/integrations/google-sheets", auth.requireAuth, wrap(googleSheets.disconnect));
 
 /* ------------------- Auth ------------------- */
