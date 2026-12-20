@@ -34,6 +34,7 @@ const page = {
   h1: "Google Search SEO in 2026: what changed, what did not, and what FlowBot is doing",
   priority: "0.9",
   changefreq: "monthly",
+  lastmod: "2026-12-20",
   body: `${CSS}<article class="search-guide">
 <header class="hero"><div class="eyebrow">FLOWBOT SEARCH RESEARCH · CHECKED 20 DECEMBER 2026</div><h1>Google Search SEO in 2026: what changed, what did not, and what FlowBot is doing</h1><p class="dek">A practical reading of Google's latest public guidance, checked against reporting from search journalists. The goal is not to chase an “AI SEO hack”; it is to make every FlowBot page answer a real customer question with accurate product facts and useful evidence.</p></header>
 
