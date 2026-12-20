@@ -544,16 +544,41 @@ test("a follow-up with no keywords still reaches the register once it is in play
   assert.equal(calls.length, 1, "a register conversation must re-read rather than answer from memory");
 });
 
-test("a conversation that never touched a register is left alone", async () => {
-  // Without the flag, an ordinary message must not start calling Google.
-  const { calls } = await runTurn("ai_employee_sarvam", "check for 4pm-6pm", {
-    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+test("an employee with no sheet configured never calls Google", () => {
+  // The keyword list is gone, so the thing that decides whether a turn reaches a
+  // spreadsheet is whether the owner configured one. With none, nothing is
+  // looked up however the message is worded.
+  return runTurn("ai_employee_sarvam", "please cancel the booking under Kabir", {
+    nodeConfig: { context: "A support assistant with no spreadsheet." },
     envelope: {
       reply: "Sure.", memoryDelta: [], dataAction: null, bookingAction: null,
       googleSheetsAction: null,
     },
+  }).then(({ calls, inspections }) => {
+    assert.equal(calls.length, 0);
+    assert.equal(inspections.length, 0);
   });
-  assert.equal(calls.length, 0);
+});
+
+test("a cancellation reaches the sheet even though no keyword list would have let it", async () => {
+  // "cancel" was never in the list, and "booking" never matched the word "book".
+  // This turn used to be told its booking showed Cancelled while the register
+  // still said Confirmed.
+  const { calls } = await runTurn("ai_employee_sarvam", "please cancel the booking under Kabir", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "One moment.", memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: null,
+    },
+    plannerPlan: { reply: "Cancelling.", action: {
+      name: "update_rows", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null,
+      matchColumn: "Name", matchValue: "Kabir", rows: [[{ column: "Status", value: "Cancelled" }]],
+      requestedDate: null, requestedStart: null, requestedEnd: null,
+    } },
+  });
+  assert.equal(calls.length, 1, "the cancellation must reach the sheet");
+  assert.equal(calls[0].action, "update_rows");
+  assert.deepEqual(calls[0].values, { Status: "Cancelled" });
 });
 
 // A customer was told "your booking is saved" on a turn that wrote nothing. The

@@ -2992,28 +2992,20 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
             if (!dryRun && hooks?.executeAiEmployeeGoogleSheetsAction) {
               try {
                 const sheetIntentText = String(employeeText || t || "");
-                const possibleRecordUpdate = /\b(add|update|change|edit|delete|remove|save|record|enter|log|register|book|order|purchase|enquiry|inquiry|lead|prospect|customer|client|name|phone|mobile|email|address|company|business|quantity|budget|payment|delivery|appointment|meeting|interested|requirement|requested|contact|website|url|quote|feedback|ticket|want|need|looking|availability|available|free|occupied|vacant|slot|hall|venue)\b/i.test(sheetIntentText) ||
-                  /\b(i am|i'm|this is|my name|my number|my email|our company|we are)\b/i.test(sheetIntentText) ||
-                  /(?:\+?\d[\d ().-]{7,}\d|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i.test(sheetIntentText);
                 let sheetsAction = envelope.googleSheetsAction;
                 let sheetWriteSucceeded = false;
-                // The owner's configured sheet has to be discoverable on the turn the
-                // employee actually asks for it. Keying discovery off the keyword list
-                // alone missed every turn where the employee itself set googleSheetsAction
-                // -- "auto" is exactly what the brain prompt tells it to send for an
-                // availability or booking request -- while the customer's own wording
-                // carried no keyword. An empty link list is not a harmless miss either:
-                // inspectEmployeeSheets treats it as "nothing configured" and falls back to
-                // enumerating the owner's whole Drive, which is both slow and the opposite
-                // of the prompt's instruction not to switch to unrelated spreadsheets.
-                // The session flag belongs here too: a conversation already working the
-                // register must look its links up again, or the turn that most needs a
-                // re-read is the one that cannot find a sheet to read.
-                const sheetsTurnPossible = possibleRecordUpdate || !!sheetsAction || !!envelope.bookingAction
-                  || session.aiEmployeeSheetRegisterTouched === true;
+                // There is no keyword list here any more. "cancel" was never on it, and
+                // neither was "booking" in any form the word actually takes, so a customer
+                // asking to cancel never reached the sheet and was told their booking read
+                // as Cancelled while the register still said Confirmed. Before that the
+                // same list missed "check for 4pm-6pm" and "check again". Guessing from a
+                // customer's vocabulary whether a turn concerns the owner's spreadsheet
+                // has failed every time it has been asked to, so an owner who configured a
+                // sheet gets it looked up, and the planner decides what the turn needs --
+                // it is the one part of this with the whole conversation in front of it.
                 let linkedSheetUrls = [];
                 let sheetSourcesUnavailable = false;
-                if (sheetsTurnPossible && hooks?.getAiEmployeeGoogleSheetsSources) {
+                if (hooks?.getAiEmployeeGoogleSheetsSources) {
                   try {
                     linkedSheetUrls = await hooks.getAiEmployeeGoogleSheetsSources(cur.id);
                   } catch (lookupError) {
@@ -3035,8 +3027,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                 // -- and that reply named only the booking that clashed. It told a customer
                 // a slot was free while a second booking sat unread in the register, then
                 // said it had checked. Availability is not answerable from memory.
-                const registerConversation = session.aiEmployeeSheetRegisterTouched === true && linkedSheetUrls.length > 0;
-                const shouldPlanSheetsAction = !!sheetsAction || registerConversation || (possibleRecordUpdate && linkedSheetUrls.length > 0) || (!!envelope.bookingAction && linkedSheetUrls.length > 0);
+                const shouldPlanSheetsAction = linkedSheetUrls.length > 0 || !!sheetsAction;
                 if (!sheetsAction && envelope.bookingAction && linkedSheetUrls.length > 0) sheetsAction = { action: "auto" };
                 if (envelope.bookingAction && linkedSheetUrls.length > 0) sheetBookingOwnsBooking = true;
                 if (shouldPlanSheetsAction && sheetSourcesUnavailable) {
