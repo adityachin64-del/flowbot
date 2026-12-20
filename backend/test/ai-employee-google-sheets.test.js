@@ -9,7 +9,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { handleMessage, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions } = require("../engine");
-const { findSpreadsheetReferences, appendRowsFrom, matchColumnOutcome } = require("../google-sheets");
+const { findSpreadsheetReferences, appendRowsFrom, matchColumnOutcome, appendPayloadFrom } = require("../google-sheets");
 const { AI_EMPLOYEE_TYPES } = require("../ai-employee-types");
 
 const SHEET_URL = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_ABC/edit#gid=0";
@@ -328,4 +328,32 @@ test("the column is found despite casing and stray spacing", () => {
   assert.equal(matchColumnOutcome(BOOKING_COLUMNS, "date", "find_rows").index, 0);
   assert.equal(matchColumnOutcome(BOOKING_COLUMNS, "  START TIME ", "find_rows").index, 1);
   assert.equal(matchColumnOutcome([" Date ", "Start Time"], "Date", "update_rows").index, 0);
+});
+
+// "values" is this path's name for the row data and "fields" is what the Sheets
+// flow blocks call it. A planner writing a booking reaches just as readily for
+// "row" or "record", and the append then found nothing to write.
+
+test("the row data is found under whichever key the planner used", () => {
+  const booking = { Date: "30/12/2026", "Start Time": "14:00", "End Time": "16:00" };
+  for (const key of ["values", "fields", "row", "record", "data"]) {
+    assert.deepEqual(appendPayloadFrom({ sheetName: "Bookings", [key]: booking }), booking, key);
+  }
+  assert.deepEqual(appendPayloadFrom({ rows: [booking] }), [booking]);
+  assert.deepEqual(appendPayloadFrom({ values: [["a"]] }), [["a"]]);
+});
+
+test("values wins when more than one key carries data", () => {
+  assert.deepEqual(appendPayloadFrom({ values: [["kept"]], row: { Date: "ignored" } }), [["kept"]]);
+});
+
+test("an action carrying no data at all still finds nothing", () => {
+  assert.equal(appendPayloadFrom({ spreadsheetId: "abc", sheetName: "Bookings" }), undefined);
+  assert.equal(appendPayloadFrom({}), undefined);
+  assert.equal(appendPayloadFrom(null), undefined);
+});
+
+test("a booking under an alternate key still orders against the real columns", () => {
+  const action = { sheetName: "Bookings", row: { "Date": "30/12/2026", "Start Time": "14:00", "End Time": "16:00" } };
+  assert.deepEqual(appendRowsFrom(appendPayloadFrom(action), BOOKING_COLUMNS), [["30/12/2026", "14:00", "16:00"]]);
 });

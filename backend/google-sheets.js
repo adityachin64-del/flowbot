@@ -200,6 +200,16 @@ async function inspectEmployeeSheets(userId, action = {}) {
   return { spreadsheets: inspected };
 }
 
+// Which key the row data arrives under is not settled either. "values" is this
+// path's name for it and "fields" is what the Sheets flow blocks call it, but a
+// planner describing a booking reaches just as readily for "row" or "record".
+// The names below all mean the same thing: here is the data to write.
+const APPEND_PAYLOAD_KEYS = ["values", "fields", "row", "rows", "record", "records", "data", "entries", "items"];
+const appendPayloadFrom = (action) => {
+  for (const key of APPEND_PAYLOAD_KEYS) if (action?.[key] != null) return action[key];
+  return undefined;
+};
+
 /**
  * Where the match column sits, or what to do when it is nowhere.
  *
@@ -298,7 +308,7 @@ async function executeEmployeeAction(userId, action = {}) {
     return sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(action.range || quoted + "!A1") + "?valueInputOption=USER_ENTERED", { method: "PUT", body: JSON.stringify({ values: action.values }) });
   }
   if (name === "append_rows") {
-    const supplied = action.values != null ? action.values : action.fields;
+    const supplied = appendPayloadFrom(action);
     let rows = appendRowsFrom(supplied, null);
     if (rows === null) {
       const headerData = await sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent("'" + tab + "'!1:1"));
@@ -353,4 +363,4 @@ async function executeEmployeeAction(userId, action = {}) {
   throw new Error("Unsupported Google Sheets action: " + name);
 }
 
-module.exports = { begin, callback, status, disconnect, runAction, executeEmployeeAction, inspectEmployeeSheets, findSpreadsheetReferences, appendRowsFrom, matchColumnOutcome };
+module.exports = { begin, callback, status, disconnect, runAction, executeEmployeeAction, inspectEmployeeSheets, findSpreadsheetReferences, appendRowsFrom, matchColumnOutcome, appendPayloadFrom };

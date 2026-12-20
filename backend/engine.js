@@ -2859,6 +2859,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                         spreadsheetId: String(sheetsAction.spreadsheetId || sheetsAction.spreadsheetUrl || "").slice(0, 70),
                         sheetName: String(sheetsAction.sheetName || "").slice(0, 40),
                         matchColumn: String(sheetsAction.matchColumn ?? "").slice(0, 40),
+                        keys: Object.keys(sheetsAction).slice(0, 12),
                         discoveredLinks: linkedSheetUrls.length,
                         error: String(actionError?.message || "").slice(0, 140),
                       }).slice(0, 400));
