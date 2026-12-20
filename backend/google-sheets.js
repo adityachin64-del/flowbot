@@ -137,39 +137,13 @@ async function runAction(userId, config, vars = {}) {
   throw new Error("Choose Add Row, Find Row, Update Row, or Get Rows.");
 }
 
-function findSpreadsheetReferences(...sources) {
-  const found = new Set();
-  const visit = (value, depth = 0) => {
-    if (depth > 8 || value == null) return;
-    if (typeof value === "string") {
-      const matches = value.match(/https?:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9_-]+(?:\/[^\s<>"']*)?/g) || [];
-      for (const raw of matches) {
-        const clean = raw.replace(/[),.;!?}\]]+$/, "");
-        try {
-          const id = spreadsheetId(clean);
-          found.add("https://docs.google.com/spreadsheets/d/" + id + "/edit");
-        } catch {}
-      }
-      return;
-    }
-    if (Array.isArray(value)) { for (const item of value) visit(item, depth + 1); return; }
-    if (typeof value === "object") for (const item of Object.values(value)) visit(item, depth + 1);
-  };
-  for (const source of sources) visit(source);
-  return [...found].slice(0, 8);
-}
-
 async function inspectEmployeeSheets(userId, action = {}) {
   const token = await getAccessToken(userId);
   let files = [];
-  const suppliedUrls = Array.isArray(action.spreadsheetUrls) ? action.spreadsheetUrls : [];
-  const directValues = [...suppliedUrls, action.spreadsheetId, action.spreadsheetUrl].filter(Boolean);
-  if (directValues.length) {
-    const ids = [...new Set(directValues.map(spreadsheetId))].slice(0, 8);
-    files = await Promise.all(ids.map(async (id) => {
-      const meta = await sheetsRequest(token, encodeURIComponent(id) + "?includeGridData=false");
-      return { id, name: meta.properties?.title || "Selected spreadsheet", webViewLink: "https://docs.google.com/spreadsheets/d/" + id + "/edit", sheets: meta.sheets || [] };
-    }));
+  if (action.spreadsheetId || action.spreadsheetUrl) {
+    const id = spreadsheetId(action.spreadsheetId || action.spreadsheetUrl);
+    const meta = await sheetsRequest(token, encodeURIComponent(id) + "?includeGridData=false");
+    files = [{ id, name: meta.properties?.title || "Selected spreadsheet", webViewLink: "https://docs.google.com/spreadsheets/d/" + id + "/edit", sheets: meta.sheets || [] }];
   } else {
     const q = encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false");
     const fields = encodeURIComponent("files(id,name,webViewLink,modifiedTime),nextPageToken");
@@ -270,4 +244,4 @@ async function executeEmployeeAction(userId, action = {}) {
   throw new Error("Unsupported Google Sheets action: " + name);
 }
 
-module.exports = { begin, callback, status, disconnect, runAction, executeEmployeeAction, inspectEmployeeSheets, findSpreadsheetReferences };
+module.exports = { begin, callback, status, disconnect, runAction, executeEmployeeAction, inspectEmployeeSheets };

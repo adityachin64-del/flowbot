@@ -487,24 +487,6 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     return googleSheets.runAction(flow.userId, config, vars);
   };
   hooks.executeAiEmployeeGoogleSheetsAction = async (action) => googleSheets.executeEmployeeAction(flow.userId, action);
-  hooks.getAiEmployeeGoogleSheetsSources = async (nodeId) => {
-    const result = await store.pool.query(
-      "SELECT document_manifest FROM ai_employee_documents WHERE bot_id=$1 AND node_id=$2 LIMIT 1",
-      [flow.id, String(nodeId)]
-    ).catch(() => ({ rows: [] }));
-    const manifest = result.rows[0]?.document_manifest || {};
-    const chunks = await store.pool.query(
-      "SELECT content FROM ai_employee_knowledge_chunks WHERE bot_id=$1 AND node_id=$2 ORDER BY chunk_index ASC LIMIT 80",
-      [flow.id, String(nodeId)]
-    ).catch(() => ({ rows: [] }));
-    return googleSheets.findSpreadsheetReferences(
-      flow.nodes || [],
-      manifest.sourcePages || [],
-      manifest.facts || [],
-      manifest.tables || [],
-      (chunks.rows || []).map((row) => row.content)
-    );
-  };
   // All bots owned by one FlowBot account share the same daily AI allowance.
   hooks.consumeAiQuota = (inputTokens, outputTokens, cachedInputTokens) => {
     const accountId = flow.userId || `legacy-bot:${flow.id}`;
