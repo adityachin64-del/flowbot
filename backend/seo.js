@@ -354,6 +354,7 @@ const HOME = {
   crumb: "Home",
   priority: "1.0",
   changefreq: "weekly",
+  lastmod: "2026-12-20",
   title: "Free WhatsApp Chatbot Builder & Automation | FlowBot",
   desc: "Build a free WhatsApp chatbot with a visual no-code flow builder. Test live, connect Meta, Twilio, Green API or Whapi, and export your Node.js bot code.",
   h1: "The free WhatsApp chatbot builder that keeps you in control",
