@@ -3,8 +3,48 @@ const assert = require("node:assert/strict");
 const catalog = require("../block-catalog");
 const assistant = require("../assistant");
 
+const fs = require("node:fs");
+const path = require("node:path");
+
+// Block types the builder offers, read from the builder itself. The count used to
+// be written here as a number, which went stale every time a block shipped -- and
+// while it was stale it hid four Google Sheets blocks that existed in the palette
+// and ran in the engine but were missing from the catalog, so AI Builder could not
+// place any of them. Reading the real list means that drift fails here instead.
+function frontendBlockTypes() {
+  const source = fs.readFileSync(path.join(__dirname, "..", "..", "frontend", "src", "app", "config.jsx"), "utf8");
+  const start = source.indexOf("const NODE_TYPES");
+  assert.notEqual(start, -1, "NODE_TYPES not found in the builder config");
+  const open = source.indexOf("{", start);
+  let depth = 0, end = -1;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "{") depth++;
+    else if (source[i] === "}" && --depth === 0) { end = i; break; }
+  }
+  assert.notEqual(end, -1, "NODE_TYPES object is not brace-balanced");
+  const types = [];
+  let nesting = 0;
+  for (const line of source.slice(open + 1, end).split("\n")) {
+    const match = nesting === 0 && line.match(/^ {2}([a-z0-9_]+)\s*:/);
+    if (match) types.push(match[1]);
+    for (const ch of line) {
+      if ("{[(".includes(ch)) nesting++;
+      else if ("}])".includes(ch)) nesting--;
+    }
+  }
+  // A parse that quietly returns nothing would make every assertion below vacuous.
+  assert.ok(types.length > 50, "expected to read a full block list, got " + types.length);
+  return types;
+}
+
 test("catalog covers every frontend built-in block and custom block", () => {
-  assert.equal(catalog.BLOCKS.length, 68);
+  const catalogTypes = new Set(catalog.BLOCKS.map((block) => block[0]));
+  const missing = frontendBlockTypes().filter((type) => !catalogTypes.has(type));
+  assert.deepEqual(missing, [], "builder blocks absent from the catalog, so AI Builder cannot place them");
+  // "custom" is assembled from steps rather than offered as a palette entry, so it
+  // is the one type that lives in the catalog without a NODE_TYPES definition.
+  const frontendTypes = new Set(frontendBlockTypes());
+  assert.deepEqual([...catalogTypes].filter((type) => !frontendTypes.has(type)), ["custom"]);
   assert.equal(new Set(catalog.BLOCKS.map((block) => block[0])).size, catalog.BLOCKS.length);
   assert.deepEqual(catalog.getBlock("catalog").configFields, ["title", "items"], "the existing Catalog block stays unchanged");
   assert.deepEqual(catalog.getBlock("store_catalog").configFields, ["title", "currency", "products"]);
@@ -60,4 +100,17 @@ test("Shopify workflow blocks are part of the canonical MCP and AI Builder catal
   assert.deepEqual(catalog.getBlock("shopify_list_products").configFields,
     ["shop", "action", "saveAs", "errorMessage"]);
   assert.ok(catalog.PORT_RULES.some((rule) => rule.includes("Shopify action nodes")));
+});
+
+test("the Google Sheets blocks are placeable and branch on success and failure", () => {
+  for (const type of ["google_sheets_add_row", "google_sheets_find_row", "google_sheets_update_row", "google_sheets_get_rows"]) {
+    const block = catalog.getBlock(type);
+    assert.ok(block, type + " is in the catalog");
+    assert.equal(catalog.outputCount(type), 2, type + " branches two ways");
+    assert.ok(assistant.ALLOWED_TYPES.has(type), type + " is placeable by AI Builder");
+    assert.ok(block.configFields.includes("spreadsheetUrl"), type + " takes a spreadsheet");
+    assert.ok(block.configFields.includes("sheetName"), type + " takes a worksheet");
+  }
+  assert.ok(catalog.getBlock("google_sheets_add_row").configFields.includes("fields"));
+  assert.ok(catalog.getBlock("google_sheets_find_row").configFields.includes("matchColumn"));
 });

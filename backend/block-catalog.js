@@ -41,6 +41,14 @@ const BLOCKS = [
   ["interactive_list","Interactive List","WhatsApp tappable list; up to ten options; one branch per option.",["prompt","options"],"options"],
   ["media","Media (image/video/doc)","Send image, video, document or audio by URL with caption.",["mediaType","url","caption"],"single"],
   ["send_email","Send Email","Send email through SMTP or configured endpoint; success/error branches.",["mode","host","port","username","appPassword","from","url","to","subject","body","successMessage","errorMessage"],"two"],
+  // The four Google Sheets blocks have shipped in the builder palette and run in
+  // the engine since the integration landed, but were never added here. The
+  // catalog is what AI Builder is allowed to place, so it could not build a flow
+  // with any of them. Config fields mirror the frontend defaults exactly.
+  ["google_sheets_add_row","Google Sheets · Add Row","Append a row to the connected Google Sheet, mapping sheet column headers to FlowBot variables.",["action","spreadsheetUrl","sheetName","fields","saveAs","successMessage","errorMessage"],"two"],
+  ["google_sheets_find_row","Google Sheets · Find Row","Find a row by matching one column header against a value; branches on found and not found.",["action","spreadsheetUrl","sheetName","matchColumn","matchValue","saveAs","errorMessage"],"two"],
+  ["google_sheets_update_row","Google Sheets · Update Row","Find a row by a column match and update the supplied columns on it.",["action","spreadsheetUrl","sheetName","matchColumn","matchValue","fields","saveAs","errorMessage"],"two"],
+  ["google_sheets_get_rows","Google Sheets · Get Rows","Read rows from the connected Google Sheet into a variable.",["action","spreadsheetUrl","sheetName","saveAs","errorMessage"],"two"],
   ["http_request","HTTP Request / API","Call external API and save response; success/error branches.",["method","url","headers","body","saveAs","jsonPath","successMessage","errorMessage"],"two"],
   ["ai_reply","AI Reply (your API key)","Optional BYOK AI chat; user types 0 to return. Never include owner's API key in generated config.",["greeting","context","provider","apiKey","model","baseUrl","errorMessage"],"single"],
   ["ai_takeover","AI Takeover","AI-controlled flow navigation: choose and execute any allowed block, then re-route on the next customer message. Sensitive actions are disabled by default and guarded by an explicit setting.",["greeting","context","provider","apiKey","model","baseUrl","allowSensitiveActions","maxSteps","limitMessage","errorMessage"],"single"],
