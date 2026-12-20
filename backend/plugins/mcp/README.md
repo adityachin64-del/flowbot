@@ -28,6 +28,9 @@ The custom connector is added once in Claude's settings. FlowBot cannot silently
 - List and inspect the authenticated user's bots; create and update bot drafts.
 - Validate graph structure and simulate workflows using the deterministic FlowBot engine.
 - List the user's saved Block Lab custom blocks.
+- Discover and manage AI Employee, Sarvam AI Employee, AI Employee Pro and AI Sales Employee blocks.
+- Read employee workspaces, customer memory and record history; manage verified Learning Center answers and Pro daily updates.
+- Use the authenticated Google Sheets connection for spreadsheet discovery, reads, writes, appends, row search/update/delete and worksheet/range operations. Destructive actions require explicit confirmation.
 - Inspect connected Shopify stores and search their last-synced product cache without exposing Shopify credentials.
 
 MCP tool discovery is live. Start with `get_flowbot_knowledge` to receive the current documentation index, block catalog, integration references and generation rules. Then use `get_block_reference`, `get_integration_reference`, `search_flowbot_docs` and `get_flowbot_doc` as required. Use `list_blocks` / `search_blocks` / `get_block_details` for exact schemas.
@@ -42,6 +45,18 @@ MCP tool discovery is live. Start with `get_flowbot_knowledge` to receive the cu
 6. Call `validate_bot`; fix errors and review warnings.
 7. Use `create_bot` or `update_bot` only after validation. They save inactive drafts; they do not activate a bot.
 8. Use `simulate_bot` to test the initial message, each menu choice, fallback, error path and terminal path. Report untested branches honestly.
+
+## AI Employee and Google Sheets
+
+Read the AI Employee guide at https://flochatbot.com/docs/ai-employee and call get_integration_reference with ai_employee or google_sheets before designing these workflows.
+
+- Exact block types: ai_employee, ai_employee_sarvam, ai_employee_pro and ai_sales_employee. Their config schemas are returned by get_block_details; do not invent fields.
+- AI Employee uses business instructions, indexed PDF knowledge, customer memory, photo reading, scheduler rules and the Google Sheets connection already linked to the authenticated FlowBot account.
+- Pro and Sales add owner-in-the-loop learning, daily updates, customer recall, learned record fields, booking reminders and incoming invoice/document PDF reading.
+- Google Sheets connection is per FlowBot account, shared by employee blocks. Use google_sheets_action for spreadsheet/sheet discovery and supported read/write operations. Search existing rows before appending; use actual headers; never invent customer data.
+- Destructive Google Sheets actions (delete_sheet, delete_row, delete_rows, clear_range) require confirmation: I confirm this destructive Google Sheets change, after the owner explicitly asks for the change.
+- Employee workspace/record tools are account- and bot-scoped. Do not expose customer records outside the owner's request. Verified answers and Pro daily updates are owner-managed data.
+- MCP create/update operations still save inactive drafts. They do not activate a WhatsApp bot or send live customer messages.
 
 ## Feature-specific references
 
