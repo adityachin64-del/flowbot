@@ -2862,38 +2862,48 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     }
                     sheetBookingOwnsBooking = sheetBookingOwnsBooking || !!envelope.bookingAction;
                     const readActions = ["read", "read_range", "list_spreadsheets", "list_sheets", "find_rows"];
-                    // The interval routinely lands a turn after the question ("from 10am to
-                    // 1pm"), and that follow-up carries no availability word of its own.
-                    // Judging intent from the current message alone therefore misses the
-                    // second half of every availability exchange and dumps raw sheet JSON
-                    // at the customer, so weigh the recent turns too. The window stays
-                    // short: an availability question six turns back is finished business.
-                    const availabilityIntent = /\b(availability|available|free|occupied|vacant|slot)\b/i;
-                    const isAvailabilityCheck = availabilityIntent.test(sheetIntentText)
-                      || (hist || []).slice(-4).some((m) => availabilityIntent.test(String(m?.content || "")));
-                    if (isAvailabilityCheck && ["read", "read_range"].includes(finalActionName)) {
-                      const availabilityPrompt = [
-                        "Answer the customer's availability question using ONLY the actual rows returned from the connected Google Sheet.",
-                        "The requested date and time range come from the customer message. Interpret dates/times in the business timezone and resolve an omitted year to the next upcoming occurrence.",
-                        "Use the Date, Start Time and End Time columns (or exact equivalent headers in the returned rows).",
-                        "A row conflicts only when it is on the same calendar date and existingStart < requestedEnd AND existingEnd > requestedStart. A booking ending exactly at the requested start or starting exactly at the requested end does not conflict.",
-                        "Use the complete read result below, not sample rows. If dates/times cannot be parsed, the requested interval is ambiguous, or the sheet lacks the needed booking columns, ask one concise clarification.",
-                        "Do not create or modify bookings. Return only a concise customer-facing answer; never say the slot is free unless every returned booking row has been checked.",
+                    const isReadAction = readActions.includes(finalActionName);
+                    // Which question this answers used to be decided by matching words in
+                    // the customer's message. A customer typing "check avabilty on 30th dec"
+                    // is asking the plainest availability question there is, and no keyword
+                    // list spells it. The register says what it is in its own headers, and
+                    // that does not depend on anyone's spelling.
+                    const headerRow = Array.isArray(result?.values?.[0]) ? result.values[0].map((h) => String(h).toLowerCase()) : [];
+                    const bookingShaped = headerRow.some((h) => h.includes("date"))
+                      && headerRow.some((h) => h.includes("start"))
+                      && headerRow.some((h) => h.includes("end"));
+                    if (isReadAction) {
+                      // Raw JSON was never an answer to put in front of a customer, whatever
+                      // was read. The reply is written from the rows, in their own terms.
+                      const readPrompt = [
+                        "Answer the customer using ONLY the actual rows returned from the connected Google Sheet below.",
+                        "Never invent rows, values or bookings. If the rows do not contain the answer, say so plainly.",
+                        "Reply as a short message to the customer. Never show JSON, ranges, column letters or internal field names.",
+                        ...(bookingShaped ? [
+                          "These rows are a booking register. Use the Date, Start Time and End Time columns, or their exact equivalents.",
+                          "Interpret every date and time in the business timezone, and resolve an omitted year to the next upcoming occurrence.",
+                          "A row conflicts only when it is on the same calendar date and existingStart < requestedEnd AND existingEnd > requestedStart.",
+                          "A booking ending exactly at the requested start, or starting exactly at the requested end, does not conflict.",
+                          "If the register holds no row for the requested date, the whole of that date is free.",
+                          "Do not create or change a booking here. Never call an interval free until every returned row has been checked.",
+                          "If the requested interval is ambiguous, or the needed columns are absent, ask one concise clarification instead.",
+                        ] : [
+                          "Summarise only what answers the question. If many rows match, give the most relevant few rather than all of them.",
+                        ]),
                         "BUSINESS TIMEZONE: " + businessTimezone,
                         "CUSTOMER REQUEST: " + sheetIntentText,
                         "RECENT CONVERSATION: " + JSON.stringify((hist || []).slice(-6).map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 500) }))),
                         "ACTUAL GOOGLE SHEETS READ RESULT: " + JSON.stringify(result).slice(0, 18000)
                       ].join("\n");
-                      const availabilityAnswer = await aiReply(
-                        { context: "You verify appointment availability from actual spreadsheet rows. Never guess or fabricate a booking." },
-                        [], availabilityPrompt, session.vars, hooks?.consumeAiQuota, employeeProvider,
+                      const readAnswer = await aiReply(
+                        { context: "You answer customers from actual spreadsheet rows. Never guess, never fabricate a booking, never show raw data." },
+                        [], readPrompt, session.vars, hooks?.consumeAiQuota, employeeProvider,
                         { historyMessages: 0, userChars: 22000, maxTokens: 450, retryMaxTokens: 550, maxSystemChars: 1800, enforceOutputLimit: true }
                       );
-                      if (!availabilityAnswer.ok) throw new Error(availabilityAnswer.error || "Could not verify the requested booking interval.");
-                      customerReply = String(availabilityAnswer.text || "").replace(/\x60\x60\x60(?:text)?|\x60\x60\x60/gi, "").trim().slice(0, 1800);
+                      if (!readAnswer.ok) throw new Error(readAnswer.error || "Could not read the connected Google Sheet.");
+                      customerReply = String(readAnswer.text || "").replace(/\x60\x60\x60(?:text)?|\x60\x60\x60/gi, "").trim().slice(0, 1800);
                     } else {
-                      const resultText = readActions.includes(finalActionName) ? JSON.stringify(result, null, 2) : ("Google Sheets operation completed" + (Number.isFinite(Number(result?.changed)) ? " for " + result.changed + " row(s)." : "."));
-                      customerReply = String(sheetsAction.successMessage || (readActions.includes(finalActionName) ? "Here are the Google Sheets results:\n" + resultText : "Done. " + resultText)).slice(0,3500);
+                      customerReply = String(sheetsAction.successMessage || ("Done. Google Sheets operation completed" + (Number.isFinite(Number(result?.changed)) ? " for " + result.changed + " row(s)." : "."))).slice(0, 3500);
                     }
                   }
                 }

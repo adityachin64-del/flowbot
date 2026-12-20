@@ -24,7 +24,8 @@ const completion = (content) => ({
 });
 
 /** Drive one employee turn with the model stubbed out. */
-async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [], sourcesThrow = false } = {}) {
+async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [], sourcesThrow = false, readAnswer = "That slot is free.",
+  sheetValues = [["Date", "Start Time", "End Time"], ["30/12/2026", "14:00", "15:00"]] } = {}) {
   const calls = [];
   const flow = {
     id: "flow-1",
@@ -47,17 +48,23 @@ async function runTurn(type, message, { envelope, nodeConfig = {}, pdfChunks = [
     },
     executeAiEmployeeGoogleSheetsAction: async (action) => {
       calls.push(action);
-      return { range: "'Bookings'!A1:C3", values: [["Date", "Start Time", "End Time"], ["30/12/2026", "14:00", "15:00"]] };
+      return { range: "'Bookings'!A1:C3", values: sheetValues };
     },
   };
 
   const originalFetch = global.fetch;
   const originalKey = process.env.SARVAM_API_KEY;
   process.env.SARVAM_API_KEY = "test-key";
-  global.fetch = async () => completion(JSON.stringify(envelope));
+  // First model call is the employee's own turn; a read then asks the model again
+  // to put the returned rows into words.
+  const prompts = [];
+  global.fetch = async (url, init) => {
+    prompts.push(JSON.parse(init.body));
+    return completion(prompts.length === 1 ? JSON.stringify(envelope) : readAnswer);
+  };
   try {
     const replies = await handleMessage(flow, message, session, undefined, false, hooks);
-    return { calls, replies };
+    return { calls, replies, prompts };
   } finally {
     global.fetch = originalFetch;
     if (originalKey === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = originalKey;
@@ -182,4 +189,56 @@ test("a failed source lookup is reported, not mistaken for an unconfigured sheet
   });
   assert.equal(calls.length, 0, "no sheet should be touched when the lookup failed");
   assert.match(replies.join(" "), /could not be looked up/i);
+});
+
+test("a read answers the customer in words, never as raw sheet JSON", async () => {
+  // A customer asked "check avabilty on 30th dec 2pm to 4pm" in production and was
+  // handed the sheet's JSON back. Nothing read from a sheet should reach a customer
+  // in that form, whatever they typed.
+  const { calls, replies } = await runTurn("ai_employee_sarvam", "check avabilty on 30th dec 2pm to 4pm", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    readAnswer: "30 December is open from 2pm to 4pm. Shall I book it?",
+    envelope: {
+      reply: "Let me check.",
+      memoryDelta: [],
+      dataAction: null,
+      bookingAction: null,
+      googleSheetsAction: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings" },
+    },
+  });
+  assert.equal(calls.length, 1);
+  const reply = replies.join(" ");
+  assert.match(reply, /30 December is open/);
+  assert.equal(/"values"|"range"|\[\s*\[/.test(reply), false, "raw sheet JSON must never reach the customer");
+});
+
+test("a booking register is recognised from its headers, not from the customer's spelling", async () => {
+  const { prompts } = await runTurn("ai_employee_sarvam", "check avabilty on 30th dec 2pm to 4pm", {
+    nodeConfig: { context: "Bookings live in " + SHEET_URL },
+    envelope: {
+      reply: "Let me check.",
+      memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings" },
+    },
+  });
+  // The hook returns Date / Start Time / End Time headers, so the booking rules
+  // must be in the prompt even though "avabilty" matches no keyword anywhere.
+  const readPrompt = JSON.stringify(prompts[1]);
+  assert.match(readPrompt, /booking register/);
+  assert.match(readPrompt, /existingStart < requestedEnd/);
+});
+
+test("a sheet that is not a booking register gets the plain summary rules", async () => {
+  const { prompts } = await runTurn("ai_employee_sarvam", "what orders are in the sheet", {
+    nodeConfig: { context: "Orders live in " + SHEET_URL },
+    sheetValues: [["Order ID", "Customer", "Item", "Qty"], ["A-1", "Meera", "Chairs", "2"]],
+    envelope: {
+      reply: "One moment.",
+      memoryDelta: [], dataAction: null, bookingAction: null,
+      googleSheetsAction: { action: "read", spreadsheetId: SHEET_ID, sheetName: "Orders" },
+    },
+  });
+  const readPrompt = JSON.stringify(prompts[1]);
+  assert.equal(/booking register/.test(readPrompt), false, "no booking rules for a sheet without date and time columns");
+  assert.match(readPrompt, /Summarise only what answers the question/);
 });
