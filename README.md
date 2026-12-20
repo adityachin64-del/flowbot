@@ -35,7 +35,7 @@ real past conversations) and **Chaos Test** (100 simulated messy customers).
                                  └──────────────┘
 ```
 
-## The 47 pre-embedded blocks (+ your own via Block Lab)
+## 50+ pre-embedded blocks (+ your own via Block Lab)
 
 FlowBot includes core conversation blocks plus practical WhatsApp automation blocks for
 ecommerce, booking and support workflows:
@@ -50,7 +50,7 @@ ecommerce, booking and support workflows:
 | Feedback | CSAT Rating, Feedback, Review Request |
 | Routing/logic | Language Router, Condition, Set Variable, Tag Customer, Save Note, Delay / Wait (1-30 s) |
 | 🌐 Integrations | HTTP Request / API; Shopify nodes for product search/details/create/update, inventory reads, order list/details/notes/tags/draft orders and order/product event triggers; Send Email. Shopify checkout, inventory writes and automatic WhatsApp webhook replies are not yet supported. |
-| 🤖 AI (optional) | AI Reply — uses FlowBot-managed Groq (GPT-OSS 120B), no customer key required; type 0 to return to the deterministic flow |
+| 🤖 AI (optional) | AI Reply, AI Takeover, AI Employee, Sarvam AI Employee, AI Employee Pro and AI Sales Employee; employee features include business/PDF knowledge, customer memory, Learning Center, scheduler, photo/invoice reading and Google Sheets automation |
 | Info & inputs | Collect Number (validated), Location/Map, Contact Card |
 | 🧪 Block Lab | Build your own blocks from steps: say / ask (validated) / set variable / call an API / AI chat (BYOK) / choices |
 | Media/utilities | Send Link, Image / Media Link, Media (image/video/document/audio by URL; native on Meta, caption + link elsewhere) |
@@ -60,11 +60,12 @@ Each block maps to a fixed handler in `backend/engine.js`. Generating a bot is j
 
 ## MCP and AI Sidekick
 
-FlowBot exposes a remote MCP endpoint at `https://flochatbot.com/mcp`. Claude can connect using OAuth 2.1 Authorization Code + PKCE and work with the signed-in user's own bots. MCP provides live block and integration discovery, documentation search, bot list/read/create/update, graph validation, safe simulation, Block Lab custom-block listing and supported Shopify read-only discovery.
+FlowBot exposes a remote MCP endpoint at `https://flochatbot.com/mcp`. Claude can connect using OAuth 2.1 Authorization Code + PKCE and work with the signed-in user's own bots. MCP provides live block and integration discovery, documentation search, bot list/read/create/update, graph validation, safe simulation, Block Lab custom-block listing, AI Employee workspace/memory/Learning Center management, Google Sheets read/write actions and supported Shopify read-only discovery.
 
 FlowBot Sidekick is the multilingual assistant inside the FlowBot app. It discovers the current MCP tool list for the authenticated user, reads live schemas and docs, answers product questions, creates inactive bot drafts, validates graphs and runs safe simulations. Existing-bot edits require explicit confirmation. Sidekick never activates bots, sends live WhatsApp messages, changes credentials or exposes secrets.
 
 - MCP setup and tool guide: [MCP.md](MCP.md)
+- AI Employee, Learning Center, PDF/invoice reading, scheduler and Google Sheets guide: [docs/ai-employee](https://flochatbot.com/docs/ai-employee)
 - Sidekick usage, architecture and sync guide: [docs/SIDEKICK.md](docs/SIDEKICK.md)
 - In-app MCP docs: `/docs/mcp`
 - In-app Sidekick docs: `/docs/sidekick`
