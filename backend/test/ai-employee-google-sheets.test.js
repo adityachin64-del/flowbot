@@ -952,7 +952,9 @@ test("the date is remembered from the turn that named it", async () => {
       requestedDate: "31/12/2026", requestedStart: "16:00", requestedEnd: "19:00",
     } },
   });
-  assert.equal(session.aiEmployeeLastAskedDate, "31/12/2026");
+  // Stored in the normalised form the comparison uses, so a later turn carrying
+  // it over cannot reintroduce an ambiguous spelling.
+  assert.equal(session.aiEmployeeLastAskedDate, "2026-12-31");
 });
 
 test("the answer step is told the checking is already done", async () => {

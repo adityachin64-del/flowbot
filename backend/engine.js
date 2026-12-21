@@ -3223,15 +3223,36 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                       // fields are kept only where it did fill them in. A follow-up that
                       // names no date -- "what about 12pm to 2pm that day?" -- inherits
                       // the one just discussed.
+                      // Both sources are tried, and whichever actually yields an answer
+                      // wins. The parser goes first because it is deterministic and tested;
+                      // the planner's fields go second because they are sometimes empty and
+                      // sometimes shaped in a way the arithmetic cannot read, and a value
+                      // that cannot be read is worse than no value -- it wins the || and
+                      // takes the verdict down with it, which is what left the opening
+                      // question of every conversation answered with "let me check".
                       const register = require("./booking-register");
                       const spoken = register.parseRequest(sheetIntentText);
-                      const askedDate = sheetsAction.requestedDate || spoken.date || session.aiEmployeeLastAskedDate || "";
-                      const askedStart = sheetsAction.requestedStart || spoken.start || "";
-                      const askedEnd = sheetsAction.requestedEnd || spoken.end || "";
-                      const verdict = bookingShaped
-                        ? register.availability(result?.values, { date: askedDate, start: askedStart, end: askedEnd })
-                        : null;
+                      const candidates = [
+                        { date: spoken.date, start: spoken.start, end: spoken.end },
+                        { date: sheetsAction.requestedDate, start: sheetsAction.requestedStart, end: sheetsAction.requestedEnd },
+                        { date: session.aiEmployeeLastAskedDate, start: spoken.start, end: spoken.end },
+                        { date: session.aiEmployeeLastAskedDate, start: sheetsAction.requestedStart, end: sheetsAction.requestedEnd },
+                      ];
+                      let verdict = null;
+                      let askedDate = "";
+                      if (bookingShaped) {
+                        for (const asked of candidates) {
+                          verdict = register.availability(result?.values, asked);
+                          if (verdict) { askedDate = asked.date; break; }
+                        }
+                      }
                       if (verdict) session.aiEmployeeLastAskedDate = askedDate;
+                      if (bookingShaped && !verdict) {
+                        console.warn("AI Employee could not read the asked interval:", JSON.stringify({
+                          spoken, planner: { d: sheetsAction.requestedDate, s: sheetsAction.requestedStart, e: sheetsAction.requestedEnd },
+                          said: String(sheetIntentText || "").slice(0, 70),
+                        }).slice(0, 300));
+                      }
                       if (bookingShaped) console.warn("AI Employee availability verdict:", JSON.stringify(verdict ? { date: verdict.date, free: verdict.free, clashes: verdict.clashes.length } : null));
                       const readPrompt = [
                         "Answer the customer using ONLY the actual rows returned from the connected Google Sheet below.",
