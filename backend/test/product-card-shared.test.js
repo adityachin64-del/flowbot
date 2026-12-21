@@ -48,6 +48,7 @@ for (const [type, node] of Object.entries(blocks)) {
     assert.match(cards[0].description, /Stainless steel · Everyday analog watch\./);
     assert.equal(cards[0].buttonLabel, "Add to Cart 1");
     assert.equal(cards[1].buttonLabel, "Add to Cart 2");
+    for (const card of cards) assert.ok(card.buttonLabel.length <= 20, "a WhatsApp button is 20 characters");
   });
 
   test(`${type} sends WhatsApp the card it can draw`, async () => {
@@ -84,4 +85,23 @@ test("nothing to show sends nothing at all", () => {
   pushProductCards(out, [], { simulator: true });
   pushProductCards(out, null, { simulator: false });
   assert.deepEqual(out, []);
+});
+
+test("the employee's buttons name the product; a block's still number it", () => {
+  // The employee holds a conversation, where a number from three messages ago
+  // means nothing. A catalog block sends its three cards in one go, where the
+  // numbers sit in front of the customer and the labels stay short.
+  const { cartButtonLabels } = require("../product-card");
+  assert.deepEqual(cartButtonLabels(products), ["Add Classic", "Add Leather"]);
+});
+
+test("a label never outgrows a WhatsApp button", () => {
+  const { cartButtonLabels } = require("../product-card");
+  const long = [
+    { name: "Professional Competition Grade Match Football Size 5", price: 1 },
+    { name: "Professional Competition Grade Match Football Size 4", price: 1 },
+  ];
+  const labels = cartButtonLabels(long);
+  for (const label of labels) assert.ok(label.length <= 20, label + " is " + label.length + " characters");
+  assert.equal(new Set(labels).size, 2, "near-identical names must still differ");
 });

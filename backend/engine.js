@@ -1,5 +1,5 @@
 const { formatMemoryContext } = require("./ai-employee-memory");
-const { productCard, pushProductCards } = require("./product-card");
+const { productCard, pushProductCards, cartButtonLabels } = require("./product-card");
 
 // ============================================================
 // FlowBot Engine — deterministic flowchart interpreter.
@@ -785,6 +785,12 @@ function pickSalesProduct(session, text, { hasTool = false } = {}) {
   const offer = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : []).filter(Boolean);
   if (!offer.length) return null;
   const said = String(text || "").trim();
+  // A tapped button is exact: it is one of the labels this conversation offered,
+  // so it is matched as that and nothing is inferred from it.
+  const tapped = offer.find((item) => item.label && item.label.toLowerCase() === said.toLowerCase());
+  if (tapped) return tapped;
+  // Numbered labels are still answered, for conversations that were offered them
+  // before the labels carried names.
   const numbered = /^add to cart\s*(\d+)?$/i.exec(said);
   if (numbered) {
     const list = Array.isArray(session.salesCartOffer) ? session.salesCartOffer : [];
@@ -803,18 +809,18 @@ function pushSalesPhotos(out, session, products, sys, simulator) {
   // Card, then the line about that card with its button. A shop assistant hands you
   // one thing at a time and says why; five photographs after five paragraphs makes
   // the customer do the matching themselves.
-  const offered = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : []).length;
-  pushProductCards(out, batch, {
-    label: (i) => `Add to Cart ${offered + i + 1}`,
-    simulator: !!simulator,
-  });
+  // The button names the product rather than numbering it: "Add to Cart 2" asks
+  // the customer to count cards and then to remember the count three messages
+  // later, when 2 means nothing. The label is carried on the offer so a tap is
+  // matched by what it said, not by where it sat in a list.
+  const labels = cartButtonLabels(batch);
+  pushProductCards(out, batch, { label: (i) => labels[i], simulator: !!simulator });
   batch.forEach((product) => { (session.salesShown ??= {})[product.key] = true; });
-  // Numbering runs across the conversation, not per message: a customer scrolling back
-  // to "Add to Cart 2" from three messages ago means the product that was number 2.
   session.salesCartOffer = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : [])
-    .concat(batch.map((product) => (product.price == null ? null : {
+    .concat(batch.map((product, i) => (product.price == null ? null : {
       key: product.key, name: product.name, price: product.price, currency: product.currency,
       specifications: product.specifications, description: product.description, image: product.image,
+      label: labels[i],
     })))
     .slice(-40);
   const rest = products.slice(SALES_PHOTO_BATCH);

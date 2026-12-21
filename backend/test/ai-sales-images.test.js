@@ -219,10 +219,12 @@ const menus = (replies) => replies
   .filter((reply) => reply.startsWith(MENU))
   .map((reply) => JSON.parse(reply.slice(MENU.length)));
 
-test("every product photo arrives with its own Add to Cart button", async () => {
+test("every product photo arrives with a button that names it", async () => {
+  // "Add to Cart 2" asks the customer to count cards and then to remember the
+  // count later, when the number means nothing. The label says the product.
   const replies = await turn("The Fair Isle Crew Sweater and the Quilted Gilet — Olive both work.");
   assert.equal(media(replies).length, 2);
-  assert.deepEqual(menus(replies).map((menu) => menu.options[0]), ["Add to Cart 1", "Add to Cart 2"]);
+  assert.deepEqual(menus(replies).map((menu) => menu.options[0]), ["Add Fair", "Add Quilted"]);
 });
 
 test("a product with no price gets a photo but no button to buy it", async () => {
@@ -341,15 +343,30 @@ test("wanting to check out is recognised however they say it", async () => {
   }
 });
 
-test("a number means the same product for the whole conversation", async () => {
+test("a button scrolled back to still means the product it named", async () => {
   const session = { state: "sales", vars: {} };
   await turn("Three shirts: Fair Isle Crew Sweater, Quilted Gilet — Olive, Corduroy Shirt.", "shirts?", session);
-  // a later message offers one more product; its button must not reuse number 1
   const later = await turn("The Merino Roll Neck is lovely too.", "anything warmer?", session);
-  assert.deepEqual(menus(later).map((menu) => menu.options[0]), ["Add to Cart 4"]);
-  // scrolling back and tapping the second button still means the second product
+  assert.deepEqual(menus(later).map((menu) => menu.options[0]), ["Add Merino"]);
+  // Three messages back, the label still says what it buys.
+  await turn("Added.", "Add Quilted", session);
+  assert.equal(session.aiEmployeeCart[0].name, "Quilted Gilet — Olive");
+});
+
+test("a numbered button from an older conversation is still answered", async () => {
+  // Sessions offered the old labels before this changed; a tap on one of those
+  // must not come back as an unrecognised message.
+  const session = { state: "sales", vars: {} };
+  await turn("Two: Fair Isle Crew Sweater and Quilted Gilet — Olive.", "shirts?", session);
   await turn("Added.", "Add to Cart 2", session);
   assert.equal(session.aiEmployeeCart[0].name, "Quilted Gilet — Olive");
+});
+
+test("labels tell apart products that start with the same words", async () => {
+  const replies = await turn("Both the Merino Turtleneck — Berry and the Merino Roll Neck — Charcoal.");
+  const options = menus(replies).map((menu) => menu.options[0]);
+  assert.equal(new Set(options).size, options.length, "two products must not share a label");
+  for (const option of options) assert.ok(option.length <= 20, option + " is too long for a WhatsApp button");
 });
 
 test("a sentence that merely mentions a cart is not a checkout", async () => {

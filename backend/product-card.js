@@ -51,6 +51,36 @@ function productCard(product, { currency = "₹", buttonLabel = "Add to Cart", p
   return messages;
 }
 
+const BUTTON_LIMIT = 20;   // WhatsApp reply buttons are 20 characters
+
+/**
+ * A button label per product, naming the product rather than numbering it.
+ *
+ * "Add to Cart 2" asks the customer to count cards and remember which one they
+ * were looking at; three messages later, number 2 means nothing at all. The
+ * name is what they actually read. It rarely fits in twenty characters, so each
+ * label carries the shortest opening words that tell that product apart from
+ * the others on offer -- "Add Trailhead", "Add Pacer" -- and falls back to a
+ * truncation when even the full name collides.
+ */
+function cartButtonLabels(products) {
+  const names = (Array.isArray(products) ? products : []).map((p) => clean(p && p.name));
+  return names.map((name, index) => {
+    if (!name) return "";
+    const words = name.split(/\s+/);
+    for (let take = 1; take <= words.length; take++) {
+      const prefix = words.slice(0, take).join(" ");
+      const label = ("Add " + prefix).slice(0, BUTTON_LIMIT).trim();
+      const clashes = names.some((other, i) =>
+        i !== index && other && ("Add " + other.split(/\s+/).slice(0, take).join(" ")).slice(0, BUTTON_LIMIT).trim() === label);
+      if (!clashes) return label;
+    }
+    // Every word shared with another product: fall back to telling them apart by
+    // position, which is still better than numbering all of them.
+    return ("Add " + name).slice(0, BUTTON_LIMIT - 2).trim() + " " + (index + 1);
+  });
+}
+
 const CARDS_MARK = "__FLOWBOT_PRODUCT_CARDS__:";
 
 /**
@@ -91,4 +121,4 @@ function pushProductCards(out, products, { currency = "₹", label = (i) => `Add
   });
 }
 
-module.exports = { productCard, cardCaption, pushProductCards, CARDS_MARK };
+module.exports = { productCard, cardCaption, pushProductCards, cartButtonLabels, CARDS_MARK };
