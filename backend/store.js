@@ -25,14 +25,19 @@ let sslOptions;
 
 if (!isLocalDb) {
   // node-postgres lets SSL parameters in the connection string replace the
-  // explicit ssl object. For Aiven, remove those parameters so the downloaded
-  // Aiven CA certificate is used and certificate verification remains enabled.
-  if (isAivenDb) {
-    for (const key of ["sslmode", "sslrootcert", "sslcert", "sslkey"]) {
-      parsedDbUrl.searchParams.delete(key);
-    }
-    poolConnectionString = parsedDbUrl.toString();
+  // explicit ssl object, so they are stripped for every managed host and the
+  // decision is made here instead. This used to be done for Aiven alone, and
+  // the first database that was not Aiven brought production down with
+  // DEPTH_ZERO_SELF_SIGNED_CERT: its URL carried sslmode=require, which newer
+  // node-postgres reads as verify-full, which overrode the ssl object below and
+  // rejected the certificate. Where the certificate is checked is a decision
+  // this file should be making, not something a query string can quietly flip.
+  for (const key of ["sslmode", "sslrootcert", "sslcert", "sslkey"]) {
+    parsedDbUrl.searchParams.delete(key);
+  }
+  poolConnectionString = parsedDbUrl.toString();
 
+  if (isAivenDb) {
     const caValue = String(process.env.AIVEN_CA_CERT_BASE64 || "").trim();
     if (!caValue) {
       throw new Error(
