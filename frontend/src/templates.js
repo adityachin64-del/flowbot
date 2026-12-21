@@ -808,5 +808,103 @@ const sports = {
   ],
 };
 
-export const TEMPLATES = { christmas, restaurant, bank, chess, store, hotel, gym, grocery, eventHall, sports };
+
+/* ---------------- 💊 Nirmal Medical — Pharmacy stock ---------------- */
+/* An AI Employee that keeps a pharmacy's stock register in Google Sheets.
+
+   Staff message it in plain words -- "250 Amoxicillin 500mg, batch B-1142,
+   expiry March 2027" -- and it writes the row itself. It does not ask anyone for
+   a column name or an A1 range; the sheet's own headers tell it where things go.
+
+   Two things run without anyone asking. A scheduled check reads the expiry
+   register every morning and tells the owner what is about to go out of date,
+   soonest first. And every change to the sheet sends the owner one line saying
+   who changed what -- both go to the numbers set in the Learning Center, which
+   is where you put your own number before switching this on. */
+const pharmacy = {
+  name: "Nirmal Medical Store",
+  emoji: "\ud83d\udc8a",
+  desc: "AI Employee that keeps a pharmacy stock register in Google Sheets: staff add stock by message, it writes the rows, warns about expiry every morning and logs who changed what. 6 blocks.",
+  nodes: () => [
+    N("w", "welcome", 0, 1, { message: "\ud83d\udc8a Nirmal Medical \u2014 stock desk. Tell me what came in, what went out, or ask what we have." }),
+    N("emp", "ai_employee_pro", 1, 1, {
+      greeting: "Namaste! Batao kya add karna hai, ya poocho kaunsi dawa kitni bachi hai.",
+      context: [
+        "You keep the stock register for Nirmal Medical Store, a retail pharmacy.",
+        "The register is this Google Sheet: https://docs.google.com/spreadsheets/d/11XlBeLRpoP_kCwiR3dyDKQDC4biGZSaNNjQJoP3IkqQ/edit",
+        "It has two tabs. Stock is the live inventory, one row per batch, with the columns Drug, Strength, Form, Batch, Quantity, Expiry Date, Supplier, Updated By, Updated On. Expiry is the watch list, with the columns Drug, Batch, Expiry Date, Quantity, Status.",
+        "When someone tells you stock arrived, write it to Stock. Take the drug, strength, form, batch, quantity, expiry date and supplier from what they said. Put their number in Updated By and today's date in Updated On.",
+        "A batch number identifies a row. If that batch is already in Stock, update its quantity instead of adding a second row for it. Never create a duplicate batch.",
+        "When stock goes out, reduce the quantity on that batch. If it reaches zero, leave the row with quantity 0 rather than deleting it, so the batch history survives.",
+        "Dates are day-first: 14/03/2027 is March. Write dates into the sheet as YYYY-MM-DD so they sort correctly.",
+        "Never invent a drug, a batch number, a quantity, an expiry date or a supplier. If any of those is missing from what you were told, ask for that one thing and nothing else.",
+        "Use expiring_soon on the Expiry tab when anyone asks what is going out of date. It compares the dates properly; do not work them out yourself.",
+        "After writing to Expiry, sort it by Expiry Date ascending with sort_range, so the soonest is always at the top.",
+        "You are talking to pharmacy staff, not patients. Do not give dosage or medical advice. If someone asks for any, say that a pharmacist has to answer that and hand over.",
+      ].join(" "),
+      captureInstructions: "Save who is messaging, which supplier they handle, and anything they tell you about how this shop runs.",
+      tone: "friendly",
+      imageReading: true,
+      // Standing instructions. The employee decides what the data means and whether
+      // it is worth the owner's attention; this only says when to look.
+      scheduledChecks: [
+        {
+          id: "expiry",
+          everyHours: 24,
+          instruction: "Call expiring_soon on the Expiry tab of the stock sheet with dateColumn 'Expiry Date', nameColumn 'Drug' and daysAhead 30. Report what is already expired first, then what expires within 30 days, soonest first, each with its batch number and quantity. If a row's date could not be read, say which row so it can be fixed.",
+        },
+        {
+          id: "lowstock",
+          everyHours: 168,
+          instruction: "Read the Stock tab. List anything with a quantity of 10 or less that has not already expired, so it can be reordered. Give the drug, strength, batch and quantity, lowest first.",
+        },
+      ],
+      errorMessage: "Sorry, I could not reach the stock register just now. Please try again shortly.",
+    }),
+    N("menu", "menu", 2, 1, { prompt: "What do you need?", options: [
+      "Add stock", "Check a drug", "What is expiring", "Talk to the pharmacist",
+    ] }),
+    // A pack in the hand beats a pack typed out. The photo is read for the batch
+    // and the printed expiry, and the employee writes the row from what it saw.
+    N("pack", "image_reader", 3, 0, {
+      instructions: "Read this medicine pack. Give the drug's generic name, its strength, the form, the batch number exactly as printed, the expiry date, and the manufacturer. If the expiry shows only a month and year, say the last day of that month. Say which of these you could not read rather than guessing.",
+      field: "pack_text",
+      ack: "Read it:\n\n{pack_text}\n\nShall I put this into the register?",
+      showOutput: true,
+      retryMessage: "I need a photo of the pack for this \u2014 please send the picture itself.",
+      skipMessage: "No problem \u2014 type the details instead.",
+      failureMessage: "I could not read that pack. Try a straighter photo of the printed panel.",
+      maxAttempts: 2,
+    }),
+    N("tag", "tag_customer", 3, 2, { tag: "pharmacy-staff", message: "" }),
+    N("note", "save_note", 4, 0, {
+      field: "stock_note", note: "{pack_text}",
+      message: "Noted for the owner.",
+    }),
+    N("hours", "business_hours", 4, 2, {
+      timezone: "Asia/Kolkata", startTime: "09:00", endTime: "21:00",
+      openMessage: "We are open.", closedMessage: "The shop is closed right now \u2014 09:00 to 21:00, every day.",
+    }),
+    N("faqs", "faq", 5, 1, { pairs: [
+      { k: "add", a: "Just type it in one line: drug, strength, form, batch, quantity, expiry and supplier. Example: 250 Amoxicillin 500mg capsules, batch B-1142, expiry 2027-03-14, from Medline." },
+      { k: "expiry", a: "Ask 'what is expiring' any time. The owner also gets a list every morning of anything expiring within 30 days, soonest first." },
+      { k: "stock", a: "Ask for a drug by name and I will read the register and tell you the batches and quantities we actually have." },
+      { k: "logs", a: "Every change to the register sends the owner a line saying who changed what, and when." },
+    ] }),
+    N("human", "human_handoff", 6, 1, { message: "Let me get the pharmacist \u2014 they will reply here shortly." }),
+    N("bye", "goodbye", 7, 1, { message: "Register updated. \ud83d\udc8a" }),
+  ],
+  edges: () => [
+    // Chained so every block is reachable from the entry. At runtime the employee
+    // takes the conversation and uses the rest as reference and as tools.
+    E("w", 0, "emp"), E("emp", 0, "menu"),
+    E("menu", 0, "pack"), E("menu", 1, "tag"), E("menu", 2, "faqs"), E("menu", 3, "human"),
+    E("pack", 0, "note"), E("pack", 1, "hours"),
+    E("note", 0, "hours"), E("tag", 0, "hours"),
+    E("hours", 0, "faqs"), E("hours", 1, "faqs"),
+    E("faqs", 0, "human"), E("human", 0, "bye"),
+  ],
+};
+
+export const TEMPLATES = { christmas, restaurant, bank, chess, store, hotel, gym, grocery, eventHall, sports, pharmacy };
 

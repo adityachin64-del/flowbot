@@ -1,0 +1,13 @@
+Drug,Strength,Form,Batch,Quantity,Expiry Date,Supplier,Updated By,Updated On
+Amoxicillin,500mg,Capsule,B-1142,250,2027-03-14,Medline Distributors,+919876543210,2026-12-22
+Paracetamol,650mg,Tablet,B-1098,40,2027-01-05,Sunrise Pharma,+919876543210,2026-12-20
+Cetirizine,10mg,Tablet,B-0977,200,2026-12-01,Medline Distributors,+919812345678,2026-11-14
+Azithromycin,250mg,Tablet,B-1203,15,2026-12-28,Kayaa Healthcare,+919876543210,2026-12-18
+Metformin,500mg,Tablet,B-1177,480,2028-09-30,Sunrise Pharma,+919812345678,2026-12-10
+Ibuprofen,400mg,Tablet,B-1150,8,2027-07-22,Medline Distributors,+919876543210,2026-12-19
+Pantoprazole,40mg,Tablet,B-1210,120,2027-11-30,Kayaa Healthcare,+919812345678,2026-12-21
+Amoxicillin,250mg,Syrup,B-1145,36,2027-02-10,Medline Distributors,+919876543210,2026-12-22
+Salbutamol,100mcg,Inhaler,B-1188,22,2027-05-18,Respira Labs,+919812345678,2026-12-12
+ORS,Sachet,Powder,B-1221,300,2028-04-01,Sunrise Pharma,+919876543210,2026-12-21
+Cefixime,200mg,Tablet,B-1199,6,2027-01-19,Kayaa Healthcare,+919812345678,2026-12-17
+Vitamin D3,60000IU,Sachet,B-1163,90,2027-10-05,Respira Labs,+919876543210,2026-12-08

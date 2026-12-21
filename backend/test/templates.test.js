@@ -110,3 +110,38 @@ test("the sports template sells through the employee, with no Cart block", () =>
     }
   }
 });
+
+test("the pharmacy template keeps its register in a sheet the engine can find", () => {
+  const nodes = TEMPLATES.pharmacy.nodes();
+  const employee = nodes.find((node) => node.type === "ai_employee_pro");
+  assert.ok(employee, "the register is kept by a Pro employee, for the owner alerts");
+
+  // The employee reaches the sheet by discovery, not configuration: the engine
+  // scans the canvas for links, so a URL only in a comment would never be found.
+  const googleSheets = require("../google-sheets");
+  assert.deepEqual(googleSheets.findSpreadsheetReferences(nodes).length, 1);
+
+  // Both standing instructions, and neither on an interval that bills hourly.
+  const checks = require("../scheduled-check").checksOn(employee);
+  assert.deepEqual(checks.map((c) => c.id), ["expiry", "lowstock"]);
+  assert.ok(checks.every((c) => c.everyHours >= 24), "a stock check does not run hourly");
+  assert.match(checks[0].instruction, /expiring_soon/, "date maths is the tool's job, not the model's");
+
+  // It serves staff, not patients.
+  assert.match(employee.config.context, /Do not give dosage or medical advice/);
+  assert.ok(!nodes.some((node) => node.type === "ai_employee_scheduler"), "a stock register is not a diary");
+});
+
+test("the pharmacy sample ships a sheet the expiry tool can actually read", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const csv = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "pharmacy-sample", "Expiry.csv"), "utf8");
+  const rows = csv.trim().split("\n").map((line) => line.split(","));
+  const found = require("../expiry-watch").dueRows(rows, {
+    dateColumn: "Expiry Date", nameColumn: "Drug", daysAhead: 30, today: "2026-12-22",
+  });
+  assert.equal(found.error, undefined, "the sample headers match what the template tells the employee to use");
+  assert.equal(found.unreadable.length, 0, "every sample date parses");
+  assert.deepEqual(found.due.map((r) => r.label),
+    ["Cetirizine 10mg", "Azithromycin 250mg", "Paracetamol 650mg", "Cefixime 200mg"]);
+  assert.ok(found.due[0].days < 0, "the already-expired one sorts to the top");
+});

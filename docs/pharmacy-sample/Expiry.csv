@@ -1,0 +1,13 @@
+Drug,Batch,Expiry Date,Quantity,Status
+Cetirizine 10mg,B-0977,2026-12-01,200,Expired
+Azithromycin 250mg,B-1203,2026-12-28,15,Expiring
+Paracetamol 650mg,B-1098,2027-01-05,40,Expiring
+Cefixime 200mg,B-1199,2027-01-19,6,Watch
+Amoxicillin 250mg Syrup,B-1145,2027-02-10,36,Watch
+Amoxicillin 500mg,B-1142,2027-03-14,250,OK
+Salbutamol 100mcg,B-1188,2027-05-18,22,OK
+Ibuprofen 400mg,B-1150,2027-07-22,8,OK
+Vitamin D3 60000IU,B-1163,2027-10-05,90,OK
+Pantoprazole 40mg,B-1210,2027-11-30,120,OK
+ORS Sachet,B-1221,2028-04-01,300,OK
+Metformin 500mg,B-1177,2028-09-30,480,OK
