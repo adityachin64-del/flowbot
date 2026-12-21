@@ -30,11 +30,16 @@ test("the simulator gets one card payload, each card carrying its own button", a
   assert.ok(payload, "a structured card payload is required for the grid");
   const cards = JSON.parse(payload.slice("__FLOWBOT_PRODUCT_CARDS__:".length));
   assert.equal(cards.length, 2);
-  // The renderer reads title, image, description and a variant price.
+  // The renderer reads title, image, description and the price. The price is its
+  // own field: it used to ride inside a one-entry variants array, the only shape
+  // the Shopify-flavoured card could read a price out of, and that drew an owner's
+  // product as "From 1999.00 ₹ · 1 variant".
   assert.equal(cards[0].title, "Classic Watch");
   assert.equal(cards[0].image, "https://cdn.example.com/watch.jpg");
   assert.match(cards[0].description, /Stainless steel/);
-  assert.deepEqual(cards[0].variants, [{ price: "1999", currencyCode: "₹" }]);
+  assert.equal(cards[0].price, "1999");
+  assert.equal(cards[0].currency, "₹");
+  assert.deepEqual(cards[0].variants, [], "an owner's product has no Shopify variants");
 
   // The button belongs to the product, not to the row. Its label reads the same
   // on every card; the id behind it, which no customer sees, says which one.

@@ -108,18 +108,30 @@ async function transcribeBuffer(audio, mimeType = "audio/ogg", prompt = "") {
 
   mimeType = String(mimeType || "audio/ogg").split(";")[0].trim().toLowerCase();
   const extension = ({ "audio/ogg": "ogg", "audio/opus": "opus", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "aac", "audio/amr": "amr", "audio/wav": "wav", "audio/webm": "webm" })[mimeType] || "ogg";
-  const form = new FormData();
-  form.append("file", new Blob([audio], { type: mimeType }), `voice-note.${extension}`);
-  form.append("model", "saaras:v4");
-  form.append("mode", "codemix");
   // Code-mixed output preserves English terms while transcribing Indic speech.
   // REST accepts up to 30 seconds; longer clips need the asynchronous Batch API.
+  const post = (hint) => {
+    const form = new FormData();
+    form.append("file", new Blob([audio], { type: mimeType }), `voice-note.${extension}`);
+    form.append("model", "saaras:v4");
+    form.append("mode", "codemix");
+    // The shop's own words, so the recognizer has a reason to hear "gym" rather
+    // than "Jin". Callers have built and passed this all along; it was taken as an
+    // argument here and never sent, so no catalogue term ever reached Sarvam.
+    if (hint) form.append("prompt", hint);
+    return fetch("https://api.sarvam.ai/speech-to-text", {
+      method: "POST",
+      headers: { "api-subscription-key": apiKey },
+      body: form,
+    });
+  };
 
-  const transcriptionRes = await fetch("https://api.sarvam.ai/speech-to-text", {
-    method: "POST",
-    headers: { "api-subscription-key": apiKey },
-    body: form,
-  });
+  const hint = String(prompt || "").replace(/\s+/g, " ").trim().slice(0, 900);
+  let transcriptionRes = await post(hint);
+  // A vocabulary is an improvement, never a requirement. If this Sarvam version
+  // will not take one, transcribe the customer without it rather than refuse to
+  // hear them at all.
+  if (!transcriptionRes.ok && hint && transcriptionRes.status === 400) transcriptionRes = await post("");
   const result = await transcriptionRes.json().catch(() => ({}));
   if (!transcriptionRes.ok) {
     const detail = String(result.error?.message || result.message || transcriptionRes.statusText).slice(0, 250);

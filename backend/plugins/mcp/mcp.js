@@ -367,8 +367,8 @@ function buildServer(userId) {
       const { rows } = await store.pool.query("SELECT id,name,nodes FROM flows WHERE user_id=$1 ORDER BY updated_at DESC", [userId]);
       return result(rows.flatMap((flow) => (Array.isArray(flow.nodes) ? flow.nodes : []).filter((node) => employeeTypes.isAiEmployee(node.type)).map((node) => ({
         botId: flow.id, botName: flow.name, nodeId: node.id, type: node.type,
-        schedulerEnabled: node.config?.schedulerEnabled === true, imageReading: node.config?.imageReading !== false,
-        pdfReading: ["ai_employee_pro","ai_sales_employee"].includes(node.type) && node.config?.pdfReading !== false,
+        schedulerEnabled: employeeTypes.schedulerAllowed(node), imageReading: node.config?.imageReading !== false,
+        pdfReading: employeeTypes.isProEmployee(node.type) && node.config?.pdfReading !== false,
         captureEnabled: node.config?.captureEnabled !== false
       }))));
     } catch (error) { return fail(error.message); }
@@ -391,7 +391,7 @@ function buildServer(userId) {
         bot: { id: flow.id, name: flow.name, active: !!flow.active },
         employee: { nodeId: node.id, type: node.type, greeting: config.greeting || "", businessInstructions: config.context || "",
           captureInstructions: config.captureInstructions || "", tone: config.tone || "friendly", captureEnabled: config.captureEnabled !== false,
-          schedulerEnabled: config.schedulerEnabled === true, imageReading: config.imageReading !== false,
+          schedulerEnabled: employeeTypes.schedulerAllowed(node), imageReading: config.imageReading !== false,
           pdfReading: employeeTypes.isProEmployee(node.type) && config.pdfReading !== false },
         settings: { tone: settings.tone || "friendly", captureInstructions: settings.captureInstructions || "", enabled: settings.enabled !== false,
           bookingReminderMinutes: settings.bookingReminderMinutes || 0, learningFollowUpHours: settings.learningFollowUpHours ?? 24,

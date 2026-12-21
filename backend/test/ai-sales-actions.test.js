@@ -111,6 +111,32 @@ test("a price the model tries to set is ignored", async () => {
   assert.equal(session.aiEmployeeCart[0].price, 1299);
 });
 
+test("one add listed twice in a turn is still one of them", async () => {
+  const session = { state: "sales", vars: {} };
+  // A tap on Add to Cart that the model also narrates comes back as two entries
+  // for one product. Two of something is a quantity, and quantity has a field.
+  await turn(session, "Add to Cart", {
+    reply: "Added.",
+    salesAction: { add: [{ product: "Tartan Wool Scarf — Red" }, { product: "Tartan Wool Scarf — Red" }] },
+  });
+  assert.equal(session.aiEmployeeCart.length, 1);
+  assert.equal(session.aiEmployeeCart[0].quantity, 1, "one tap is one scarf");
+});
+
+test("asking again next turn does add another one", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn(session, "add a scarf", { reply: "Added.", salesAction: { add: ["Tartan Wool Scarf — Red"] } });
+  await turn(session, "one more", { reply: "Added.", salesAction: { add: ["Tartan Wool Scarf — Red"] } });
+  assert.equal(session.aiEmployeeCart[0].quantity, 2, "separate turns are separate asks");
+});
+
+test("a cart handed in is not charged by a result nobody keeps", () => {
+  const nodes = flow().nodes;
+  const cart = [{ key: "shop:2", name: "Tartan Wool Scarf — Red", price: 1299, quantity: 1 }];
+  S.applySalesAction(nodes, cart, { add: ["Tartan Wool Scarf — Red"] });
+  assert.equal(cart[0].quantity, 1, "the caller's line is its own, not the result's");
+});
+
 test("it can take something back out again", async () => {
   const session = { state: "sales", vars: {} };
   await turn(session, "add both", { reply: "Done.", salesAction: { add: ["Quilted Gilet — Olive", "Tartan Wool Scarf — Red"] } });

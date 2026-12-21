@@ -2,6 +2,7 @@
 
 const express = require("express");
 const crypto = require("crypto");
+const employeeTypes = require("./ai-employee-types");
 
 module.exports = function createAiEmployeeBookingRouter(store, auth) {
   const router = express.Router();
@@ -47,11 +48,14 @@ module.exports = function createAiEmployeeBookingRouter(store, auth) {
       res.status(404).json({ error: "Bot not found." });
       return null;
     }
+    // The diary is reached through the block that keeps it. This used to name the
+    // four employees that could all once switch a scheduler on, which after the
+    // scheduler moved left the owner reading bookings on blocks that can no longer
+    // take any, and locked out the one block that can.
     const node = (flow.nodes || []).find((item) =>
-      String(item.id) === String(req.params.nodeId) &&
-      ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(item.type));
+      String(item.id) === String(req.params.nodeId) && employeeTypes.schedulerAllowed(item));
     if (!node) {
-      res.status(404).json({ error: "AI Employee block not found." });
+      res.status(404).json({ error: "Scheduling Employee block not found." });
       return null;
     }
     return { flow, node };

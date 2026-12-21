@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { activeNode, interpretVoiceIntent, stateInstructions } = require("../voice-intent");
+const { activeNode, interpretVoiceIntent, stateInstructions, spokenChoices } = require("../voice-intent");
 
 test("activeNode resolves normal and auto-collect engine states", () => {
   const flow = { nodes: [{ id: "menu-1", type: "menu" }, { id: "collect-1", type: "collect" }] };
@@ -70,6 +70,42 @@ test("low-confidence voice intent asks instead of guessing", async (t) => {
   const result = await interpretVoiceIntent({ nodes: [] }, { state: null, vars: {} }, "maybe do something");
   assert.equal(result.clarification, "Sorry, I didn't understand that clearly. Could you say it another way?");
   assert.deepEqual(result.variables, {});
+});
+
+test("a transcript nothing matched is answered with the shop's own sections", async (t) => {
+  const oldKey = process.env.SARVAM_API_KEY;
+  const oldFetch = global.fetch;
+  process.env.SARVAM_API_KEY = "test-key";
+  global.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({
+    normalizedText: "Jim products",
+    variables: {},
+    clarification: null,
+    requiresConfirmation: false,
+    confidence: 0.2,
+  }) } }] }) });
+  t.after(() => { global.fetch = oldFetch; if (oldKey === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = oldKey; });
+  const flow = { nodes: [
+    { id: "run", type: "store_catalog", config: { title: "Running" } },
+    { id: "gym", type: "store_catalog", config: { title: "Gym & training" } },
+  ] };
+  // "Could you say it another way?" asks a customer to repeat the word that was
+  // already misheard. Reading the sections back gives them one they can hit.
+  const result = await interpretVoiceIntent(flow, { state: null, vars: {} }, "Show me Jim products");
+  assert.equal(result.clarification, "Sorry, I didn't catch that. Did you mean Running or Gym & training?");
+});
+
+test("one section is read back without a dangling or", () => {
+  assert.deepEqual(spokenChoices({ nodes: [{ type: "store_catalog", config: { title: "Running" } }] }), ["Running"]);
+  assert.deepEqual(spokenChoices({ nodes: [] }), []);
+});
+
+test("spokenChoices reads catalogue titles before menu options, without repeats", () => {
+  const flow = { nodes: [
+    { type: "store_catalog", config: { title: "Running" } },
+    { type: "menu", config: { options: ["Running", "Talk to a person"] } },
+    { type: "product_showcase", config: { title: "New in this week" } },
+  ] };
+  assert.deepEqual(spokenChoices(flow), ["Running", "New in this week", "Talk to a person"]);
 });
 
 test("voice intent returns model clarification without inventing a route", async (t) => {

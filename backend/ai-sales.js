@@ -354,7 +354,10 @@ function resolveProduct(nodes, name) {
  * stores is always something this function agreed to.
  */
 function applySalesAction(nodes, cart, action, { maxShow = 20 } = {}) {
-  const result = { cart: [...(Array.isArray(cart) ? cart : [])], show: [], checkout: false, unknown: [] };
+  // Copy the lines, not just the array. Sharing them meant the quantity bump below
+  // landed on the caller's cart as well, so a result computed and then dropped still
+  // charged the customer for it.
+  const result = { cart: (Array.isArray(cart) ? cart : []).map((item) => ({ ...item })), show: [], checkout: false, unknown: [] };
   if (!action || typeof action !== "object" || Array.isArray(action)) return result;
 
   const resolve = (name) => {
@@ -368,9 +371,16 @@ function applySalesAction(nodes, cart, action, { maxShow = 20 } = {}) {
     if (product && product.image && !result.show.some((item) => item.key === product.key)) result.show.push(product);
   }
 
+  // One action naming the same product twice is the model listing a single add
+  // twice, not a customer asking for two: two of something is a quantity, and it
+  // has a field. Honour the first entry and drop the repeat, or a customer who
+  // tapped Add to Cart once is told they have two.
+  const addedNow = new Set();
   for (const entry of (Array.isArray(action.add) ? action.add : []).slice(0, 20)) {
     const product = resolve(typeof entry === "string" ? entry : entry?.product);
     if (!product || product.price == null) continue;
+    if (addedNow.has(product.key)) continue;
+    addedNow.add(product.key);
     const quantity = Math.min(99, Math.max(1, Math.round(Number(typeof entry === "object" ? entry?.quantity : 1) || 1)));
     const line = result.cart.find((item) => item.key === product.key);
     if (line) line.quantity += quantity;

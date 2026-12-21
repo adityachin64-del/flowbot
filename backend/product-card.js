@@ -91,7 +91,13 @@ function pushProductCards(out, products, { currency = "₹", label = () => "Add 
       title: clean(product.name) || "Product",
       image: clean(product.image),
       description: [clean(product.specifications), clean(product.description)].filter(Boolean).join(" · "),
-      variants: labelFor(product, index) ? [{ price: clean(product.price), currencyCode: product.currency || currency }] : [],
+      // The price travels as itself. It used to ride inside a one-entry variants
+      // array, the only shape the Shopify-flavoured card knew how to read a price
+      // out of, and that drew an owner's product as "From 1299.00 ₹ · 1 variant" --
+      // Shopify's words, and a rounding, for a shop that has neither.
+      price: labelFor(product, index) ? clean(product.price) : "",
+      currency: product.currency || currency,
+      variants: [],
       buttonLabel: labelFor(product, index),
       buttonId: labelFor(product, index) ? cartActionId(product, index) : "",
     }))));

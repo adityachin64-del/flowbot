@@ -27,7 +27,7 @@ const { generateFlow } = require("./assistant");
 const { generateStandalone, generateProject } = require("./codegen");
 const { buildZip } = require("./zip");
 const metaApi = require("./meta");
-const { buildVoiceContext } = require("./voice-context");
+const { buildSpeechVocabulary } = require("./voice-context");
 const { interpretVoiceIntent } = require("./voice-intent");
 const greenApi = require("./green");
 const whapi = require("./whapi");
@@ -628,8 +628,9 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   };
   hooks.executeAiEmployeeBookingAction = async (nodeId, action) => {
     const node = (flow.nodes || []).find((item) => String(item.id) === String(nodeId));
-    if (!node || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(node.type) || node.config?.schedulerEnabled !== true)
-      return { status: "rejected" };
+    // One gate, shared with the planner and the builder: only the scheduling
+    // employee has a diary, so only it can be asked to write in one.
+    if (!employeeTypes.schedulerAllowed(node)) return { status: "rejected" };
     if (!action || !["availability", "create", "cancel", "reschedule"].includes(action.action))
       return { status: "rejected" };
     await store.ready();
@@ -781,8 +782,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // block. The canvas remains its business manual: knowledge and configured
   // actions are available to the employee, while Welcome/Menu/Collector blocks
   // are not executed as a customer-facing state machine.
-  const employeeNodes = (flow.nodes || []).filter((node) =>
-    ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(node.type));
+  const employeeNodes = (flow.nodes || []).filter((node) => employeeTypes.isAiEmployee(node.type));
   if (employeeNodes.length === 1) {
     const employee = employeeNodes[0];
     session.aiEmployeeAutonomousNodeId = employee.id;
@@ -846,12 +846,14 @@ const stripControl = (replies) => {
 // of exposing the Cloudinary URL as ordinary message text.
 const simulatorReplies = (replies) => replies.flatMap((m) => {
   // Owner-authored cards use the same structured shape Shopify results do, so the
-  // simulator draws one kind of product card whatever the products came from.
+  // simulator draws one kind of product card whatever the products came from. Only
+  // the words around it differ, so the source rides along: without it an owner's own
+  // catalogue was labelled "Shopify products" in a shop with no store connected.
   if (typeof m === "string" && m.startsWith("__FLOWBOT_PRODUCT_CARDS__:")) {
-    try { return [{ type: "shopify_products", products: JSON.parse(m.slice("__FLOWBOT_PRODUCT_CARDS__:".length)) }]; } catch { return []; }
+    try { return [{ type: "shopify_products", source: "catalog", products: JSON.parse(m.slice("__FLOWBOT_PRODUCT_CARDS__:".length)) }]; } catch { return []; }
   }
   if (typeof m === "string" && m.startsWith("__FLOWBOT_SHOPIFY_PRODUCTS__:")) {
-    try { return [{ type: "shopify_products", products: JSON.parse(m.slice("__FLOWBOT_SHOPIFY_PRODUCTS__:".length)) }]; } catch { return []; }
+    try { return [{ type: "shopify_products", source: "shopify", products: JSON.parse(m.slice("__FLOWBOT_SHOPIFY_PRODUCTS__:".length)) }]; } catch { return []; }
   }
   const ctl = parseControl(m);
   if (!ctl) return [m];
@@ -1034,8 +1036,9 @@ async function transcribeProviderAudio(incoming, provider, creds, flow) {
       throw error;
     }
   }
-  const session = flow ? await store.getChatSession(`${flow.id}|${incoming.from}`).catch(() => null) : null;
-  const voiceContext = buildVoiceContext(flow, session);
+  // The recognizer gets the shop's vocabulary, not its conversation: a word list is
+  // what biases speech. buildVoiceContext stays for the language model downstream.
+  const voiceContext = buildSpeechVocabulary(flow);
   if (provider === "meta" && incoming.audioId) return metaApi.transcribeAudio(creds, incoming.audioId, voiceContext);
   let url = incoming.audioUrl;
   const headers = {};
@@ -1756,11 +1759,8 @@ app.post("/api/flows/:id/simulate-voice",
           return res.status(429).json({ error: voiceTranscriptionErrorMessage(error), code, used: allowance.used, limit: allowance.limit });
         }
       }
-      stage = "loading conversation context";
-      const session = await store.getChatSession(key).catch(() => null);
-      const context = buildVoiceContext(f, session);
       stage = "transcribing audio with Sarvam";
-      const transcript = await metaApi.transcribeBuffer(req.body, mimeType, context);
+      const transcript = await metaApi.transcribeBuffer(req.body, mimeType, buildSpeechVocabulary(f));
       stage = "processing voice intent and running the bot";
       const replies = await runBot(f, "simulator", from, transcript, "Simulator", { voiceInput: true });
       res.json({
@@ -2185,7 +2185,7 @@ app.get("/api/flows/:id/data", requirePlanFeature("Data Tab"), wrap(async (req, 
 
 // AI Employee dynamic memory: owner-only settings, records and immutable edit history.
 function aiEmployeeNode(flow,nodeId) {
-  return (flow.nodes || []).find(n => String(n.id)===String(nodeId) && ["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(n.type));
+  return (flow.nodes || []).find(n => String(n.id)===String(nodeId) && employeeTypes.isAiEmployee(n.type));
 }
 app.get("/api/flows/:id/ai-employee/:nodeId/settings", wrap(async (req,res) => {
   const f=await store.get(req.params.id);
@@ -2750,9 +2750,12 @@ async function sendDueBookingReminders() {
 
       const flow = await store.get(booking.bot_id).catch(() => null);
       if (!flow || !flow.active) continue;
-      // Bookings predating the Pro block, or taken by a plain AI Employee, are left
-      // alone: reminders are something the owner opted into by choosing Pro.
-      if (!employeeTypes.isProEmployee((flow.nodes || []).find((n) => String(n.id) === String(booking.node_id))?.type)) continue;
+      // A reminder is the diary speaking, so only a block that still holds one sends
+      // it. Bookings left behind on an employee that used to have the scheduler are
+      // history now: the owner moves that bot to a Scheduling Employee, or the
+      // reminder does not go. Sending from a block that can no longer book would
+      // promise a customer an appointment nothing is keeping.
+      if (!employeeTypes.schedulerAllowed((flow.nodes || []).find((n) => String(n.id) === String(booking.node_id)))) continue;
       const to = String(booking.customer_phone || booking.contact || "").trim();
       if (!to) continue;
       // Mark first: a reminder that was sent but not marked would repeat every minute,

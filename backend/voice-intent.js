@@ -108,6 +108,42 @@ function stateInstructions(flow, session, node) {
   return "No special state handler is active. Interpret the customer's request against the actual flow and preserve the current flow's deterministic routing.";
 }
 
+const CHOICE_TYPES = new Set(["store_catalog", "product_showcase", "product_card"]);
+
+/**
+ * The words this shop actually uses, for a question worth answering.
+ *
+ * Catalogue titles first: a customer who was misheard was nearly always naming a
+ * section, and the sections are few enough to read back out loud. Menu options
+ * follow, because a menu block is the same question already asked once.
+ */
+function spokenChoices(flow, limit = 6) {
+  const titles = [];
+  const options = [];
+  const seen = new Set();
+  const push = (list, value) => {
+    const text = String(value == null ? "" : value).trim();
+    const key = text.toLowerCase();
+    if (!text || text.length > 40 || seen.has(key)) return;
+    seen.add(key);
+    list.push(text);
+  };
+  for (const node of Array.isArray(flow?.nodes) ? flow.nodes : []) {
+    const c = node?.config || {};
+    if (CHOICE_TYPES.has(node?.type)) push(titles, c.title || c.category);
+    for (const option of Array.isArray(c.options) ? c.options : []) {
+      push(options, typeof option === "string" ? option : option?.label || option?.text || option?.value);
+    }
+  }
+  return [...titles, ...options].slice(0, Math.max(1, limit));
+}
+
+/** "Running, Football or Gym & training" — the list as a person would say it. */
+function readBack(choices) {
+  if (choices.length === 1) return choices[0];
+  return choices.slice(0, -1).join(", ") + " or " + choices[choices.length - 1];
+}
+
 function parseModelJson(value) {
   const text = String(value || "").replace(/^\s*```(?:json)?/i, "").replace(/```\s*$/, "").trim();
   const parsed = JSON.parse(text);
@@ -134,7 +170,8 @@ async function interpretVoiceIntent(flow, session, userText, provider = "sarvam"
     "You are FlowBot's expert multilingual WhatsApp conversation understanding engine.",
     "Understand spoken Hindi, English, Hinglish, Indian accents, informal grammar, transliterated Hindi, synonyms, incomplete sentences, and natural conversational references such as 'ye wala', 'same', 'aur ek', 'red wali', 'do piece'.",
     "Do semantic understanding, not keyword matching. Use the full conversation, current state, bot instructions, catalog and available flow blocks to resolve what the customer means.",
-    "The customer message is a transcript and may contain speech recognition mistakes. Correct obvious ASR mistakes only when context makes the intended meaning clear; never silently invent a product, number, size, or instruction.",
+    "The customer message is a transcript and may contain speech recognition mistakes. Read it by sound, not only by spelling: a word that matches nothing in the catalogue but sounds like a word that is in it has almost certainly been misheard, and the catalogue wins. 'jin', 'jim' and 'gem' are gym; 'sari' is saree; 'bat' may be bath. Indian-English recognition confuses short vowels and the j/g, v/w, s/sh, t/th and d/dh pairs most of all, and drops the ends of words.",
+    "Before you decide you do not understand, say the transcript aloud against the real block titles, categories, options and product names and see whether one of them is what was said. Correct an ASR mistake only when a configured name actually fits the sound; never silently invent a product, number, size, or instruction the flow does not have.",
     "You do NOT execute actions, call APIs, choose unconfigured destinations, or invent products/options. The deterministic FlowBot engine remains responsible for routing.",
     "Extract every explicitly stated detail in one turn (product, category, colour, size, quantity, and configured collection fields). Preserve existing session values unless the customer clearly changes them.",
     "For product requests, compare names, descriptions, specifications, categories and keywords across the real configured catalog blocks. Choose only a product/option that actually exists.",
@@ -181,7 +218,15 @@ async function interpretVoiceIntent(flow, session, userText, provider = "sarvam"
   }
   const clarification = String(result.clarification || "").trim().slice(0, 500) || null;
   if (confidence < 0.65 && !clarification) {
-    return { normalizedText: original, variables: {}, clarification: "Sorry, I didn't understand that clearly. Could you say it another way?", requiresConfirmation: false, confidence };
+    // "Say it another way" throws away the one thing that would help: the shop's
+    // own words. A transcript nothing matched is usually a near miss on one of
+    // them, and hearing them back is what lets the customer land on it -- saying
+    // "gym" a second time to a bot that already failed on it does not.
+    const choices = spokenChoices(flow);
+    const ask = choices.length
+      ? `Sorry, I didn't catch that. Did you mean ${readBack(choices)}?`
+      : "Sorry, I didn't understand that clearly. Could you say it another way?";
+    return { normalizedText: original, variables: {}, clarification: ask, requiresConfirmation: false, confidence };
   }
   return {
     normalizedText: String(result.normalizedText || original).trim().slice(0, 1000) || original,
@@ -192,4 +237,4 @@ async function interpretVoiceIntent(flow, session, userText, provider = "sarvam"
   };
 }
 
-module.exports = { interpretVoiceIntent, activeNode, stateInstructions };
+module.exports = { interpretVoiceIntent, activeNode, stateInstructions, spokenChoices };

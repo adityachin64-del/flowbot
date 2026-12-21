@@ -137,7 +137,7 @@ function Builder({ user, onAuthed, onLogout }) {
   useEffect(() => {
     if (workspacePage !== "ai-data" || !botId) { setAiEmployeeMemoryRows([]); return; }
     let active = true;
-    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(n.type));
+    const employees = (nodes || []).filter(n => ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_employee_scheduler"].includes(n.type));
     Promise.all(employees.map(async n => {
       try { const result = await api.aiEmployeeRecords(botId,n.id); return (result.records || []).map(record => ({...record,nodeId:n.id,employeeLabel:"AI Employee"})); }
       catch { return []; }
@@ -147,22 +147,22 @@ function Builder({ user, onAuthed, onLogout }) {
   useEffect(() => {
     if (workspacePage !== "learning" || !botId) { setAiEmployeeLearningRows([]); return; }
     let active = true;
-    const employees = (nodes || []).filter(n => ["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(n.type));
+    const employees = (nodes || []).filter(n => ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_employee_scheduler"].includes(n.type));
     Promise.all(employees.map(async n => {
-      const label = n.type === "ai_sales_employee" ? "AI Sales Employee" : n.type === "ai_employee_pro" ? "AI Employee Pro" : n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee";
+      const label = n.type === "ai_sales_employee" ? "AI Sales Employee" : n.type === "ai_employee_scheduler" ? "AI Scheduling Employee" : n.type === "ai_employee_pro" ? "AI Employee Pro" : n.type === "ai_employee" ? "GLM AI Employee" : "Sarvam AI Employee";
       try {
         // Settings ride along with the questions: the owner numbers that receive
         // escalations belong on the same page where those questions are answered.
         // Daily updates and the learned record shape are Pro-only routes, so an
         // original block never asks for them.
-        const isPro = ["ai_employee_pro", "ai_sales_employee"].includes(n.type);
+        const isPro = ["ai_employee_pro", "ai_sales_employee", "ai_employee_scheduler"].includes(n.type);
         const [result, settings, pro] = await Promise.all([
           api.aiEmployeeLearning(botId,n.id),
           api.aiEmployeeSettings(botId,n.id).catch(() => ({})),
           isPro ? api.aiEmployeeUpdates(botId,n.id).catch(() => ({updates:[],fields:[]})) : Promise.resolve({updates:[],fields:[]}),
         ]);
         return {nodeId:n.id,employeeLabel:label,isPro,questions:result.questions||[],knowledge:result.knowledge||[],settings:settings||{},updates:pro.updates||[],fields:pro.fields||[]};
-      } catch { return {nodeId:n.id,employeeLabel:label,isPro:["ai_employee_pro","ai_sales_employee"].includes(n.type),questions:[],knowledge:[],settings:{},updates:[],fields:[],error:true}; }
+      } catch { return {nodeId:n.id,employeeLabel:label,isPro:["ai_employee_pro","ai_sales_employee","ai_employee_scheduler"].includes(n.type),questions:[],knowledge:[],settings:{},updates:[],fields:[],error:true}; }
     })).then(rows => { if(active) setAiEmployeeLearningRows(rows); });
     return () => { active = false; };
   }, [workspacePage,botId,nodes,learningRefreshTick]);
@@ -560,7 +560,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const selNode = nodes.find((n) => n.id === sel);
 
   useEffect(() => {
-    if (!botId || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(selNode?.type)) {
+    if (!botId || !["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_employee_scheduler"].includes(selNode?.type)) {
       setAiEmployeePdf(null);
       return undefined;
     }
@@ -898,7 +898,7 @@ function Builder({ user, onAuthed, onLogout }) {
   };
   const updateConfig = (id, patch) => {
     const sharedHumanHandoff = Object.prototype.hasOwnProperty.call(patch, "humanHandoffPhone");
-    const aiBlockTypes = ["ai_reply", "ai_takeover", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_shopping_assistant", "image_reader"];
+    const aiBlockTypes = ["ai_reply", "ai_takeover", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_employee_scheduler", "ai_shopping_assistant", "image_reader"];
     setNodes((ns) => ns.map((n) => {
       if (n.id === id) return { ...n, config: { ...n.config, ...patch } };
       if (sharedHumanHandoff && aiBlockTypes.includes(n.type)) {
@@ -976,7 +976,8 @@ function Builder({ user, onAuthed, onLogout }) {
       };
     }
     if (value && typeof value === "object" && value.type === "shopify_products") {
-      return { side: "bot", text: value.products?.length ? "Shopify products" : "No products found.", products: Array.isArray(value.products) ? value.products : [] };
+      const heading = value.source === "shopify" ? "Shopify products" : "Products";
+      return { side: "bot", text: value.products?.length ? heading : "No products found.", products: Array.isArray(value.products) ? value.products : [] };
     }
     const raw = String(value ?? "");
     const marker = raw.match(/(?:\u2063)?MENU:\s*(\{[\s\S]*\})\s*$/);
@@ -2728,7 +2729,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   </div>
                 </>)}
 
-                {["ai_reply", "ai_takeover", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_shopping_assistant", "image_reader"].includes(selNode.type) && (
+                {["ai_reply", "ai_takeover", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_employee_scheduler", "ai_shopping_assistant", "image_reader"].includes(selNode.type) && (
                   <div style={{ border: "1px solid #fecaca", background: "linear-gradient(145deg, #fff7f7 0%, #ffffff 100%)", borderRadius: 12, padding: 13, marginBottom: 14 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                       <span style={{ fontSize: 18 }}>🙋</span>
@@ -2796,9 +2797,9 @@ function Builder({ user, onAuthed, onLogout }) {
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginTop: 8 }}>More usage? Contact 7385041646 for higher limits plans.</div>
                 </>)}
 
-                {["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(selNode.type) && (<>
+                {["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_employee_scheduler"].includes(selNode.type) && (<>
                   <div style={{ fontSize: 11, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 1.5 }}>
-                    ✓ {selNode.type === "ai_sales_employee" ? "AI Sales Employee · GLM-5.3-Flash" : selNode.type === "ai_employee_pro" ? "AI Employee Pro · GLM-5.3-Flash" : selNode.type === "ai_employee" ? "GLM AI Employee · GLM-5.3-Flash" : "Sarvam AI Employee · Sarvam"} · Uses your existing configured provider. No separate key required.
+                    ✓ {selNode.type === "ai_sales_employee" ? "AI Sales Employee · GLM-5.3-Flash" : selNode.type === "ai_employee_scheduler" ? "AI Scheduling Employee · GLM-5.3-Flash" : selNode.type === "ai_employee_pro" ? "AI Employee Pro · GLM-5.3-Flash" : selNode.type === "ai_employee" ? "GLM AI Employee · GLM-5.3-Flash" : "Sarvam AI Employee · Sarvam"} · Uses your existing configured provider. No separate key required.
                   </div>
                   <AIEmployeeGoogleSheetsConnect />
                   {selNode.type === "ai_employee_pro" && (
@@ -2871,28 +2872,33 @@ function Builder({ user, onAuthed, onLogout }) {
                       <div style={{ marginTop: 9, fontSize: 11, color: "#64748b" }}>No PDF uploaded yet.</div>
                     )}
                   </div>
+                  {/* The diary belongs to the scheduling employee. On every other
+                      employee this card was a checkbox offering a calendar the block
+                      had no business keeping. */}
+                  {selNode.type === "ai_employee_scheduler" && (
                   <div style={{ border: "1px solid #dbe3ef", borderRadius: 14, padding: 14, marginTop: 12, background: "linear-gradient(145deg, #ffffff 0%, #f8faff 100%)", boxShadow: "0 2px 8px rgba(15, 23, 42, 0.04)", minWidth: 0, boxSizing: "border-box" }}>
                     <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12, minWidth: 0 }}>
                       <div style={{ width: 36, height: 36, flex: "0 0 36px", display: "grid", placeItems: "center", borderRadius: 11, background: "#eef2ff", color: "#4f46e5", fontSize: 18 }}>◷</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 7 }}>
                           <div style={{ fontSize: 13, fontWeight: 800, color: "#0f172a" }}>Calendar & Clock Scheduler</div>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 999, padding: "3px 8px", background: selNode.config.schedulerEnabled === true ? "#dcfce7" : "#f1f5f9", color: selNode.config.schedulerEnabled === true ? "#166534" : "#64748b", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>
-                            <span style={{ width: 6, height: 6, borderRadius: "50%", background: selNode.config.schedulerEnabled === true ? "#16a34a" : "#94a3b8" }} />
-                            {selNode.config.schedulerEnabled === true ? "ENABLED" : "DISABLED"}
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 999, padding: "3px 8px", background: selNode.config.schedulerEnabled !== false ? "#dcfce7" : "#f1f5f9", color: selNode.config.schedulerEnabled !== false ? "#166534" : "#64748b", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>
+                            <span style={{ width: 6, height: 6, borderRadius: "50%", background: selNode.config.schedulerEnabled !== false ? "#16a34a" : "#94a3b8" }} />
+                            {selNode.config.schedulerEnabled !== false ? "ENABLED" : "DISABLED"}
                           </span>
                         </div>
                         <div style={{ fontSize: 11, color: "#64748b", marginTop: 4, lineHeight: 1.45 }}>Connect the built-in scheduler to this AI Employee.</div>
                       </div>
                     </div>
-                    <button type="button" onClick={() => updateConfig(selNode.id, { schedulerEnabled: selNode.config.schedulerEnabled !== true })} aria-pressed={selNode.config.schedulerEnabled === true} style={{ width: "100%", minHeight: 42, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: selNode.config.schedulerEnabled === true ? "1px solid #bbf7d0" : "1px solid #4338ca", borderRadius: 10, padding: "10px 14px", background: selNode.config.schedulerEnabled === true ? "#ecfdf5" : "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)", color: selNode.config.schedulerEnabled === true ? "#166534" : "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer", boxShadow: selNode.config.schedulerEnabled === true ? "none" : "0 3px 8px rgba(79, 70, 229, 0.2)" }}>
-                      <span style={{ fontSize: 15, lineHeight: 1 }}>{selNode.config.schedulerEnabled === true ? "✓" : "+"}</span>
-                      {selNode.config.schedulerEnabled === true ? "Scheduler enabled · Turn off" : "Enable Scheduler"}
+                    <button type="button" onClick={() => updateConfig(selNode.id, { schedulerEnabled: selNode.config.schedulerEnabled === false })} aria-pressed={selNode.config.schedulerEnabled !== false} style={{ width: "100%", minHeight: 42, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: selNode.config.schedulerEnabled !== false ? "1px solid #bbf7d0" : "1px solid #4338ca", borderRadius: 10, padding: "10px 14px", background: selNode.config.schedulerEnabled !== false ? "#ecfdf5" : "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)", color: selNode.config.schedulerEnabled !== false ? "#166534" : "#fff", fontSize: 12, fontWeight: 800, cursor: "pointer", boxShadow: selNode.config.schedulerEnabled !== false ? "none" : "0 3px 8px rgba(79, 70, 229, 0.2)" }}>
+                      <span style={{ fontSize: 15, lineHeight: 1 }}>{selNode.config.schedulerEnabled !== false ? "✓" : "+"}</span>
+                      {selNode.config.schedulerEnabled !== false ? "Scheduler enabled · Turn off" : "Enable Scheduler"}
                     </button>
                     <div style={{ fontSize: 10.5, color: "#64748b", lineHeight: 1.5, marginTop: 9 }}>
-                      Used only when your PDF or business instructions explicitly require a calendar availability check. Enabling it alone does not change the AI Employee's direct-confirmation behaviour.
+                      On by default for this block — it is what the block is for. Turn it off to park the diary without removing the employee. Availability is still only checked when your PDF or business instructions call for it.
                     </div>
                   </div>
+                  )}
                   {/* Photo understanding. On by default: a customer who sends a picture of
                       the thing they are asking about expects it to be looked at. */}
                   <div style={{ border: "1px solid #dbe3ef", borderRadius: 14, padding: 14, marginTop: 12, background: "linear-gradient(140deg,#f8fbff,#fff)" }}>
@@ -3404,15 +3410,21 @@ function Builder({ user, onAuthed, onLogout }) {
                         const image = product.image || product.featuredImage?.url || product.images?.[0]?.url || "";
                         const variants = Array.isArray(product.variants) ? product.variants : product.variants?.nodes || [];
                         const prices = variants.map((v) => Number(v.price)).filter(Number.isFinite);
-                        const price = prices.length ? Math.min(...prices).toFixed(2) : "";
+                        // An owner's product has one price and they typed it, so it is shown
+                        // the way they typed it. Only a Shopify product priced across several
+                        // variants gets a "From", because only there is it true.
+                        const own = String(product.price ?? "").trim();
+                        const currency = product.currency || variants[0]?.currencyCode || "";
+                        const price = own ? (/^[₹$€£]/.test(own) ? own : currency + own)
+                          : prices.length ? `From ${Math.min(...prices).toFixed(2)} ${variants[0]?.currencyCode || ""}` : "";
                         const description = String(product.description || product.descriptionHtml || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").trim();
                         return <div key={product.id || pi} style={{ background: "#ffffff", border: "1px solid #dce5df", borderRadius: 10, overflow: "hidden", color: "#1f2937" }}>
                           {image && <img src={image} alt={product.imageAlt || product.title || "Shopify product"} loading="lazy" style={{ display: "block", width: "100%", height: 132, objectFit: "cover", background: "#f8fafc" }} />}
                           <div style={{ padding: "9px 10px" }}>
                             <div style={{ fontWeight: 800, fontSize: 12.5 }}>{product.title || "Untitled product"}</div>
-                            {price && <div style={{ color: "#0f766e", fontWeight: 800, marginTop: 4 }}>From {price} {variants[0]?.currencyCode || ""}</div>}
+                            {price && <div style={{ color: "#0f766e", fontWeight: 800, marginTop: 4 }}>{price}</div>}
                             {description && <div style={{ color: "#64748b", fontSize: 11, lineHeight: 1.4, marginTop: 4 }}>{description.slice(0, 110)}{description.length > 110 ? "…" : ""}</div>}
-                            {variants.length > 0 && <div style={{ color: "#64748b", fontSize: 10.5, marginTop: 5 }}>{variants.length} variant{variants.length === 1 ? "" : "s"}</div>}
+                            {variants.length > 1 && <div style={{ color: "#64748b", fontSize: 10.5, marginTop: 5 }}>{variants.length} variants</div>}
                             {/* The button sits under the product it buys. A strip of them
                                 below a row of cards makes the customer match labels to
                                 pictures before they can tap anything. */}

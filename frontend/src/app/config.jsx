@@ -405,7 +405,6 @@ const NODE_TYPES = {
       tone: "friendly",
       customTone: "",
       captureInstructions: "",
-      schedulerEnabled: true,
       errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",
     }),
   },
@@ -440,6 +439,19 @@ const NODE_TYPES = {
       tone: "friendly",
       customTone: "",
       captureInstructions: "Save the customer's name, what they are looking for, their budget, the product they chose, what they have ordered before, objections they raised, and anything else they tell you about themselves.",
+      imageReading: true,
+      errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",
+    }),
+  },
+  ai_employee_scheduler: {
+    label: "AI Scheduling Employee", icon: "\u25f7", color: "#0369A1",
+    desc: "Everything AI Employee Pro does, with the diary. It holds the calendar and clock, checks what is actually free before it promises anything, books, reschedules and cancels, and reminds customers before their slot. The only block with the scheduler.",
+    defaults: () => ({
+      greeting: "\ud83d\udc4b Hi! Tell me what you need and when suits you, and I'll find a slot.",
+      context: "You book appointments for this business. Check real availability before offering a time, and never confirm a slot the calendar has not accepted. Never invent opening hours, prices or a booking you did not make.",
+      tone: "friendly",
+      customTone: "",
+      captureInstructions: "Save the customer's name, phone number, what they are booking, and any preference or constraint they mention about timing.",
       schedulerEnabled: true,
       imageReading: true,
       errorMessage: "Sorry, I'm having trouble replying right now. Please try again shortly.",
@@ -522,7 +534,7 @@ const NODE_TYPES = {
     defaults: () => ({ title: "Reach us", phone: "+91 98765 43210", email: "hello@example.com", website: "https://example.com" }),
   },
 };
-const PREMIUM_BLOCK_TYPES = new Set(["ai_takeover", "ai_shopping_assistant", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"]);
+const PREMIUM_BLOCK_TYPES = new Set(["ai_takeover", "ai_shopping_assistant", "ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_employee_scheduler"]);
 const isPremiumBlock = (type) => PREMIUM_BLOCK_TYPES.has(type) || String(type || "").startsWith("shopify_");
 
 const BLOCK_CATEGORIES = [
@@ -531,7 +543,7 @@ const BLOCK_CATEGORIES = [
   { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
   { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "product_showcase", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
-  { id: "ai", label: "AI", icon: "🤖", blocks: ["ai_reply", "ai_takeover", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_shopping_assistant", "image_reader"] },
+  { id: "ai", label: "AI", icon: "🤖", blocks: ["ai_reply", "ai_takeover", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_employee_scheduler", "ai_shopping_assistant", "image_reader"] },
   { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["google_sheets_add_row", "google_sheets_find_row", "google_sheets_update_row", "google_sheets_get_rows", "http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email"] },
   { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
   { id: "support", label: "Support", icon: "🤝", blocks: ["faq", "human_handoff", "human_handoff_resolver"] },

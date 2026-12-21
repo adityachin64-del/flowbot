@@ -1,4 +1,5 @@
 const { formatMemoryContext } = require("./ai-employee-memory");
+const { isAiEmployee, schedulerAllowed } = require("./ai-employee-types");
 const { productCard, pushProductCards, cartActionId } = require("./product-card");
 
 // ============================================================
@@ -2780,7 +2781,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     }
   }
 
-  if (cur.type === "ai_reply" || ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)) {
+  if (cur.type === "ai_reply" || isAiEmployee(cur.type)) {
     if (t === "0" || /^(exit|menu|back)$/i.test(t)) {
       // In autonomous AI Employee mode the flow is a knowledge/action manual,
       // not a customer-facing navigation graph. Never exit into a menu or
@@ -2797,7 +2798,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const hist = ((session.aiHist ??= {})[cur.id] ??= []);
     // dry-run: never hit the owner's real LLM (cost + nondeterminism) during replay
     // One canonical AI Employee: GLM-5.3-Flash via Sarvam API. Keep the legacy node type readable for saved flows.
-    const employeeProvider = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) ? "sarvam_glm" : "groq";
+    const employeeProvider = isAiEmployee(cur.type) ? "sarvam_glm" : "groq";
     let employeeConfig = c;
     // Retrieved knowledge is also used later by the Google Sheets planner.
     // Keep it in this turn's function scope, not inside the config-building block.
@@ -2827,7 +2828,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         employeeText = `${t ? t + "\n\n" : ""}[The customer attached a PDF. PDF invoice reading is available only in AI Employee Pro and AI Sales. Ask them to contact the business for assistance.]`;
       }
     }
-    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) && hooks?.incomingImage) {
+    if (isAiEmployee(cur.type) && hooks?.incomingImage) {
       const caption = t ? t + "\n\n" : "";
       // imageReading is opt-out, not opt-in: a customer who photographs the thing they
       // are asking about expects it to be looked at. The owner can switch it off per block.
@@ -2849,8 +2850,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
         employeeText = `${caption}[The customer sent a photo. You cannot see photos — say so and ask them to type the details instead.]`;
       }
     }
-    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)) {
-      const schedulerEnabled = c.schedulerEnabled === true;
+    if (isAiEmployee(cur.type)) {
+      const schedulerEnabled = schedulerAllowed(cur);
       const knowledgeQuery = schedulerEnabled
         ? `${employeeText}\nPDF scheduler applicability instructions: which exact requests require calendar, clock, date and time scheduling`
         : employeeText;
@@ -2891,7 +2892,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
       };
     }
     let employeeMemory = null;
-    if (["ai_employee","ai_employee_sarvam","ai_employee_pro","ai_sales_employee"].includes(cur.type) && hooks?.getAiEmployeeMemory) {
+    if (isAiEmployee(cur.type) && hooks?.getAiEmployeeMemory) {
       employeeMemory = await hooks.getAiEmployeeMemory(cur.id).catch(() => null);
       const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
       const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
@@ -2913,7 +2914,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
       if (memoryContext) employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\n" + memoryContext };
     }
 
-    if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) && c.schedulerEnabled === true) {
+    if (schedulerAllowed(cur)) {
       const instant = new Date();
       const localNow = new Intl.DateTimeFormat("en-GB", {
         timeZone: businessTimezone, dateStyle: "full", timeStyle: "long"
@@ -2978,7 +2979,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
     }
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, employeeText, session.vars, hooks?.consumeAiQuota, employeeProvider,
-      ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)
+      isAiEmployee(cur.type)
         ? { historyMessages: 8, historyChars: 900, userChars: 2000, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 900 : 650, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 24000, enforceOutputLimit: true }
         : {}
     );
@@ -3401,11 +3402,11 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
           require("./ai-sales").stripImageLinks(flow.nodes || [], customerReply), 3500);
         if (cleaned) customerReply = cleaned;
       }
-      if (["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type)) {
+      if (isAiEmployee(cur.type)) {
         customerReply = String(customerReply || "").replace(/\s*—\s*/g, ", ");
       }
       hist.push({ role: "user", content: employeeText }, { role: "assistant", content: customerReply });
-      const employeeHistoryLimit = ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"].includes(cur.type) ? 16 : 12;
+      const employeeHistoryLimit = isAiEmployee(cur.type) ? 16 : 12;
       if (hist.length > employeeHistoryLimit) hist.splice(0, hist.length - employeeHistoryLimit);
       // The salesperson names products; the catalogue supplies the photographs. The
       // model is never trusted with a URL, so what goes out is always a real product

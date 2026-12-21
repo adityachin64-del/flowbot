@@ -43,4 +43,52 @@ function buildVoiceContext(flow, session) {
   return parts.join(". ").replace(/\s+/g, " ").slice(0, 900);
 }
 
-module.exports = { buildVoiceContext };
+const SPEAKABLE_TYPES = new Set(["store_catalog", "product_showcase", "product_card", "menu", "clickable_menu", "quick_reply", "interactive_list"]);
+const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{20E3}]/gu;
+
+/**
+ * The words a customer is likely to say out loud, for the recognizer to weigh.
+ *
+ * A speech prompt works as a word list, not as prose. buildVoiceContext is the
+ * right shape for a language model reading a conversation, and the wrong one
+ * here: prices, emoji, field labels and the shop's standing instructions are not
+ * things anyone says into a voice note, and inside a bounded prompt they crowd
+ * out the handful of terms that are. A recognizer that has been shown "Gym &
+ * training" has a reason to prefer it over "Jin"; one shown a paragraph about
+ * recommending by training frequency does not.
+ */
+function buildSpeechVocabulary(flow, limit = 900) {
+  const terms = [];
+  const seen = new Set();
+  const push = (value) => {
+    const text = String(value == null ? "" : value).replace(EMOJI, " ").replace(/\s+/g, " ").trim();
+    const key = text.toLowerCase();
+    if (!text || text.length > 48 || seen.has(key) || !/[a-z\u0900-\u097F]/i.test(text)) return;
+    seen.add(key);
+    terms.push(text);
+  };
+  push(flow?.name);
+  for (const node of Array.isArray(flow?.nodes) ? flow.nodes : []) {
+    const config = node?.config || {};
+    if (!SPEAKABLE_TYPES.has(node?.type)) continue;
+    push(config.title);
+    push(config.category);
+    for (const option of Array.isArray(config.options) ? config.options : []) {
+      push(typeof option === "string" ? option : option?.label || option?.text || option?.value);
+    }
+    for (const key of ["products", "items"]) {
+      for (const product of Array.isArray(config[key]) ? config[key] : []) {
+        push(typeof product === "string" ? product : product?.name || product?.title);
+      }
+    }
+  }
+  let out = "";
+  for (const term of terms) {
+    const next = out ? out + ", " + term : term;
+    if (next.length > limit) break;
+    out = next;
+  }
+  return out;
+}
+
+module.exports = { buildVoiceContext, buildSpeechVocabulary };
