@@ -740,4 +740,77 @@ const eventHall = {
   ],
 };
 
-export const TEMPLATES = { christmas, restaurant, bank, chess, store, hotel, gym, grocery, eventHall };
+/* ---------------- 🏃 Crestline Sports — Store ---------------- */
+/* Built to show the AI Sales Employee running a shop on its own. There is no
+   Cart block on this canvas on purpose: the employee keeps its own basket, so a
+   customer only ever talks to one party and nothing takes the conversation over
+   halfway through a sale. The catalog blocks are its stock list, not rooms the
+   customer gets pushed into.
+
+   Product photos are left blank. Upload your own in each Store Catalog block —
+   the card draws the picture above the name, price and description, with Add to
+   Cart underneath it. */
+const sports = {
+  name: "Crestline Sports",
+  emoji: "🏃",
+  desc: "AI Sales Employee selling running, football and gym kit from product cards, with its own basket and no Cart block. 10 blocks. Add your product photos in the catalog blocks.",
+  nodes: () => [
+    N("w", "welcome", 0, 2, { message: "🏃 Welcome to Crestline Sports! Tell me what you play or train for and I'll point you at the right kit." }),
+    N("sales", "ai_sales_employee", 1, 2, {
+      greeting: "👋 Hi! Running, football or gym — what are you shopping for today?",
+      context: [
+        "You sell for Crestline Sports, a specialist sports shop.",
+        "Ask what the customer actually does before recommending anything: how often they train, indoor or outdoor, and any injury they mention. A runner with knee trouble needs a different shoe from one chasing a personal best.",
+        "Recommend only from the catalog blocks on this canvas. Never invent a product, a price, a size, a stock level or a delivery date.",
+        "Quote prices exactly as they are written. If a customer asks for a discount, say what the price is and offer to help them choose rather than inventing one.",
+        "Sizes: shoes are UK sizes, clothing is S to XXL. If a size is not mentioned in the product details, say you will check rather than guessing.",
+        "Delivery is 3 to 5 working days across India, free over ₹2,000. Returns within 14 days unworn, with tags.",
+        "When they have chosen, add it to their basket and tell them what is in it. Read the basket from what you are given, never from memory.",
+      ].join(" "),
+      tone: "friendly",
+    }),
+    // — The stock. The employee reads these; the customer is never sent into them. —
+    N("run", "store_catalog", 2, 0, { title: "Running", currency: "₹", products: [
+      { name: "Trailhead GTX Running Shoe", price: 7499, specifications: "UK 6-12 · Gore-Tex · 280g", description: "Grippy off-road shoe for wet trails and long weekend miles.", image: "" },
+      { name: "Pacer Lightweight Racer", price: 5999, specifications: "UK 6-12 · 190g · 6mm drop", description: "Race-day shoe for 5K to half marathon.", image: "" },
+      { name: "Reflect Running Jacket", price: 2899, specifications: "S-XXL · Water resistant", description: "Packable shell with reflective seams for early starts.", image: "" },
+    ] }),
+    N("foot", "store_catalog", 3, 1, { title: "Football", currency: "₹", products: [
+      { name: "Strikeforce FG Boot", price: 6499, specifications: "UK 6-12 · Firm ground", description: "Moulded studs for dry grass pitches.", image: "" },
+      { name: "Match Ball — Size 5", price: 1799, specifications: "Size 5 · Hand-stitched", description: "League-weight ball that holds its shape through a season.", image: "" },
+      { name: "Keeper Gloves — Grip+", price: 2299, specifications: "Sizes 7-11 · 4mm latex", description: "Wet-weather latex palm with finger protection.", image: "" },
+    ] }),
+    N("gym", "store_catalog", 4, 3, { title: "Gym & training", currency: "₹", products: [
+      { name: "Hex Dumbbell Pair — 10kg", price: 3499, specifications: "2 x 10kg · Rubber coated", description: "Flat-sided so they do not roll off the rack.", image: "" },
+      { name: "Resistance Band Set", price: 999, specifications: "5 bands · 5-25kg", description: "Light to heavy, for warm-ups and rehab work.", image: "" },
+      { name: "Training Tee — Dry", price: 1299, specifications: "S-XXL · Moisture wicking", description: "Everyday session tee that dries between workouts.", image: "" },
+    ] }),
+    // The newest arrivals get the card treatment: picture, name, price, a line of
+    // description and Add to Cart, all in one box. The employee sells from here too.
+    N("new", "product_showcase", 5, 0, { title: "New in this week", currency: "₹", buttonLabel: "Add to Cart", products: [
+      { name: "Crestline Carbon Plate", price: 12999, specifications: "UK 6-12 · 215g · Carbon plate", description: "Race shoe for runners chasing a time, not a distance.", image: "" },
+      { name: "Compression Calf Sleeves", price: 1499, specifications: "S-XL · Pair", description: "Worn on long runs and on the drive home from them.", image: "" },
+      { name: "Insulated Bottle — 750ml", price: 1199, specifications: "750ml · 12h cold", description: "Stays cold through a full session in the sun.", image: "" },
+    ] }),
+    N("ship", "shipping_info", 6, 2, { message: "🚚 Delivery is 3-5 working days anywhere in India, free over ₹2,000. Returns within 14 days, unworn and with tags." }),
+    N("faqs", "faq", 7, 2, { pairs: [
+      { k: "size", a: "Shoes are UK sizes and clothing runs S to XXL. Between sizes in footwear, go up — most people size up half for running shoes." },
+      { k: "care", a: "Wash technical fabrics cold, inside out, no softener — softener clogs the fibres that move sweat." },
+      { k: "boots", a: "Air-dry boots and shoes away from heat. A radiator cracks the sole glue." },
+      { k: "returns", a: "14 days, unworn and with tags. Try shoes indoors on carpet so the sole stays clean." },
+      { k: "delivery", a: "3-5 working days anywhere in India, free over ₹2,000." },
+    ] }),
+    N("human", "human_handoff", 8, 2, { message: "Let me get a person onto this. Someone from the shop will reply here shortly." }),
+    N("bye", "goodbye", 9, 2, { message: "Thanks for shopping with Crestline Sports. 🏃" }),
+  ],
+  edges: () => [
+    // Chained so every block is reachable from the entry. At runtime the
+    // employee takes the conversation and uses the rest as reference.
+    E("w", 0, "sales"),
+    E("sales", 0, "run"), E("run", 0, "foot"), E("foot", 0, "gym"),
+    E("gym", 0, "new"), E("new", 0, "ship"), E("ship", 0, "faqs"), E("faqs", 0, "human"), E("human", 0, "bye"),
+  ],
+};
+
+export const TEMPLATES = { christmas, restaurant, bank, chess, store, hotel, gym, grocery, eventHall, sports };
+

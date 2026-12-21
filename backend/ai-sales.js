@@ -62,7 +62,10 @@ const clip = (value, max) => {
   return text.length > max ? text.slice(0, max - 1) + "…" : text;
 };
 
-const CATALOG_TYPES = new Set(["store_catalog", "catalog", "product_card", "product_search"]);
+// Every block that holds products the employee may sell. The Showcase was
+// missing, so products put on the canvas in the newest of these blocks were the
+// one kind the salesperson could not see.
+const CATALOG_TYPES = new Set(["store_catalog", "catalog", "product_card", "product_search", "product_showcase"]);
 
 /**
  * What this bot actually sells, read off the canvas rather than asked for twice.

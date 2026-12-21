@@ -87,3 +87,25 @@ test("the event hall template runs on Google Sheets with no AI block anywhere", 
   const cancel = nodes.find((node) => node.type === "google_sheets_update_row");
   assert.deepEqual(JSON.parse(cancel.config.fields), { Status: "Cancelled" });
 });
+
+test("the sports template sells through the employee, with no Cart block", () => {
+  // The point of this one is the employee keeping its own basket. A Cart block
+  // on the canvas would take the conversation over mid-sale, which is the thing
+  // the employee was given its own basket to avoid.
+  const nodes = TEMPLATES.sports.nodes();
+  assert.equal(nodes.some((n) => n.type === "cart"), false, "no Cart block belongs on this canvas");
+  assert.equal(nodes.filter((n) => n.type === "ai_sales_employee").length, 1);
+
+  // Its stock is on the canvas, in blocks the salesperson can actually read.
+  const stock = nodes.filter((n) => ["store_catalog", "product_showcase"].includes(n.type));
+  assert.ok(stock.length >= 4, "a shop needs more than one shelf");
+  for (const node of stock) {
+    assert.ok((node.config.products || []).length >= 1, node.id + " has nothing in it");
+    for (const product of node.config.products) {
+      assert.ok(product.name && product.price, node.id + ": every product needs a name and a price");
+      // Photos are the owner's to upload, so they ship empty rather than
+      // pointing at a stock image of something they are not selling.
+      assert.equal(product.image, "", node.id + ": ships without a borrowed photograph");
+    }
+  }
+});
