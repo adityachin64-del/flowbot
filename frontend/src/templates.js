@@ -753,7 +753,7 @@ const eventHall = {
 const sports = {
   name: "Crestline Sports",
   emoji: "🏃",
-  desc: "AI Sales Employee selling running, football and gym kit from product cards, with its own basket and no Cart block. 10 blocks. Add your product photos in the catalog blocks.",
+  desc: "AI Sales Employee selling running, football and gym kit from product cards, with its own basket and no Cart block. 10 blocks, 8 products, every card with a photograph.",
   nodes: () => [
     N("w", "welcome", 0, 2, { message: "🏃 Welcome to Crestline Sports! Tell me what you play or train for and I'll point you at the right kit." }),
     N("sales", "ai_sales_employee", 1, 2, {
@@ -771,26 +771,22 @@ const sports = {
     }),
     // — The stock. The employee reads these; the customer is never sent into them. —
     N("run", "store_catalog", 2, 0, { title: "Running", currency: "₹", products: [
-      { name: "Trailhead GTX Running Shoe", price: 7499, specifications: "UK 6-12 · Gore-Tex · 280g", description: "Grippy off-road shoe for wet trails and long weekend miles.", image: "" },
-      { name: "Pacer Lightweight Racer", price: 5999, specifications: "UK 6-12 · 190g · 6mm drop", description: "Race-day shoe for 5K to half marathon.", image: "" },
-      { name: "Reflect Running Jacket", price: 2899, specifications: "S-XXL · Water resistant", description: "Packable shell with reflective seams for early starts.", image: "" },
+      { name: "Trailhead GTX Running Shoe", price: 7499, specifications: "UK 6-12 · Gore-Tex · 280g", description: "Grippy off-road shoe for wet trails and long weekend miles.", image: "https://images.unsplash.com/photo-1600185365926-3a2ce3cdb9eb?w=600&q=80" },
+      { name: "Pacer Lightweight Racer", price: 5999, specifications: "UK 6-12 · 190g · 6mm drop", description: "Race-day shoe for 5K to half marathon.", image: "https://images.unsplash.com/photo-1560769629-975ec94e6a86?w=600&q=80" },
     ] }),
     N("foot", "store_catalog", 3, 1, { title: "Football", currency: "₹", products: [
-      { name: "Strikeforce FG Boot", price: 6499, specifications: "UK 6-12 · Firm ground", description: "Moulded studs for dry grass pitches.", image: "" },
-      { name: "Match Ball — Size 5", price: 1799, specifications: "Size 5 · Hand-stitched", description: "League-weight ball that holds its shape through a season.", image: "" },
-      { name: "Keeper Gloves — Grip+", price: 2299, specifications: "Sizes 7-11 · 4mm latex", description: "Wet-weather latex palm with finger protection.", image: "" },
+      { name: "Strikeforce FG Boot", price: 6499, specifications: "UK 6-12 · Firm ground", description: "Moulded studs for dry grass pitches.", image: "https://images.unsplash.com/photo-1768696082282-df2812a4f7d8?w=600&q=80" },
+      { name: "Match Ball — Size 5", price: 1799, specifications: "Size 5 · Hand-stitched", description: "League-weight ball that holds its shape through a season.", image: "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?w=600&q=80" },
     ] }),
     N("gym", "store_catalog", 4, 3, { title: "Gym & training", currency: "₹", products: [
-      { name: "Hex Dumbbell Pair — 10kg", price: 3499, specifications: "2 x 10kg · Rubber coated", description: "Flat-sided so they do not roll off the rack.", image: "" },
-      { name: "Resistance Band Set", price: 999, specifications: "5 bands · 5-25kg", description: "Light to heavy, for warm-ups and rehab work.", image: "" },
-      { name: "Training Tee — Dry", price: 1299, specifications: "S-XXL · Moisture wicking", description: "Everyday session tee that dries between workouts.", image: "" },
+      { name: "Hex Dumbbell Pair — 10kg", price: 3499, specifications: "2 x 10kg · Rubber coated", description: "Flat-sided so they do not roll off the rack.", image: "https://images.unsplash.com/photo-1576678927484-cc907957088c?w=600&q=80" },
+      { name: "Resistance Band Set", price: 999, specifications: "5 bands · 5-25kg", description: "Light to heavy, for warm-ups and rehab work.", image: "https://images.unsplash.com/photo-1584827386916-b5351d3ba34b?w=600&q=80" },
+      { name: "Training Tee — Dry", price: 1299, specifications: "S-XXL · Moisture wicking", description: "Everyday session tee that dries between workouts.", image: "https://images.unsplash.com/photo-1562157873-818bc0726f68?w=600&q=80" },
     ] }),
     // The newest arrivals get the card treatment: picture, name, price, a line of
     // description and Add to Cart, all in one box. The employee sells from here too.
     N("new", "product_showcase", 5, 0, { title: "New in this week", currency: "₹", buttonLabel: "Add to Cart", products: [
-      { name: "Crestline Carbon Plate", price: 12999, specifications: "UK 6-12 · 215g · Carbon plate", description: "Race shoe for runners chasing a time, not a distance.", image: "" },
-      { name: "Compression Calf Sleeves", price: 1499, specifications: "S-XL · Pair", description: "Worn on long runs and on the drive home from them.", image: "" },
-      { name: "Insulated Bottle — 750ml", price: 1199, specifications: "750ml · 12h cold", description: "Stays cold through a full session in the sun.", image: "" },
+      { name: "Insulated Bottle — 750ml", price: 1199, specifications: "750ml · 12h cold", description: "Stays cold through a full session in the sun.", image: "https://images.unsplash.com/photo-1623789658209-00c06091e6eb?w=600&q=80" },
     ] }),
     N("ship", "shipping_info", 6, 2, { message: "🚚 Delivery is 3-5 working days anywhere in India, free over ₹2,000. Returns within 14 days, unworn and with tags." }),
     N("faqs", "faq", 7, 2, { pairs: [

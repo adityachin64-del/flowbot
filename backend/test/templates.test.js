@@ -103,9 +103,10 @@ test("the sports template sells through the employee, with no Cart block", () =>
     assert.ok((node.config.products || []).length >= 1, node.id + " has nothing in it");
     for (const product of node.config.products) {
       assert.ok(product.name && product.price, node.id + ": every product needs a name and a price");
-      // Photos are the owner's to upload, so they ship empty rather than
-      // pointing at a stock image of something they are not selling.
-      assert.equal(product.image, "", node.id + ": ships without a borrowed photograph");
+      // Every product on this canvas has a photograph that was looked at before
+      // it went in. A card with a picture of something the shop does not sell is
+      // worse than a card with no picture, so a product without one is not here.
+      assert.match(product.image, /^https:\/\/images\.unsplash\.com\/photo-/, node.id + ": " + product.name + " needs a photograph");
     }
   }
 });
