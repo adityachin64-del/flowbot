@@ -3215,23 +3215,17 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                       // not: it read a 16:00 start as "ending at 4 PM" and sold a slot that
                       // was already taken. So the comparison happens in code and the answer
                       // is handed over settled.
-                      // The planner is asked for the date and hours as fields on its action
-                      // and leaves them empty often enough to be no use: production logs
-                      // show the read happening, the headers recognised, and the verdict
-                      // still null because the date never arrived. The customer's own
-                      // sentence has it, so it is read from there, and the planner's
-                      // fields are kept only where it did fill them in. A follow-up that
-                      // names no date -- "what about 12pm to 2pm that day?" -- inherits
-                      // the one just discussed.
-                      const register = require("./booking-register");
-                      const spoken = register.parseRequest(sheetIntentText);
-                      const askedDate = sheetsAction.requestedDate || spoken.date || session.aiEmployeeLastAskedDate || "";
-                      const askedStart = sheetsAction.requestedStart || spoken.start || "";
-                      const askedEnd = sheetsAction.requestedEnd || spoken.end || "";
+                      // "what about 12pm to 2pm that day?" names no date, because the date
+                      // is the one just discussed. The planner leaves requestedDate empty,
+                      // the arithmetic cannot run without it, and with no verdict to quote
+                      // the reply falls back to promising a check. The date carries over.
+                      const askedDate = sheetsAction.requestedDate || session.aiEmployeeLastAskedDate || "";
                       const verdict = bookingShaped
-                        ? register.availability(result?.values, { date: askedDate, start: askedStart, end: askedEnd })
+                        ? require("./booking-register").availability(result?.values, {
+                            date: askedDate, start: sheetsAction.requestedStart, end: sheetsAction.requestedEnd,
+                          })
                         : null;
-                      if (verdict) session.aiEmployeeLastAskedDate = askedDate;
+                      if (verdict) session.aiEmployeeLastAskedDate = sheetsAction.requestedDate || session.aiEmployeeLastAskedDate;
                       if (bookingShaped) console.warn("AI Employee availability verdict:", JSON.stringify(verdict ? { date: verdict.date, free: verdict.free, clashes: verdict.clashes.length } : null));
                       const readPrompt = [
                         "Answer the customer using ONLY the actual rows returned from the connected Google Sheet below.",

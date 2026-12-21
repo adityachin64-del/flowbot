@@ -6,7 +6,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { toMinutes, toClock, dateKey, parseBookings, overlaps, freeWindows, availability, verdictSentence, parseRequest } = require("../booking-register");
+const { toMinutes, toClock, dateKey, parseBookings, overlaps, freeWindows, availability, verdictSentence } = require("../booking-register");
 
 const SHEET = [
   ["Name", "Event Name", "Date", "Start Time", "End Time", "Status"],
@@ -143,44 +143,4 @@ test("two clashes are both named", () => {
 
 test("nothing to say when there is no verdict", () => {
   assert.equal(verdictSentence(null), "");
-});
-
-// The planner is asked for the date and hours as fields and leaves them empty
-// often enough to be no use: the logs showed a read happening, the headers
-// recognised, and the verdict still null because the date never arrived. The
-// customer's own sentence had it all along.
-
-const DEC21 = new Date(2026, 11, 21);
-
-test("the date and hours are read from the customer's own sentence", () => {
-  assert.deepEqual(parseRequest("is 31 dec 4pm to 7pm free?", DEC21), { date: "2026-12-31", start: "4pm", end: "7pm" });
-  assert.deepEqual(parseRequest("then check 1 jan 2027 6pm to 9pm", DEC21), { date: "2027-01-01", start: "6pm", end: "9pm" });
-  assert.deepEqual(parseRequest("book 30/12/2026 from 16:00 to 19:00", DEC21), { date: "2026-12-30", start: "16:00", end: "19:00" });
-  assert.deepEqual(parseRequest("is the hall free on 5 jan, 10am-1pm?", DEC21), { date: "2027-01-05", start: "10am", end: "1pm" });
-  assert.deepEqual(parseRequest("4 to 7pm on 31 december", DEC21), { date: "2026-12-31", start: "4pm", end: "7pm" });
-});
-
-test("a follow-up with no date returns none, so the caller can carry one over", () => {
-  assert.deepEqual(parseRequest("what about 12pm to 2pm that day?", DEC21), { date: "", start: "12pm", end: "2pm" });
-});
-
-test("a bare day and month resolves forward, never into the past", () => {
-  // Asked in December, "5 jan" is next month, not eleven months ago.
-  assert.equal(parseRequest("5 jan 10am to 12pm", DEC21).date, "2027-01-05");
-  // A date still ahead this year stays this year.
-  assert.equal(parseRequest("30 dec 10am to 12pm", DEC21).date, "2026-12-30");
-  // Today itself is not in the past.
-  assert.equal(parseRequest("21 dec 10am to 12pm", DEC21).date, "2026-12-21");
-});
-
-test("a sentence with no times gives none rather than a guess", () => {
-  assert.deepEqual(parseRequest("is the hall free on 31 dec?", DEC21), { date: "2026-12-31", start: "", end: "" });
-  assert.deepEqual(parseRequest("hello there", DEC21), { date: "", start: "", end: "" });
-});
-
-test("what the sentence yields feeds straight into the arithmetic", () => {
-  const asked = parseRequest("is 31 dec 4pm to 7pm free?", DEC21);
-  const verdict = availability(SHEET, asked);
-  assert.equal(verdict.free, false);
-  assert.match(verdictSentence(verdict), /^31\/12\/2026, 16:00 to 19:00, is not available/);
 });
