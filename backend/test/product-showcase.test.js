@@ -36,9 +36,10 @@ test("the simulator gets one card payload, each card carrying its own button", a
   assert.match(cards[0].description, /Stainless steel/);
   assert.deepEqual(cards[0].variants, [{ price: "1999", currencyCode: "₹" }]);
 
-  // The button belongs to the product, not to the row: a strip of buttons under
-  // three cards makes the customer match labels to pictures before tapping.
-  assert.deepEqual(cards.map((c) => c.buttonLabel), ["Add to Cart 1", "Add to Cart 2"]);
+  // The button belongs to the product, not to the row. Its label reads the same
+  // on every card; the id behind it, which no customer sees, says which one.
+  assert.deepEqual(cards.map((c) => c.buttonLabel), ["Add to Cart", "Add to Cart"]);
+  assert.equal(new Set(cards.map((c) => c.buttonId)).size, 2);
   assert.equal(session.state, "mini_store|shop|select");
 });
 
@@ -49,8 +50,8 @@ test("WhatsApp gets the card it can draw, one per product", async () => {
     "the structured payload is a simulator drawing, not something to send a customer");
   const text = replies.join("\n");
   assert.match(text, /MEDIA:/, "a product with a photograph sends it");
-  assert.match(text, /Add to Cart 1/);
-  assert.match(text, /Add to Cart 2/);
+  assert.equal((text.match(/"Add to Cart"/g) || []).length, 2);
+  assert.match(text, /"optionIds":\["cart:0"\]/);
   // A product with no image still reaches the customer, words and button intact.
   assert.match(text, /Leather Wallet/);
 });
@@ -58,7 +59,7 @@ test("WhatsApp gets the card it can draw, one per product", async () => {
 test("a button leads into the shared cart", async () => {
   const session = { vars: {} };
   await handleMessage(flow(config), "hi", session, undefined, false, { simulator: true });
-  const replies = await handleMessage(flow(config), "2", session, undefined, false, { simulator: true });
+  const replies = await handleMessage(flow(config), "cart:1", session, undefined, false, { simulator: true });
   assert.match(replies.join("\n"), /How many Leather Wallet/);
   assert.equal(session.state, "mini_store|shop|quantity");
 });
@@ -79,7 +80,7 @@ test("an empty showcase says so and carries on rather than hanging", async () =>
 test("the owner's own button wording is used", async () => {
   const session = { vars: {} };
   const replies = await handleMessage(flow({ ...config, buttonLabel: "Buy now" }), "hi", session, undefined, false, { simulator: true });
-  assert.match(replies.join("\n"), /Buy now 1/);
+  assert.match(replies.join("\n"), /Buy now/);
 });
 
 test("a product with no price carries no button", () => {
@@ -101,5 +102,5 @@ test("each card carries the picture, the words and its own button", async () => 
   assert.equal(cards[0].image, "https://cdn.example.com/watch.jpg");
   assert.equal(cards[0].title, "Classic Watch");
   assert.match(cards[0].description, /Stainless steel · Everyday analog watch\./);
-  assert.equal(cards[0].buttonLabel, "Add to Cart 1");
+  assert.equal(cards[0].buttonLabel, "Add to Cart");
 });

@@ -1,5 +1,5 @@
 const { formatMemoryContext } = require("./ai-employee-memory");
-const { productCard, pushProductCards, cartButtonLabels } = require("./product-card");
+const { productCard, pushProductCards, cartActionId } = require("./product-card");
 
 // ============================================================
 // FlowBot Engine — deterministic flowchart interpreter.
@@ -785,9 +785,9 @@ function pickSalesProduct(session, text, { hasTool = false } = {}) {
   const offer = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : []).filter(Boolean);
   if (!offer.length) return null;
   const said = String(text || "").trim();
-  // A tapped button is exact: it is one of the labels this conversation offered,
-  // so it is matched as that and nothing is inferred from it.
-  const tapped = offer.find((item) => item.label && item.label.toLowerCase() === said.toLowerCase());
+  // A tapped button reports its id, which is exact. Nothing is inferred from it
+  // and nothing else can look like it.
+  const tapped = offer.find((item) => item.actionId && item.actionId === said);
   if (tapped) return tapped;
   // Numbered labels are still answered, for conversations that were offered them
   // before the labels carried names.
@@ -809,18 +809,17 @@ function pushSalesPhotos(out, session, products, sys, simulator) {
   // Card, then the line about that card with its button. A shop assistant hands you
   // one thing at a time and says why; five photographs after five paragraphs makes
   // the customer do the matching themselves.
-  // The button names the product rather than numbering it: "Add to Cart 2" asks
-  // the customer to count cards and then to remember the count three messages
-  // later, when 2 means nothing. The label is carried on the offer so a tap is
-  // matched by what it said, not by where it sat in a list.
-  const labels = cartButtonLabels(batch);
-  pushProductCards(out, batch, { label: (i) => labels[i], simulator: !!simulator });
+  // The button reads "Add to Cart" and reports back an id the customer never
+  // sees. Nothing identifying has to fit in twenty characters, so no label is a
+  // number that means nothing three messages later, and none is a truncated
+  // name either.
+  pushProductCards(out, batch, { simulator: !!simulator });
   batch.forEach((product) => { (session.salesShown ??= {})[product.key] = true; });
   session.salesCartOffer = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : [])
     .concat(batch.map((product, i) => (product.price == null ? null : {
       key: product.key, name: product.name, price: product.price, currency: product.currency,
       specifications: product.specifications, description: product.description, image: product.image,
-      label: labels[i],
+      actionId: cartActionId(product, i),
     })))
     .slice(-40);
   const rest = products.slice(SALES_PHOTO_BATCH);
@@ -1256,7 +1255,6 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
             break;
           }
           const currency = c.currency || "₹";
-          const addLabel = (index) => `${c.buttonLabel || "Add to Cart"} ${index + 1}`;
           const drawn = showcase.map((item, index) => ({
             name: interp(item.name || "Product", session.vars),
             price: interp(String(item.price ?? ""), session.vars),
@@ -1267,7 +1265,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           }));
           session.miniStoreLastCatalog = cur.id;
           if (c.title) out.push(interp(c.title, session.vars));
-          pushProductCards(out, drawn, { currency, label: addLabel, simulator: !!hooks?.simulator });
+          pushProductCards(out, drawn, { currency, label: () => c.buttonLabel || "Add to Cart", simulator: !!hooks?.simulator });
           session.state = `mini_store|${cur.id}|select`;
           return;
         }
@@ -2182,8 +2180,14 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     const c = node.config || {};
     const products = miniStoreProducts(node);
     if (stage === "select") {
+      // A card's button reports the id it was given rather than a position, so
+      // the label can read "Add to Cart" and mean this one. A typed number still
+      // works: on providers that flatten buttons into a numbered list, typing
+      // the number is the only thing a customer can do.
+      const tapped = /^cart:(.+)$/i.exec(t);
+      const byKey = tapped ? products.findIndex((p, i) => String(p?.key ?? i) === tapped[1]) : -1;
       const match = /^(?:add(?:\s+to\s+cart)?\s*)?(\d+)$/i.exec(t);
-      const index = match ? Number(match[1]) - 1 : -1;
+      const index = byKey >= 0 ? byKey : (match ? Number(match[1]) - 1 : -1);
       if (index < 0 || index >= products.length) {
         out.push(`Please choose Add to Cart 1-${products.length}.`);
         return out;

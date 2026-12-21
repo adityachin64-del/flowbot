@@ -46,9 +46,13 @@ for (const [type, node] of Object.entries(blocks)) {
     assert.equal(cards[0].image, "https://cdn.example.com/watch.jpg");
     assert.equal(cards[0].title, "Classic Watch");
     assert.match(cards[0].description, /Stainless steel · Everyday analog watch\./);
-    assert.equal(cards[0].buttonLabel, "Add to Cart 1");
-    assert.equal(cards[1].buttonLabel, "Add to Cart 2");
-    for (const card of cards) assert.ok(card.buttonLabel.length <= 20, "a WhatsApp button is 20 characters");
+    // Same words on every button; the id behind it is what says which product.
+    assert.deepEqual(cards.map((c) => c.buttonLabel), ["Add to Cart", "Add to Cart"]);
+    assert.equal(new Set(cards.map((c) => c.buttonId)).size, 2);
+    for (const card of cards) {
+      assert.match(card.buttonId, /^cart:/);
+      assert.ok(card.buttonLabel.length <= 20, "a WhatsApp button is 20 characters");
+    }
   });
 
   test(`${type} sends WhatsApp the card it can draw`, async () => {
@@ -56,7 +60,7 @@ for (const [type, node] of Object.entries(blocks)) {
     assert.equal(cardsFrom(replies), null, "the structured payload is a drawing, not something to send a customer");
     const text = replies.join("\n");
     assert.match(text, /MEDIA:/, "a product with a photograph sends it");
-    assert.match(text, /Add to Cart 1/);
+    assert.match(text, /"optionIds":\["cart:0"\]/);
     assert.match(text, /Leather Wallet/, "a product with no photograph still reaches the customer");
   });
 }
@@ -87,21 +91,25 @@ test("nothing to show sends nothing at all", () => {
   assert.deepEqual(out, []);
 });
 
-test("the employee's buttons name the product; a block's still number it", () => {
-  // The employee holds a conversation, where a number from three messages ago
-  // means nothing. A catalog block sends its three cards in one go, where the
-  // numbers sit in front of the customer and the labels stay short.
-  const { cartButtonLabels } = require("../product-card");
-  assert.deepEqual(cartButtonLabels(products), ["Add Classic", "Add Leather"]);
+test("the id follows the product, not its place in the list", () => {
+  const { cartActionId } = require("../product-card");
+  // A keyed product keeps its id wherever it is shown, so a button offered
+  // three messages ago still means the same thing.
+  assert.equal(cartActionId({ key: "sku-77", name: "Anything" }, 0), "cart:sku-77");
+  assert.equal(cartActionId({ key: "sku-77", name: "Anything" }, 4), "cart:sku-77");
+  // Blocks whose products carry no key fall back to position, which is all
+  // there is to go on and is stable for the message it was sent in.
+  assert.equal(cartActionId({ name: "Unkeyed" }, 2), "cart:2");
 });
 
-test("a label never outgrows a WhatsApp button", () => {
-  const { cartButtonLabels } = require("../product-card");
-  const long = [
-    { name: "Professional Competition Grade Match Football Size 5", price: 1 },
-    { name: "Professional Competition Grade Match Football Size 4", price: 1 },
-  ];
-  const labels = cartButtonLabels(long);
-  for (const label of labels) assert.ok(label.length <= 20, label + " is " + label.length + " characters");
-  assert.equal(new Set(labels).size, 2, "near-identical names must still differ");
+test("names that would collide in a label do not collide in an id", () => {
+  const { pushProductCards, CARDS_MARK } = require("../product-card");
+  const out = [];
+  pushProductCards(out, [
+    { key: "a", name: "Professional Competition Grade Match Football Size 5", price: 1 },
+    { key: "b", name: "Professional Competition Grade Match Football Size 4", price: 1 },
+  ], { simulator: true });
+  const cards = JSON.parse(out[0].slice(CARDS_MARK.length));
+  assert.deepEqual(cards.map((c) => c.buttonId), ["cart:a", "cart:b"]);
+  assert.deepEqual(cards.map((c) => c.buttonLabel), ["Add to Cart", "Add to Cart"]);
 });

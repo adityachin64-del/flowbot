@@ -40,8 +40,11 @@ test("card mode sends one card per product, each with its own button", async () 
   const session = { vars: {} };
   const replies = await handleMessage(flowWith({ title: "Popular products", cards: true, items }), "hi", session);
   const text = replies.join("\n");
-  assert.match(text, /Add to Cart 1/);
-  assert.match(text, /Add to Cart 2/);
+  // The button reads the same on every card; what tells them apart is the id it
+  // reports, which the customer never sees.
+  assert.equal((text.match(/"Add to Cart"/g) || []).length, 2);
+  assert.match(text, /"optionIds":\["cart:0"\]/);
+  assert.match(text, /"optionIds":\["cart:1"\]/);
   assert.match(text, /Classic Sneakers/);
   // Cards wait for a choice rather than running on into the next block.
   assert.equal(/NEXT BLOCK/.test(text), false);
@@ -51,7 +54,7 @@ test("card mode sends one card per product, each with its own button", async () 
 test("the button leads into the same cart the Store Catalog uses", async () => {
   const session = { vars: {} };
   await handleMessage(flowWith({ title: "Popular products", cards: true, items }), "hi", session);
-  const replies = await handleMessage(flowWith({ title: "Popular products", cards: true, items }), "1", session);
+  const replies = await handleMessage(flowWith({ title: "Popular products", cards: true, items }), "cart:0", session);
   assert.match(replies.join("\n"), /How many Classic Sneakers/);
   assert.equal(session.state, "mini_store|cat|quantity");
 });
@@ -61,8 +64,8 @@ test("card mode stops at three products, the limit the buttons allow", async () 
   const session = { vars: {} };
   const replies = await handleMessage(flowWith({ cards: true, items: many }), "hi", session);
   const text = replies.join("\n");
-  assert.match(text, /Add to Cart 3/);
-  assert.equal(/Add to Cart 4/.test(text), false);
+  assert.match(text, /"optionIds":\["cart:2"\]/);
+  assert.equal(/"optionIds":\["cart:3"\]/.test(text), false);
 });
 
 test("an empty card-mode catalog falls back to the list rather than hanging", async () => {

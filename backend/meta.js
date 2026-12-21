@@ -1,3 +1,7 @@
+// Ids the flow issued itself, as opposed to the positional ones Meta is given
+// when a menu has none of its own.
+const ownId = (id) => (/^cart:/.test(String(id || "")) ? String(id) : undefined);
+
 // ============================================================
 // Meta WhatsApp Cloud API adapter.
 // - extractIncoming(): pull {from, text} out of a webhook payload
@@ -14,6 +18,10 @@ function extractIncoming(body) {
   if (!msg) return null; // status updates (sent/delivered/read) also arrive here — ignore
   const text =
     msg.text?.body ??
+    // An id this flow issued is the answer; a positional clickable_menu_N is not,
+    // and for those the title is still what the rest of the engine matches on.
+    ownId(msg.interactive?.button_reply?.id) ??
+    ownId(msg.interactive?.list_reply?.id) ??
     msg.interactive?.button_reply?.title ??
     msg.interactive?.list_reply?.title ??
     msg.button?.text ??
@@ -34,6 +42,11 @@ function extractIncoming(body) {
   return { from: msg.from, text, id: msg.id, name, type: msg.type || "text" };
 }
 
+// A button carries a title the customer reads and an id they never see. Where
+// the flow issued an id of its own — a product card does — that is what comes
+// back on a tap, so nothing identifying has to be squeezed into the title.
+const replyId = (menu, index) => String((menu && menu.optionIds && menu.optionIds[index]) || `clickable_menu_${index + 1}`);
+
 // Convert the dedicated Clickable Menu marker into Meta-native interactive UI.
 // Meta supports up to 3 reply buttons, or up to 10 rows in an interactive list.
 // Row titles are limited to 24 characters; list button labels to 20 characters.
@@ -48,7 +61,7 @@ function parseReplyButtons(text) {
       if (options.length <= 3 && options.every((o) => o.length <= 20)) {
         return {
           type: "button", body,
-          buttons: options.map((title, i) => ({ type: "reply", reply: { id: `clickable_menu_${i + 1}`, title } })),
+          buttons: options.map((title, i) => ({ type: "reply", reply: { id: replyId(menu, i), title } })),
         };
       }
       // A list row title must fit Meta's 24-character limit. Do not silently
@@ -56,7 +69,7 @@ function parseReplyButtons(text) {
       if (options.some((o) => o.length > 24)) return null;
       return {
         type: "list", body, button: "Choose an option",
-        sections: [{ title: "Options", rows: options.map((title, i) => ({ id: `clickable_menu_${i + 1}`, title })) }],
+        sections: [{ title: "Options", rows: options.map((title, i) => ({ id: replyId(menu, i), title })) }],
       };
     } catch { return null; }
   }
@@ -69,7 +82,7 @@ function parseReplyButtons(text) {
   if (options.length < 1 || options.length > 3 || options.some((o) => o.length > 20)) return null;
   const body = m[1].trim();
   if (!body || body.length > 1024) return null;
-  return { type: "button", body, buttons: options.map((title, i) => ({ type: "reply", reply: { id: `clickable_menu_${i + 1}`, title } })) };
+  return { type: "button", body, buttons: options.map((title, i) => ({ type: "reply", reply: { id: replyId(menu, i), title } })) };
 }
 
 function readableMenuFallback(text) {

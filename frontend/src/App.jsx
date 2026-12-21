@@ -984,7 +984,7 @@ function Builder({ user, onAuthed, onLogout }) {
       try {
         const menu = JSON.parse(marker[1]);
         const options = Array.isArray(menu.options) ? menu.options.map((v) => String(v).trim()).filter(Boolean) : [];
-        return { side: "bot", text: String(menu.prompt || "Choose an option"), options };
+        return { side: "bot", text: String(menu.prompt || "Choose an option"), options, optionIds: Array.isArray(menu.optionIds) ? menu.optionIds : [] };
       } catch { /* malformed marker: fall through to safe plain-text rendering */ }
     }
     // A menu block always closes with its reply instruction after the options:
@@ -1093,8 +1093,11 @@ function Builder({ user, onAuthed, onLogout }) {
   }
   const simWaitingForPayment = [...chat].reverse().find((m) => m.side === "bot")?.text?.includes("(test mode — no real money moves)");
 
-  const chooseSimulatorOption = (option) => {
-    setChat((c) => [...c, { side: "me", text: option }]);
+  // What is sent and what is shown are not always the same. A product card's
+  // button reports an id the customer never sees, so the bubble shows the words
+  // that were on the button rather than the reference behind it.
+  const chooseSimulatorOption = (option, shown) => {
+    setChat((c) => [...c, { side: "me", text: shown || option }]);
     api.simulate(botId, { from: "simulator", message: option }).then(({ replies }) => {
       setChat((c) => [...c, ...replies.map(parseSimulatorReply)]);
     }).catch((e) => setChat((c) => [...c, { side: "bot", text: "⚠️ " + (e.message || "The backend did not respond.") }]));
@@ -3414,7 +3417,7 @@ function Builder({ user, onAuthed, onLogout }) {
                                 below a row of cards makes the customer match labels to
                                 pictures before they can tap anything. */}
                             {product.buttonLabel && <button
-                              onClick={() => chooseSimulatorOption(product.buttonLabel)}
+                              onClick={() => chooseSimulatorOption(product.buttonId || product.buttonLabel, product.buttonLabel)}
                               style={{ marginTop: 9, width: "100%", border: "none", background: "#14B8A6", color: "#ffffff", borderRadius: 8, padding: "9px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer" }}>
                               🛒 {product.buttonLabel}
                             </button>}
@@ -3423,7 +3426,7 @@ function Builder({ user, onAuthed, onLogout }) {
                       })}
                     </div>}
                     {m.side === "bot" && m.options?.length > 0 && !m.products?.some((p) => p.buttonLabel) && <div style={{ display: "grid", gap: 6, marginTop: 10 }}>
-                      {m.options.map((option, oi) => <button key={`${i}-${oi}`} onClick={() => chooseSimulatorOption(option)} style={{ border: "1px solid #14B8A6", background: "#ffffff", color: "#0f766e", borderRadius: 8, padding: "9px 10px", fontWeight: 700, cursor: "pointer", textAlign: "center" }}>{option}</button>)}
+                      {m.options.map((option, oi) => <button key={`${i}-${oi}`} onClick={() => chooseSimulatorOption(m.optionIds?.[oi] || option, option)} style={{ border: "1px solid #14B8A6", background: "#ffffff", color: "#0f766e", borderRadius: 8, padding: "9px 10px", fontWeight: 700, cursor: "pointer", textAlign: "center" }}>{option}</button>)}
                     </div>}
                   </div>
                 </div>

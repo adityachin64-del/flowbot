@@ -37,49 +37,33 @@ function cardCaption(product, { currency = "₹" } = {}) {
  *
  * `buttonLabel` is null for a product that cannot be bought — no price, no button.
  */
-function productCard(product, { currency = "₹", buttonLabel = "Add to Cart", prompt = "Add this product to your cart?" } = {}) {
+function productCard(product, { currency = "₹", buttonLabel = "Add to Cart", prompt = "Add this product to your cart?", buttonId = "" } = {}) {
   const caption = cardCaption(product, { currency });
   const image = clean(product.image);
   const hasImage = /^https:\/\//i.test(image);
   const messages = [];
   if (hasImage) messages.push(`${CTRL}MEDIA:${JSON.stringify({ mediaType: "image", url: image, caption })}`);
   if (buttonLabel) {
-    messages.push(`${MENU_MARK}${JSON.stringify({ prompt: hasImage ? prompt : caption, options: [buttonLabel] })}`);
+    // Ids ride alongside the options rather than inside them. Eight provider
+    // adapters read options as plain strings, and every one of them would have
+    // rendered "[object Object]" at a customer; a parallel array is invisible to
+    // the ones that do not look for it.
+    messages.push(`${MENU_MARK}${JSON.stringify({
+      prompt: hasImage ? prompt : caption,
+      options: [buttonLabel],
+      ...(buttonId ? { optionIds: [buttonId] } : {}),
+    })}`);
   } else if (!hasImage) {
     messages.push(caption);
   }
   return messages;
 }
 
-const BUTTON_LIMIT = 20;   // WhatsApp reply buttons are 20 characters
-
-/**
- * A button label per product, naming the product rather than numbering it.
- *
- * "Add to Cart 2" asks the customer to count cards and remember which one they
- * were looking at; three messages later, number 2 means nothing at all. The
- * name is what they actually read. It rarely fits in twenty characters, so each
- * label carries the shortest opening words that tell that product apart from
- * the others on offer -- "Add Trailhead", "Add Pacer" -- and falls back to a
- * truncation when even the full name collides.
- */
-function cartButtonLabels(products) {
-  const names = (Array.isArray(products) ? products : []).map((p) => clean(p && p.name));
-  return names.map((name, index) => {
-    if (!name) return "";
-    const words = name.split(/\s+/);
-    for (let take = 1; take <= words.length; take++) {
-      const prefix = words.slice(0, take).join(" ");
-      const label = ("Add " + prefix).slice(0, BUTTON_LIMIT).trim();
-      const clashes = names.some((other, i) =>
-        i !== index && other && ("Add " + other.split(/\s+/).slice(0, take).join(" ")).slice(0, BUTTON_LIMIT).trim() === label);
-      if (!clashes) return label;
-    }
-    // Every word shared with another product: fall back to telling them apart by
-    // position, which is still better than numbering all of them.
-    return ("Add " + name).slice(0, BUTTON_LIMIT - 2).trim() + " " + (index + 1);
-  });
-}
+// WhatsApp reply buttons carry a title the customer reads and an id they never
+// see. Identity belongs in the id: a title has twenty characters and has to say
+// something useful, and squeezing a product reference into it gave customers
+// either a number that means nothing three messages later or a truncated name.
+const cartActionId = (product, index) => "cart:" + String(product && product.key ? product.key : index);
 
 const CARDS_MARK = "__FLOWBOT_PRODUCT_CARDS__:";
 
@@ -96,7 +80,7 @@ const CARDS_MARK = "__FLOWBOT_PRODUCT_CARDS__:";
  * Every caller goes through here so a shop does not look like two shops
  * depending on which block the customer happened to reach.
  */
-function pushProductCards(out, products, { currency = "₹", label = (i) => `Add to Cart ${i + 1}`, simulator = false } = {}) {
+function pushProductCards(out, products, { currency = "₹", label = () => "Add to Cart", simulator = false } = {}) {
   const list = (Array.isArray(products) ? products : []).filter(Boolean);
   if (!list.length) return;
   const labelFor = (product, index) => (product.price == null || clean(product.price) === "" ? "" : label(index));
@@ -109,6 +93,7 @@ function pushProductCards(out, products, { currency = "₹", label = (i) => `Add
       description: [clean(product.specifications), clean(product.description)].filter(Boolean).join(" · "),
       variants: labelFor(product, index) ? [{ price: clean(product.price), currencyCode: product.currency || currency }] : [],
       buttonLabel: labelFor(product, index),
+      buttonId: labelFor(product, index) ? cartActionId(product, index) : "",
     }))));
     return;
   }
@@ -117,8 +102,9 @@ function pushProductCards(out, products, { currency = "₹", label = (i) => `Add
     out.push(...productCard(product, {
       currency: product.currency || currency,
       buttonLabel: labelFor(product, index) || null,
+      buttonId: cartActionId(product, index),
     }));
   });
 }
 
-module.exports = { productCard, cardCaption, pushProductCards, cartButtonLabels, CARDS_MARK };
+module.exports = { productCard, cardCaption, pushProductCards, cartActionId, CARDS_MARK };

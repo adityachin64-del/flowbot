@@ -21,14 +21,17 @@ const flow = {
 test("Store Catalog adds quantities from multiple catalog blocks to one customer cart", async () => {
   const session = { state: null, vars: {} };
   let replies = await handleMessage(flow, "hi", session);
-  assert.match(replies.join("\n"), /Add to Cart 1/);
+  assert.match(replies.join("\n"), /Add to Cart/);
   assert.ok(replies.some((reply) => reply.startsWith("\u0000MEDIA:")), "the product image is attached to its card");
   const cardMenus = replies.filter((reply) => reply.startsWith("\u2063MENU:"));
   assert.equal(cardMenus.length, 1, "only the product Add to Cart action is shown");
-  assert.deepEqual(JSON.parse(cardMenus[0].slice("\u2063MENU:".length)).options, ["Add to Cart 1"]);
+  const parsedMenu = JSON.parse(cardMenus[0].slice("\u2063MENU:".length));
+  // One label on every card; the id behind it is what says which product.
+  assert.deepEqual(parsedMenu.options, ["Add to Cart"]);
+  assert.deepEqual(parsedMenu.optionIds, ["cart:0"]);
   assert.equal(session.state, "mini_store|watches|select");
 
-  replies = await handleMessage(flow, "Add to Cart 1", session);
+  replies = await handleMessage(flow, "cart:0", session);
   assert.match(replies.join("\n"), /How many Classic Watch/);
   replies = await handleMessage(flow, "2", session);
   assert.equal(session.miniStoreCart.length, 1);
@@ -39,7 +42,7 @@ test("Store Catalog adds quantities from multiple catalog blocks to one customer
   replies = await handleMessage(flow, "Continue", session);
   assert.equal(session.state, "mini_store|shoes|select");
   assert.match(replies.join("\n"), /Runner/);
-  assert.match(replies.join("\n"), /Add to Cart 1/);
+  assert.match(replies.join("\n"), /Add to Cart/);
 });
 
 test("Cart supports quantity updates, removal and checkout summary", async () => {
@@ -77,7 +80,7 @@ test("Store Catalog lets customers add multiple products without re-rendering th
   };
   const session = { state: null, vars: {} };
   let replies = await handleMessage(multiFlow, "hi", session);
-  assert.match(replies.join("\\n"), /Add to Cart 2/);
+  assert.match(replies.join("\\n"), /"optionIds":\["cart:1"\]/);
   await handleMessage(multiFlow, "Add to Cart 1", session);
   await handleMessage(multiFlow, "2", session);
   replies = await handleMessage(multiFlow, "Add more from this section", session);

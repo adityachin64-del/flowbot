@@ -873,6 +873,8 @@ function parseClickableMenu(text) {
     return {
       prompt: String(menu.prompt || "Choose an option"),
       options: menu.options.map((x) => String(x)),
+      // What a tap reports back, when the flow issued an id for it.
+      optionIds: Array.isArray(menu.optionIds) ? menu.optionIds.map((x) => String(x)) : [],
       twilioContentSid: String(menu.twilioContentSid || ""),
     };
   } catch { return null; }
