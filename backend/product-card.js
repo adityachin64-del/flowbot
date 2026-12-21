@@ -51,4 +51,44 @@ function productCard(product, { currency = "₹", buttonLabel = "Add to Cart", p
   return messages;
 }
 
-module.exports = { productCard, cardCaption };
+const CARDS_MARK = "__FLOWBOT_PRODUCT_CARDS__:";
+
+/**
+ * One product card, wherever a product appears and whoever is looking.
+ *
+ * The simulator can draw a real card -- photograph across the top, the words
+ * under it, and the button that buys it inside the same box. WhatsApp cannot,
+ * so there it stays the card this file has always sent: the photo with its
+ * caption, then the button in its own message. Same products, same labels, same
+ * cart; only the drawing differs, and only because one medium can and the other
+ * cannot.
+ *
+ * Every caller goes through here so a shop does not look like two shops
+ * depending on which block the customer happened to reach.
+ */
+function pushProductCards(out, products, { currency = "₹", label = (i) => `Add to Cart ${i + 1}`, simulator = false } = {}) {
+  const list = (Array.isArray(products) ? products : []).filter(Boolean);
+  if (!list.length) return;
+  const labelFor = (product, index) => (product.price == null || clean(product.price) === "" ? "" : label(index));
+
+  if (simulator) {
+    out.push(CARDS_MARK + JSON.stringify(list.map((product, index) => ({
+      id: product.key || "card-" + index,
+      title: clean(product.name) || "Product",
+      image: clean(product.image),
+      description: [clean(product.specifications), clean(product.description)].filter(Boolean).join(" · "),
+      variants: labelFor(product, index) ? [{ price: clean(product.price), currencyCode: product.currency || currency }] : [],
+      buttonLabel: labelFor(product, index),
+    }))));
+    return;
+  }
+
+  list.forEach((product, index) => {
+    out.push(...productCard(product, {
+      currency: product.currency || currency,
+      buttonLabel: labelFor(product, index) || null,
+    }));
+  });
+}
+
+module.exports = { productCard, cardCaption, pushProductCards, CARDS_MARK };

@@ -1,5 +1,5 @@
 const { formatMemoryContext } = require("./ai-employee-memory");
-const { productCard } = require("./product-card");
+const { productCard, pushProductCards } = require("./product-card");
 
 // ============================================================
 // FlowBot Engine — deterministic flowchart interpreter.
@@ -798,19 +798,17 @@ function pickSalesProduct(session, text, { hasTool = false } = {}) {
     .find((item) => sales.mentions(said, item.name)) || null;
 }
 
-function pushSalesPhotos(out, session, products, sys) {
+function pushSalesPhotos(out, session, products, sys, simulator) {
   const batch = products.slice(0, SALES_PHOTO_BATCH);
   // Card, then the line about that card with its button. A shop assistant hands you
   // one thing at a time and says why; five photographs after five paragraphs makes
   // the customer do the matching themselves.
   const offered = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : []).length;
-  batch.forEach((product, i) => {
-    out.push(...productCard(product, {
-      currency: product.currency || "₹",
-      buttonLabel: product.price == null ? null : `Add to Cart ${offered + i + 1}`,
-    }));
-    (session.salesShown ??= {})[product.key] = true;
+  pushProductCards(out, batch, {
+    label: (i) => `Add to Cart ${offered + i + 1}`,
+    simulator: !!simulator,
   });
+  batch.forEach((product) => { (session.salesShown ??= {})[product.key] = true; });
   // Numbering runs across the conversation, not per message: a customer scrolling back
   // to "Add to Cart 2" from three messages ago means the product that was number 2.
   session.salesCartOffer = (Array.isArray(session.salesCartOffer) ? session.salesCartOffer : [])
@@ -833,7 +831,7 @@ function pushSalesPhotos(out, session, products, sys) {
  * One sales reply, laid out: what it says first, then a card per product it named,
  * then whatever it closes with.
  */
-function pushSalesReply(out, session, flow, reply, customerText, sys) {
+function pushSalesReply(out, session, flow, reply, customerText, sys, simulator) {
   const sales = require("./ai-sales");
   // When the employee used its tool, it has already said which products to show.
   // Reading the reply for names is the fallback for a turn that did not use it.
@@ -846,7 +844,7 @@ function pushSalesReply(out, session, flow, reply, customerText, sys) {
   // What it has to say goes first, once. Then the products, one card each, with
   // nothing in between — a shop assistant does not talk over the things on the table.
   if (reply) out.push(reply);
-  if (named.length) pushSalesPhotos(out, session, named, sys);
+  if (named.length) pushSalesPhotos(out, session, named, sys, simulator);
 }
 
 /** "yes", "haan", "show more" — a bare agreement, not a new question. */
@@ -1210,16 +1208,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           }
           if (c.title) out.push(interp(c.title, session.vars));
           session.miniStoreLastCatalog = cur.id;
-          for (let i = 0; i < cardItems.length; i++) {
-            const item = cardItems[i] || {};
-            out.push(...productCard({
-              name: interp(item.name || "Product", session.vars),
-              price: interp(String(item.price ?? ""), session.vars),
-              specifications: item.specifications ? interp(item.specifications, session.vars) : "",
-              description: item.description ? interp(item.description, session.vars) : "",
-              image: interp(String(item.image || "").trim(), session.vars),
-            }, { currency: c.currency || "₹", buttonLabel: `Add to Cart ${i + 1}` }));
-          }
+          pushProductCards(out, cardItems.map((item) => ({
+            name: interp(item.name || "Product", session.vars),
+            price: interp(String(item.price ?? ""), session.vars),
+            specifications: item.specifications ? interp(item.specifications, session.vars) : "",
+            description: item.description ? interp(item.description, session.vars) : "",
+            image: interp(String(item.image || "").trim(), session.vars),
+          })), { currency: c.currency || "₹", simulator: !!hooks?.simulator });
           session.state = `mini_store|${cur.id}|select`;
           return;
         }
@@ -1249,25 +1244,8 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
             index,
           }));
           session.miniStoreLastCatalog = cur.id;
-          if (hooks?.simulator) {
-            if (c.title) out.push(interp(c.title, session.vars));
-            out.push("__FLOWBOT_PRODUCT_CARDS__:" + JSON.stringify(drawn.map((item) => ({
-              id: "showcase-" + item.index,
-              title: item.name,
-              image: item.image,
-              description: [item.specifications, item.description].filter(Boolean).join(" · "),
-              variants: item.price === "" ? [] : [{ price: item.price, currencyCode: currency }],
-              // The button belongs to the product, not to the row. A customer
-              // reads one card and taps the thing under it; a strip of buttons
-              // below three cards makes them match labels to pictures first.
-              buttonLabel: item.price === "" ? "" : addLabel(item.index),
-            }))));
-          } else {
-            if (c.title) out.push(interp(c.title, session.vars));
-            for (const item of drawn) {
-              out.push(...productCard(item, { currency, buttonLabel: addLabel(item.index) }));
-            }
-          }
+          if (c.title) out.push(interp(c.title, session.vars));
+          pushProductCards(out, drawn, { currency, label: addLabel, simulator: !!hooks?.simulator });
           session.state = `mini_store|${cur.id}|select`;
           return;
         }
@@ -1280,16 +1258,13 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
             break;
           }
           session.miniStoreLastCatalog = cur.id;
-          for (let i = 0; i < products.length; i++) {
-            const p = products[i] || {};
-            out.push(...productCard({
-              name: interp(p.name || "Product", session.vars),
-              price: interp(String(p.price ?? 0), session.vars),
-              specifications: p.specifications ? interp(p.specifications, session.vars) : "",
-              description: p.description ? interp(p.description, session.vars) : "",
-              image: interp(String(p.image || "").trim(), session.vars),
-            }, { currency: c.currency || "₹", buttonLabel: `Add to Cart ${i + 1}` }));
-          }
+          pushProductCards(out, products.map((p) => ({
+            name: interp(p.name || "Product", session.vars),
+            price: interp(String(p.price ?? 0), session.vars),
+            specifications: p.specifications ? interp(p.specifications, session.vars) : "",
+            description: p.description ? interp(p.description, session.vars) : "",
+            image: interp(String(p.image || "").trim(), session.vars),
+          })), { currency: c.currency || "₹", simulator: !!hooks?.simulator });
           session.state = `mini_store|${cur.id}|select`;
           return;
         }
@@ -2772,7 +2747,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     if (Array.isArray(session.salesPhotoQueue) && session.salesPhotoQueue.length) {
       // Answering "yes, show me" costs nothing: the photographs are already chosen.
       if (wantsMorePhotos(t)) {
-        pushSalesPhotos(out, session, session.salesPhotoQueue, sys);
+        pushSalesPhotos(out, session, session.salesPhotoQueue, sys, hooks?.simulator);
         return out;
       }
       delete session.salesPhotoQueue;   // they moved on; so does the queue
@@ -3409,7 +3384,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
       // The salesperson names products; the catalogue supplies the photographs. The
       // model is never trusted with a URL, so what goes out is always a real product
       // card from the block the owner filled in.
-      if (cur.type === "ai_sales_employee") pushSalesReply(out, session, flow, customerReply, t, sys);
+      if (cur.type === "ai_sales_employee") pushSalesReply(out, session, flow, customerReply, t, sys, hooks?.simulator);
       else out.push(customerReply);
     } else if (r.quotaExceeded || r.quotaError) {
       out.push(r.error);
