@@ -235,9 +235,9 @@ test("tapping the button adds that exact product to the cart", async () => {
   const session = { state: "sales", vars: {} };
   await turn("The Fair Isle Crew Sweater and the Quilted Gilet — Olive both work.", "ideas?", session);
   const replies = await turn("In the bag. What size is he?", "Add to Cart 2", session);
-  assert.equal(session.miniStoreCart.length, 1);
+  assert.equal(session.aiEmployeeCart.length, 1);
   assert.deepEqual(
-    { name: session.miniStoreCart[0].name, price: session.miniStoreCart[0].price, quantity: session.miniStoreCart[0].quantity },
+    { name: session.aiEmployeeCart[0].name, price: session.aiEmployeeCart[0].price, quantity: session.aiEmployeeCart[0].quantity },
     { name: "Quilted Gilet — Olive", price: 3499, quantity: 1 });
   // the employee answers, not a canned menu
   assert.match(replies.join("\n"), /In the bag/);
@@ -258,14 +258,14 @@ test("asking for it by name adds it too", async () => {
   const session = { state: "sales", vars: {} };
   await turn("The Fair Isle Crew Sweater and the Quilted Gilet — Olive both work.", "ideas?", session);
   await turn("Added.", "add the quilted gilet please", session);
-  assert.equal(session.miniStoreCart[0].name, "Quilted Gilet — Olive");
+  assert.equal(session.aiEmployeeCart[0].name, "Quilted Gilet — Olive");
 });
 
 test("merely naming a product is not an instruction to buy it", async () => {
   const session = { state: "sales", vars: {} };
   await turn("The Fair Isle Crew Sweater and the Quilted Gilet — Olive both work.", "ideas?", session);
   await turn("Is the quilted gilet warm enough for December?", "Is the quilted gilet warm enough for December?", session);
-  assert.equal(session.miniStoreCart, undefined, "a question must not fill the cart");
+  assert.equal(session.aiEmployeeCart, undefined, "a question must not fill the cart");
 });
 
 test("tapping it twice raises the quantity instead of duplicating the line", async () => {
@@ -274,8 +274,8 @@ test("tapping it twice raises the quantity instead of duplicating the line", asy
   await handleMessage(flow(), "Add to Cart 1", session);
   await turn("The Fair Isle Crew Sweater is lovely.", "again please", session);
   await handleMessage(flow(), "Add to Cart 1", session);
-  assert.equal(session.miniStoreCart.length, 1);
-  assert.equal(session.miniStoreCart[0].quantity, 2);
+  assert.equal(session.aiEmployeeCart.length, 1);
+  assert.equal(session.aiEmployeeCart[0].quantity, 2);
 });
 
 test("asking for the cart does not hand the conversation to a block", async () => {
@@ -331,7 +331,7 @@ test("deciding whether to trouble the owner stays strict", () => {
 
 test("wanting to check out is recognised however they say it", async () => {
   for (const said of ["i wanna checkout", "can i view my cart", "place the order", "checkout"]) {
-    const session = { state: "sales", vars: {}, miniStoreCart: [
+    const session = { state: "sales", vars: {}, aiEmployeeCart: [
       { key: "shop:0", name: "Fair Isle Crew Sweater", price: 2699, quantity: 1, currency: "₹" }] };
     const prompt = await systemPromptFor(session, said);
     assert.match(prompt, /THEY WANT TO CHECK OUT/, `"${said}" should read as checkout`);
@@ -349,7 +349,7 @@ test("a number means the same product for the whole conversation", async () => {
   assert.deepEqual(menus(later).map((menu) => menu.options[0]), ["Add to Cart 4"]);
   // scrolling back and tapping the second button still means the second product
   await turn("Added.", "Add to Cart 2", session);
-  assert.equal(session.miniStoreCart[0].name, "Quilted Gilet — Olive");
+  assert.equal(session.aiEmployeeCart[0].name, "Quilted Gilet — Olive");
 });
 
 test("a sentence that merely mentions a cart is not a checkout", async () => {
@@ -358,4 +358,27 @@ test("a sentence that merely mentions a cart is not a checkout", async () => {
     "does the throw blanket fit in a cart or do I need a bag", session);
   assert.notEqual(session.state, "mini_cart|cart|action");
   assert.match(replies.join("\n"), /fit in a shopping bag/);
+});
+
+test("the employee's basket is its own, not the Store Catalog's", async () => {
+  // Both used to write the same session key, so a customer who browsed a Store
+  // Catalog block found items in the employee's cart that they had never
+  // mentioned to it, and a Cart block opened mid-conversation showed things the
+  // employee had put there.
+  const session = { state: "sales", vars: {}, miniStoreCart: [{ key: "from-a-block", name: "Something else", price: 100, quantity: 1 }] };
+  await turn("The Fair Isle Crew Sweater is lovely.", "ideas?", session);
+  await handleMessage(flow(), "Add to Cart 1", session);
+
+  assert.equal(session.aiEmployeeCart.length, 1, "the employee holds exactly what it was asked for");
+  assert.match(session.aiEmployeeCart[0].name, /Fair Isle Crew Sweater/);
+  // The block's basket is left exactly as it was found.
+  assert.equal(session.miniStoreCart.length, 1);
+  assert.equal(session.miniStoreCart[0].key, "from-a-block");
+});
+
+test("a conversation that buys nothing leaves no basket behind", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn("Happy to help.", "what are your hours?", session);
+  assert.equal(session.aiEmployeeCart, undefined);
+  assert.equal(session.miniStoreCart, undefined);
 });

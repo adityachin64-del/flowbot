@@ -854,6 +854,22 @@ function wantsMorePhotos(text) {
   return /^(y|yes|yeah|yep|yup|sure|ok|okay|please|yes please|go on|more|show|show more|show them|see more|all|next|haan|han|ha|haa|dikhao|dikha do|aur dikhao|si|sí|oui|ya|sim|hai|是|はい|네)$/.test(t);
 }
 
+/**
+ * The AI Employee's own cart.
+ *
+ * It used to write into the same session key the Cart and Store Catalog blocks
+ * use, which made the two halves of a flow quietly share a basket: a customer
+ * who browsed a Store Catalog and then talked to the employee found items they
+ * had not mentioned, and a Cart block opened mid-conversation showed things the
+ * employee had put there. The employee keeps its own record and reads only from
+ * that, so what it says it is holding is what it is holding.
+ */
+// Reading does not create it: a customer who only ever asked a question should
+// leave no cart behind, and a turn that merely tells the employee what it is
+// holding is a read.
+const readEmployeeCart = (session) => (Array.isArray(session.aiEmployeeCart) ? session.aiEmployeeCart : []);
+const employeeCart = (session) => (session.aiEmployeeCart ??= []);
+
 function miniStoreCartText(c, lines, sys) {
   const items = Array.isArray(lines) ? lines : [];
   if (!items.length) return sys("cart.emptyBasket");
@@ -2726,7 +2742,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // chosen when the photo went out, so it goes into the cart as it stands.
     const product = pickSalesProduct(session, t, { hasTool: typeof hooks?.getAiEmployeeMemory === "function" });
     if (product) {
-      const cart = (session.miniStoreCart ??= []);
+      const cart = employeeCart(session);
       const line = cart.find((item) => item.key === product.key);
       if (line) line.quantity += 1;
       else cart.push({ ...product, quantity: 1 });
@@ -2912,7 +2928,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
       const sales = salesModule.buildSalesContext(flow.nodes || [], { query: t });
       // What is in the cart is a fact the engine owns. Handing it over every turn is
       // what stops the employee describing a cart that does not exist.
-      const cartNow = salesModule.formatCart(session.miniStoreCart, {
+      const cartNow = salesModule.formatCart(readEmployeeCart(session), {
         checkingOut: session.salesCheckout === true,
         checkoutMessage: (flow.nodes || []).find((item) => item.type === "cart")?.config?.checkoutMessage || "",
       });
@@ -3322,8 +3338,8 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
             }
             if (cur.type === "ai_sales_employee" && envelope.salesAction) {
               const sales = require("./ai-sales");
-              const done = sales.applySalesAction(flow.nodes || [], session.miniStoreCart, envelope.salesAction);
-              session.miniStoreCart = done.cart;
+              const done = sales.applySalesAction(flow.nodes || [], readEmployeeCart(session), envelope.salesAction);
+              session.aiEmployeeCart = done.cart;
               // Cards for exactly what it chose to show, in the order it chose.
               if (done.show.length) session.salesActionShow = done.show;
               if (done.checkout) {
@@ -3335,7 +3351,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                   catch (error) { logAiDiagnostic("AI_SALES_ORDER_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0, 40) }); }
                 }
                 session.salesLastOrder = order;
-                session.miniStoreCart = [];
+                session.aiEmployeeCart = [];
                 delete session.salesCartOffer;
               }
             }

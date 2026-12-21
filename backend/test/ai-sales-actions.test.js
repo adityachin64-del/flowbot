@@ -97,9 +97,9 @@ test("it fills the cart on the customer's words, at the catalogue's prices", asy
     reply: "Two gilets, done.",
     salesAction: { add: [{ product: "Quilted Gilet — Olive", quantity: 2 }] },
   });
-  assert.equal(session.miniStoreCart.length, 1);
-  assert.equal(session.miniStoreCart[0].quantity, 2);
-  assert.equal(session.miniStoreCart[0].price, 3499, "the price comes from the catalogue");
+  assert.equal(session.aiEmployeeCart.length, 1);
+  assert.equal(session.aiEmployeeCart[0].quantity, 2);
+  assert.equal(session.aiEmployeeCart[0].price, 3499, "the price comes from the catalogue");
 });
 
 test("a price the model tries to set is ignored", async () => {
@@ -108,15 +108,15 @@ test("a price the model tries to set is ignored", async () => {
     reply: "Added.",
     salesAction: { add: [{ product: "Tartan Wool Scarf — Red", quantity: 1, price: 99 }] },
   });
-  assert.equal(session.miniStoreCart[0].price, 1299);
+  assert.equal(session.aiEmployeeCart[0].price, 1299);
 });
 
 test("it can take something back out again", async () => {
   const session = { state: "sales", vars: {} };
   await turn(session, "add both", { reply: "Done.", salesAction: { add: ["Quilted Gilet — Olive", "Tartan Wool Scarf — Red"] } });
-  assert.equal(session.miniStoreCart.length, 2);
+  assert.equal(session.aiEmployeeCart.length, 2);
   await turn(session, "actually drop the scarf", { reply: "Removed.", salesAction: { remove: ["Tartan Wool Scarf — Red"] } });
-  assert.deepEqual(session.miniStoreCart.map((line) => line.name), ["Quilted Gilet — Olive"]);
+  assert.deepEqual(session.aiEmployeeCart.map((line) => line.name), ["Quilted Gilet — Olive"]);
 });
 
 test("checkout writes the order and empties the cart", async () => {
@@ -128,7 +128,7 @@ test("checkout writes the order and empties the cart", async () => {
   assert.equal(saved[0].action, "create");
   assert.equal(saved[0].data.order, "1 × Fair Isle Crew Sweater");
   assert.equal(saved[0].data.order_total, "₹2699.00");
-  assert.deepEqual(session.miniStoreCart, [], "the cart is spent");
+  assert.deepEqual(session.aiEmployeeCart, [], "the cart is spent");
 });
 
 test("checkout on an empty cart places nothing", async () => {
@@ -160,14 +160,14 @@ test("a typed instruction is honoured once, by the tool, not twice", async () =>
     reply: "Three, done.",
     salesAction: { add: [{ product: "Fair Isle Crew Sweater", quantity: 3 }] },
   });
-  assert.equal(session.miniStoreCart.length, 1);
-  assert.equal(session.miniStoreCart[0].quantity, 3, "not four");
+  assert.equal(session.aiEmployeeCart.length, 1);
+  assert.equal(session.aiEmployeeCart[0].quantity, 3, "not four");
 });
 
 test("a tapped button is still the engine's to read", async () => {
   const session = { state: "sales", vars: {} };
   await turn(session, "show me shirts", { reply: "Here:", salesAction: { show: ["Quilted Gilet — Olive"] } });
   await turn(session, "Add to Cart 1", { reply: "In the bag." });
-  assert.equal(session.miniStoreCart[0].name, "Quilted Gilet — Olive");
-  assert.equal(session.miniStoreCart[0].quantity, 1);
+  assert.equal(session.aiEmployeeCart[0].name, "Quilted Gilet — Olive");
+  assert.equal(session.aiEmployeeCart[0].quantity, 1);
 });
