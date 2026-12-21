@@ -37,6 +37,7 @@ const twilioApi = require("./twilio");
 const createAiEmployeeBookingRouter = require("./booking-api");
 const learning = require("./ai-employee-learning");
 const employeeTypes = require("./ai-employee-types");
+const scheduler = require("./scheduler");
 const proContext = require("./ai-employee-pro");
 const pdfIntelligence = require("./ai-employee-pdf");
 const vision = require("./vision");
@@ -633,31 +634,12 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     if (!employeeTypes.schedulerAllowed(node)) return { status: "rejected" };
     if (!action || !["availability", "create", "cancel", "reschedule"].includes(action.action))
       return { status: "rejected" };
-    await store.ready();
-    await store.pool.query(`
-      CREATE TABLE IF NOT EXISTS ai_employee_bookings (
-        id TEXT PRIMARY KEY, bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
-        node_id TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '', customer_name TEXT NOT NULL DEFAULT '',
-        customer_phone TEXT NOT NULL DEFAULT '', booking_date DATE NOT NULL, booking_time TEXT,
-        slot_key TEXT NOT NULL, starts_at TIMESTAMPTZ, timezone TEXT NOT NULL DEFAULT 'UTC',
-        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed','cancelled')),
-        notes TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), reminded_at TIMESTAMPTZ
-      )
-    `);
-    await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ`);
-    await store.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_bookings_active_slot
-      ON ai_employee_bookings (bot_id,node_id,slot_key) WHERE status='confirmed'`);
-    const date = String(action.date || "").trim();
-    const time = action.time == null || action.time === "" ? null : String(action.time).trim();
-    const businessHoursNode = (flow.nodes || []).find((item) => item.type === "business_hours" && item.config?.timezone);
-    const timezone = String(businessHoursNode?.config?.timezone || "Asia/Kolkata").trim().slice(0,80);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
-        (time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))
-      return { status: "rejected" };
-    try { new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(new Date()); }
-    catch { return { status: "rejected" }; }
-    const slotKey = time ? `time:${date}T${time}` : `date:${date}`;
+    await scheduler.ensureSchema(store);
+    // Every rule about what may go in the diary lives in one place, and says which
+    // rule refused so the employee can tell the customer something true.
+    const slot = scheduler.checkSlot(flow, { date: action.date, time: action.time });
+    if (!slot.ok) return { status: "refused", reason: slot.reason, open: slot.open, close: slot.close, timezone: slot.timezone };
+    const { date, time, timezone, slotKey } = slot;
     const contact = String(from || key);
     if (action.action === "availability") {
       const found = await store.pool.query(
@@ -705,12 +687,11 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
         [current.rows[0].id,flow.id,nodeId]);
       return { status: "cancelled" };
     }
-    const nextKey = time ? `time:${date}T${time}` : `date:${date}`;
     try {
       await store.pool.query(
         `UPDATE ai_employee_bookings SET booking_date=$1,booking_time=$2,slot_key=$3,timezone=$4,updated_at=now()
           WHERE id=$5 AND bot_id=$6 AND node_id=$7`,
-        [date,time,nextKey,timezone,current.rows[0].id,flow.id,nodeId]);
+        [date,time,slotKey,timezone,current.rows[0].id,flow.id,nodeId]);
       return { status: "rescheduled" };
     } catch (error) {
       if (error.code === "23505") return { status: "slot_full" };

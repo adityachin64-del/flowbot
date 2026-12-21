@@ -3,41 +3,14 @@
 const express = require("express");
 const crypto = require("crypto");
 const employeeTypes = require("./ai-employee-types");
+const scheduler = require("./scheduler");
 
 module.exports = function createAiEmployeeBookingRouter(store, auth) {
   const router = express.Router();
-  const ready = async () => {
-    await store.ready();
-    await store.pool.query(`
-      CREATE TABLE IF NOT EXISTS ai_employee_bookings (
-        id TEXT PRIMARY KEY,
-        bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
-        node_id TEXT NOT NULL,
-        contact TEXT NOT NULL DEFAULT '',
-        customer_name TEXT NOT NULL DEFAULT '',
-        customer_phone TEXT NOT NULL DEFAULT '',
-        booking_date DATE NOT NULL,
-        booking_time TEXT,
-        slot_key TEXT NOT NULL,
-        starts_at TIMESTAMPTZ,
-        timezone TEXT NOT NULL DEFAULT 'UTC',
-        status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed','completed','cancelled','no_show')),
-        notes TEXT NOT NULL DEFAULT '',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `);
-    await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS booking_date DATE`);
-    await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS booking_time TEXT`);
-    await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS slot_key TEXT`);
-    await store.pool.query(`ALTER TABLE ai_employee_bookings ALTER COLUMN starts_at DROP NOT NULL`);
-    await store.pool.query(`ALTER TABLE ai_employee_bookings ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ`);
-    await store.pool.query(`DROP INDEX IF EXISTS ai_employee_bookings_active_slot`);
-    await store.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ai_employee_bookings_active_slot
-      ON ai_employee_bookings (bot_id,node_id,slot_key) WHERE status='confirmed'`);
-    await store.pool.query(`CREATE INDEX IF NOT EXISTS ai_employee_bookings_list
-      ON ai_employee_bookings (bot_id,node_id,booking_date,booking_time)`);
-  };
+  // The table and its indexes belong to the scheduler module; this router only reads
+  // and updates rows. It used to build the schema itself, with a narrower status
+  // CHECK than the writer's copy and a unique index it dropped on every request.
+  const ready = () => scheduler.ensureSchema(store);
 
   router.use(auth.requireAuth);
 

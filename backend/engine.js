@@ -1,5 +1,5 @@
 const { formatMemoryContext } = require("./ai-employee-memory");
-const { isAiEmployee, schedulerAllowed } = require("./ai-employee-types");
+const { isAiEmployee, isProEmployee, schedulerAllowed } = require("./ai-employee-types");
 const { productCard, pushProductCards, cartActionId } = require("./product-card");
 
 // ============================================================
@@ -3305,7 +3305,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                 if (bookingResult?.status === "available") {
                   // A clear booking request plus an available slot is enough consent:
                   // create it now instead of making the customer repeat "yes, book it".
-                  if (envelope.bookingAction.action === "availability" && isNewBookingRequest(t, cur.type === "ai_employee_pro")) {
+                  if (envelope.bookingAction.action === "availability" && isNewBookingRequest(t, isProEmployee(cur.type))) {
                     const created = await hooks.executeAiEmployeeBookingAction(cur.id, {
                       ...envelope.bookingAction,
                       action: "create",
@@ -3332,6 +3332,11 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                   customerReply = "That slot is already full. Please choose another date or time.";
                 } else if (bookingResult?.status === "not_found") {
                   customerReply = "I couldn't find a matching active booking. Please check the booking date and details, then try again.";
+                } else if (bookingResult?.status === "refused") {
+                  // The diary said no for a reason the customer can act on. Telling
+                  // them which one is the difference between "please try again" and
+                  // knowing to ask for a time the shop is actually open.
+                  customerReply = bookingRefusal(bookingResult);
                 } else {
                   customerReply = "I couldn't safely update the booking. Please try again.";
                 }
@@ -3431,6 +3436,25 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
 // original pattern swallowed the filler word but not the space after it and missed
 // those phrasings — left exactly as it was for the blocks that shipped with it, so
 // a live AI Employee keeps booking on the same sentences it always did.
+/** What to say when the diary refuses a slot, in the customer's terms. */
+function bookingRefusal(result) {
+  const open = String(result?.open || ""), close = String(result?.close || "");
+  switch (result?.reason) {
+    case "past":
+      return "That time has already passed. Could you give me a date and time still to come?";
+    case "closed":
+      return open && close
+        ? `We're not open then — our hours are ${open} to ${close}. What time inside that suits you?`
+        : "We're not open at that time. Could you choose another?";
+    case "too_far":
+      return "That's further ahead than we can take bookings for. Could you choose a nearer date?";
+    case "bad_format":
+      return "I didn't catch the date and time. Could you give me the day and the time, like 5 March at 15:00?";
+    default:
+      return "I couldn't book that slot. Please try another date or time.";
+  }
+}
+
 function isNewBookingRequest(text, pro = false) {
   if (pro) return /\bbook\s+(?:(?:me|my|an?)\s+){0,2}(?:appointment|meeting|slot|it|from)\b|\bmake\s+(?:(?:me|my)\s+)?an?\s+(?:appointment|meeting)\b|\bschedule\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:appointment|meeting)\b|\breserve\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:slot|appointment|meeting)\b|\bi(?:'d like to| would like to| want to) book\b/i.test(String(text || ""));
   return /\bbook\s+(?:me|my|an?\s+)?(?:appointment|meeting|slot|it|from)\b|\bmake\s+(?:(?:me|my)\s+)?an?\s+(?:appointment|meeting)\b|\bschedule\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:appointment|meeting)\b|\breserve\s+(?:(?:me|my)\s+)?(?:an?\s+)?(?:slot|appointment|meeting)\b|\bi(?:'d like to| would like to| want to) book\b/i.test(String(text || ""));
