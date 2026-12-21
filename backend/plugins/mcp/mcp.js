@@ -489,7 +489,7 @@ function buildServer(userId) {
   }, async ({ action, confirmation }) => {
     try {
       const name = String(action?.action || "").toLowerCase();
-      const allowed = ["list_spreadsheets","list_sheets","read","read_range","write","write_range","append_rows","find_rows","update_rows","delete_rows","delete_row","clear_range","add_sheet","delete_sheet","rename_sheet"];
+      const allowed = ["list_spreadsheets","list_sheets","read","read_range","write","write_range","append_rows","find_rows","update_rows","delete_rows","delete_row","clear_range","sort_range","add_sheet","delete_sheet","rename_sheet"];
       if (!allowed.includes(name)) return fail("Unsupported Google Sheets action. Supported actions: " + allowed.join(", "));
       if (["delete_sheet","delete_row","delete_rows","clear_range"].includes(name) && confirmation !== "I confirm this destructive Google Sheets change")
         return fail("This action can delete or clear data. Ask the owner for explicit confirmation, then repeat with the exact confirmation phrase.");

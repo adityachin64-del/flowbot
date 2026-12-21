@@ -126,7 +126,7 @@ function getIntegrationCatalog() {
       ],
       googleSheets: {
         connection: "Connect Google from FlowBot Integrations while signed in to the same FlowBot account. The connection is account-scoped and shared by AI Employee, AI Employee Pro and AI Sales Employee blocks in that account.",
-        supportedActions: ["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "add_sheet", "delete_sheet", "rename_sheet"],
+        supportedActions: ["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "sort_range", "add_sheet", "delete_sheet", "rename_sheet"],
         rules: ["Flow/PDF Google Sheets links are preferred when configured; inspect real sheet names, headers and sample rows before choosing columns.", "Search for an existing customer/lead/order before appending; update a clear match instead of creating duplicates.", "Only customer-specific facts from the conversation or verified sheet rows may be written; never invent missing values.", "Normal greetings and informational questions do not trigger writes.", "Ask one focused clarification if multiple sheets or rows are materially plausible.", "Never delete rows, delete sheets or clear ranges without explicit owner intent and a unique target."]
       },
       safety: ["Never expose Google OAuth refresh tokens, access tokens, payment secrets or provider credentials.", "MCP bot creation/update saves drafts only; it does not activate bots or send WhatsApp messages.", "Do not infer a booking is confirmed unless the scheduler or business rules confirm it."]
@@ -147,7 +147,7 @@ function getIntegrationCatalog() {
       relatedDocs: ["ai-employee"],
       workflowBlocks: ["ai_employee", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee"],
       connection: "Connect the owner Google account from FlowBot Integrations. MCP and AI Employee use the same per-FlowBot-account connection.",
-      supportedActions: ["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "add_sheet", "delete_sheet", "rename_sheet"],
+      supportedActions: ["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "sort_range", "add_sheet", "delete_sheet", "rename_sheet"],
       rules: ["Use actual worksheet headers, not guessed column names.", "Prefer spreadsheet URLs referenced by the current bot Flow/PDF knowledge.", "Find existing rows before appending to avoid duplicates.", "Only write facts supplied by the user/customer or verified in the sheet.", "Require explicit confirmation for destructive actions."]
     },
     {

@@ -38,6 +38,8 @@ const createAiEmployeeBookingRouter = require("./booking-api");
 const learning = require("./ai-employee-learning");
 const employeeTypes = require("./ai-employee-types");
 const scheduler = require("./scheduler");
+const sheetAudit = require("./sheet-audit");
+const expiryWatch = require("./expiry-watch");
 const proContext = require("./ai-employee-pro");
 const pdfIntelligence = require("./ai-employee-pdf");
 const vision = require("./vision");
@@ -488,6 +490,12 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     return googleSheets.runAction(flow.userId, config, vars);
   };
   hooks.executeAiEmployeeGoogleSheetsAction = async (action) => googleSheets.executeEmployeeAction(flow.userId, action);
+  // Fire-and-forget, like the booking alert: an owner's log line must never be the
+  // reason a customer's update fails.
+  hooks.logAiEmployeeSheetChange = (nodeId, change) => {
+    notifyAiEmployeeOwners(flow, nodeId, sheetAudit.changeLine({ ...change, actor: String(from || key) }))
+      .catch((e) => console.error("sheet change log failed:", e.message));
+  };
   hooks.inspectAiEmployeeGoogleSheets = async (userId, request) => googleSheets.inspectEmployeeSheets(userId, request);
   hooks.getAiEmployeeGoogleSheetsSources = async (nodeId) => {
     const result = await store.pool.query(
@@ -2764,6 +2772,72 @@ if (!process.env.VERCEL) {
   setInterval(() => closeStaleLearningEscalations().catch((e) => console.error("escalation tick failed:", e.message)), 300000).unref();
 }
 
+// Expiry warnings from the owner's own register.
+//
+// A stock sheet only helps if somebody looks at it, and nobody looks at it. Any AI
+// Employee block carrying an expiryWatch config has its sheet read once a day and
+// what is about to go out of date goes to the same number the Learning Center
+// alerts use -- soonest first, because that is the order you act in.
+//
+// This rides the broadcast cron rather than adding a schedule of its own, for the
+// same reason booking reminders do: an install gains the feature without anyone
+// touching whatever is already hitting /api/cron/broadcasts.
+let expiryWatchRunning = false;
+async function sendDueExpiryWarnings() {
+  if (expiryWatchRunning) return { expiryChecked: 0, expiryWarned: 0 };
+  expiryWatchRunning = true;
+  let checked = 0, warned = 0;
+  try {
+    await store.pool.query(`CREATE TABLE IF NOT EXISTS sheet_expiry_alerts (
+      alert_key TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      node_id TEXT NOT NULL,
+      alerted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`);
+    const { rows } = await store.pool.query(
+      "SELECT id, name, nodes, edges, user_id, active FROM flows WHERE active = true");
+    for (const row of rows) {
+      const flow = store.rowToFlow(row);
+      for (const node of (flow.nodes || [])) {
+        const watch = node?.config?.expiryWatch;
+        if (!employeeTypes.isAiEmployee(node?.type) || !watch?.spreadsheetUrl || !watch?.dateColumn) continue;
+        checked += 1;
+        try {
+          const read = await googleSheets.executeEmployeeAction(flow.userId, {
+            action: "read", spreadsheetUrl: watch.spreadsheetUrl, sheetName: watch.sheetName || "Sheet1",
+          });
+          const today = scheduler.zonedNow(scheduler.businessHours(flow).timezone).date;
+          const found = expiryWatch.dueRows(read.values, {
+            dateColumn: watch.dateColumn, nameColumn: watch.nameColumn,
+            daysAhead: Number(watch.daysAhead) || 30, today,
+          });
+          if (found.error) { console.warn("expiry watch:", flow.id, found.error); continue; }
+          // A drug already warned about at this expiry date is not warned about again
+          // every morning. Restocking changes the date, which makes it a new warning.
+          const fresh = [];
+          for (const due of found.due) {
+            const key = expiryWatch.alertKey(flow.id, node.id, due);
+            const claimed = await store.pool.query(
+              `INSERT INTO sheet_expiry_alerts (alert_key,bot_id,node_id) VALUES ($1,$2,$3)
+               ON CONFLICT (alert_key) DO NOTHING RETURNING alert_key`, [key, flow.id, node.id]);
+            if (claimed.rowCount) fresh.push(due);
+          }
+          const text = expiryWatch.expiryMessage({
+            due: fresh, unreadable: fresh.length ? found.unreadable : [],
+            sheetName: watch.sheetName, daysAhead: Number(watch.daysAhead) || 30,
+          });
+          if (text) { await notifyAiEmployeeOwners(flow, node.id, text); warned += 1; }
+        } catch (error) {
+          console.error("expiry watch failed for", flow.id, node.id + ":", error.message);
+        }
+      }
+    }
+  } finally {
+    expiryWatchRunning = false;
+  }
+  return { expiryChecked: checked, expiryWarned: warned };
+}
+
 // Cron entry point (Vercel Cron / any external scheduler). Drains queued
 // broadcasts and runs session/message cleanup — the serverless stand-in for the
 // background timers above. Vercel automatically sends "Authorization: Bearer
@@ -2778,10 +2852,11 @@ app.get("/api/cron/broadcasts", wrap(async (req, res) => {
   await processBroadcasts(20000);
   const reminders = await sendDueBookingReminders();
   const escalations = await closeStaleLearningEscalations();
+  const expiry = await sendDueExpiryWarnings();
   store.cleanupChatSessions(12).catch(() => {});
   store.cleanupChatMessages(30).catch(() => {});
   const accountPurge = await store.purgeExpiredAccounts();
-  res.json({ ok: true, ...reminders, ...escalations, ...accountPurge });
+  res.json({ ok: true, ...reminders, ...escalations, ...expiry, ...accountPurge });
 }));
 
 // Two-tier rate limit for the public chat API. Tight enough to stop floods,

@@ -1,5 +1,6 @@
 const { formatMemoryContext } = require("./ai-employee-memory");
 const { isAiEmployee, isProEmployee, schedulerAllowed } = require("./ai-employee-types");
+const sheetAudit = require("./sheet-audit");
 const { productCard, pushProductCards, cartActionId } = require("./product-card");
 
 // ============================================================
@@ -136,7 +137,7 @@ async function sendEmailSmtp(c, vars) {
 const AI_PROVIDERS = new Set(["groq", "sarvam", "sarvam_glm", "anthropic", "openai", "gemini"]);
 const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b", sarvam_glm: "glm5.3-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
 
-const supportedSheetsActions = new Set(["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "add_sheet", "delete_sheet", "rename_sheet"]);
+const supportedSheetsActions = new Set(["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "sort_range", "add_sheet", "delete_sheet", "rename_sheet"]);
 // Small planners keep inventing names for the same few intents, with
 // check_availability the standing offender. Asking the prompt not to is
 // not a guarantee, so translate the known aliases rather than failing the
@@ -3177,6 +3178,15 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                       result = await hooks.executeAiEmployeeGoogleSheetsAction(sheetsAction);
                       session.aiEmployeeSheetRegisterTouched = true;
                       if (["append_rows", "write", "write_range", "update_rows"].includes(finalActionName)) sheetWriteSucceeded = true;
+                      // A change to the owner's register is reported to the owner. Only
+                      // after it succeeded, and never for a read.
+                      if (sheetAudit.isChange(finalActionName)) {
+                        hooks.logAiEmployeeSheetChange?.(cur.id, {
+                          action: finalActionName, sheetName: sheetsAction.sheetName, result,
+                          values: sheetsAction.values, matchColumn: sheetsAction.matchColumn,
+                          matchValue: sheetsAction.matchValue,
+                        });
+                      }
                       if (["read", "read_range", "find_rows"].includes(finalActionName)) {
                         session.aiEmployeeLastSheetRead = { action: finalActionName, spreadsheetId: sheetsAction.spreadsheetId, spreadsheetUrl: sheetsAction.spreadsheetUrl, sheetName: sheetsAction.sheetName };
                       }

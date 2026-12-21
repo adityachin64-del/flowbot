@@ -331,6 +331,23 @@ async function executeEmployeeAction(userId, action = {}) {
     if (!action.newSheetName) throw new Error("Provide the new worksheet name.");
     return batch([{ updateSheetProperties: { properties: { sheetId, title: String(action.newSheetName) }, fields: "title" } }]);
   }
+  // Keep a register in order. A soonest-first expiry list is the whole point of an
+  // expiry sheet, and re-sorting it in the sheet beats asking every reader to sort
+  // it in their head. The header row stays put.
+  if (name === "sort_range") {
+    const d = await sheetsRequest(token, encodeURIComponent(id) + "/values/" + encodeURIComponent(quoted + "!1:1"));
+    const headers = (d.values?.[0] || []).map((value) => String(value));
+    if (!headers.length) throw new Error("Add column headers in the first row before sorting.");
+    const wanted = String(action.sortColumn ?? action.matchColumn ?? "").trim();
+    const column = headers.findIndex((h) => h.toLowerCase() === wanted.toLowerCase());
+    if (column < 0) throw new Error("Unknown column: " + (wanted || "(none given)"));
+    const descending = action.descending === true || String(action.sortOrder || "").toLowerCase() === "descending";
+    await batch([{ sortRange: {
+      range: { sheetId, startRowIndex: 1, startColumnIndex: 0, endColumnIndex: headers.length },
+      sortSpecs: [{ dimensionIndex: column, sortOrder: descending ? "DESCENDING" : "ASCENDING" }],
+    } }]);
+    return { sorted: headers[column], order: descending ? "descending" : "ascending" };
+  }
   if (["find_rows", "update_rows", "delete_rows"].includes(name)) {
     const d = await read(), rows = d.values || [], headers = rows[0] || [];
     const outcome = matchColumnOutcome(headers, action.matchColumn, name);

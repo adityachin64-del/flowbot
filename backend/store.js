@@ -933,6 +933,9 @@ async function getFlow(id) {
 }
 
 module.exports = {
+  // The sweeps outside this file read flows straight from the pool and need the same
+  // row shape the rest of FlowBot works with, rather than each rebuilding it badly.
+  rowToFlow,
   recordAiEmployeeLearningQuestion: async (botId,nodeId,question) => {
     const text=String(question||"").replace(/\s+/g," ").trim().slice(0,1200);
     if(!text) return null;
