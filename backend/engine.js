@@ -1257,11 +1257,11 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
               image: item.image,
               description: [item.specifications, item.description].filter(Boolean).join(" · "),
               variants: item.price === "" ? [] : [{ price: item.price, currencyCode: currency }],
+              // The button belongs to the product, not to the row. A customer
+              // reads one card and taps the thing under it; a strip of buttons
+              // below three cards makes them match labels to pictures first.
+              buttonLabel: item.price === "" ? "" : addLabel(item.index),
             }))));
-            out.push(`\u2063MENU:${JSON.stringify({
-              prompt: sys("menu.chooseOption") || "Which one would you like?",
-              options: drawn.map((item) => addLabel(item.index)),
-            })}`);
           } else {
             if (c.title) out.push(interp(c.title, session.vars));
             for (const item of drawn) {

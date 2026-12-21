@@ -3410,11 +3410,19 @@ function Builder({ user, onAuthed, onLogout }) {
                             {price && <div style={{ color: "#0f766e", fontWeight: 800, marginTop: 4 }}>From {price} {variants[0]?.currencyCode || ""}</div>}
                             {description && <div style={{ color: "#64748b", fontSize: 11, lineHeight: 1.4, marginTop: 4 }}>{description.slice(0, 110)}{description.length > 110 ? "…" : ""}</div>}
                             {variants.length > 0 && <div style={{ color: "#64748b", fontSize: 10.5, marginTop: 5 }}>{variants.length} variant{variants.length === 1 ? "" : "s"}</div>}
+                            {/* The button sits under the product it buys. A strip of them
+                                below a row of cards makes the customer match labels to
+                                pictures before they can tap anything. */}
+                            {product.buttonLabel && <button
+                              onClick={() => chooseSimulatorOption(product.buttonLabel)}
+                              style={{ marginTop: 9, width: "100%", border: "none", background: "#14B8A6", color: "#ffffff", borderRadius: 8, padding: "9px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer" }}>
+                              🛒 {product.buttonLabel}
+                            </button>}
                           </div>
                         </div>;
                       })}
                     </div>}
-                    {m.side === "bot" && m.options?.length > 0 && <div style={{ display: "grid", gap: 6, marginTop: 10 }}>
+                    {m.side === "bot" && m.options?.length > 0 && !m.products?.some((p) => p.buttonLabel) && <div style={{ display: "grid", gap: 6, marginTop: 10 }}>
                       {m.options.map((option, oi) => <button key={`${i}-${oi}`} onClick={() => chooseSimulatorOption(option)} style={{ border: "1px solid #14B8A6", background: "#ffffff", color: "#0f766e", borderRadius: 8, padding: "9px 10px", fontWeight: 700, cursor: "pointer", textAlign: "center" }}>{option}</button>)}
                     </div>}
                   </div>

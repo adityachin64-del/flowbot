@@ -23,7 +23,7 @@ const flow = (config) => ({
 });
 const config = { title: "Our picks", currency: "₹", products };
 
-test("the simulator gets one card payload and the buttons under it", async () => {
+test("the simulator gets one card payload, each card carrying its own button", async () => {
   const session = { vars: {} };
   const replies = await handleMessage(flow(config), "hi", session, undefined, false, { simulator: true });
   const payload = replies.find((m) => String(m).startsWith("__FLOWBOT_PRODUCT_CARDS__:"));
@@ -36,10 +36,9 @@ test("the simulator gets one card payload and the buttons under it", async () =>
   assert.match(cards[0].description, /Stainless steel/);
   assert.deepEqual(cards[0].variants, [{ price: "1999", currencyCode: "₹" }]);
 
-  // One menu message carries every button, so they sit under the row of cards.
-  const menu = replies.find((m) => String(m).includes("MENU:"));
-  const parsed = JSON.parse(String(menu).slice(String(menu).indexOf("MENU:") + 5));
-  assert.deepEqual(parsed.options, ["Add to Cart 1", "Add to Cart 2"]);
+  // The button belongs to the product, not to the row: a strip of buttons under
+  // three cards makes the customer match labels to pictures before tapping.
+  assert.deepEqual(cards.map((c) => c.buttonLabel), ["Add to Cart 1", "Add to Cart 2"]);
   assert.equal(session.state, "mini_store|shop|select");
 });
 
@@ -81,4 +80,26 @@ test("the owner's own button wording is used", async () => {
   const session = { vars: {} };
   const replies = await handleMessage(flow({ ...config, buttonLabel: "Buy now" }), "hi", session, undefined, false, { simulator: true });
   assert.match(replies.join("\n"), /Buy now 1/);
+});
+
+test("a product with no price carries no button", () => {
+  // Nothing to add to a cart, so the card is shown without one.
+  const session = { vars: {} };
+  return handleMessage(flow({ ...config, products: [{ name: "Coming soon", image: "" }] }), "hi", session, undefined, false, { simulator: true })
+    .then((replies) => {
+      const payload = replies.find((m) => String(m).startsWith("__FLOWBOT_PRODUCT_CARDS__:"));
+      const cards = JSON.parse(payload.slice("__FLOWBOT_PRODUCT_CARDS__:".length));
+      assert.equal(cards[0].buttonLabel, "");
+    });
+});
+
+test("each card carries the picture, the words and its own button", async () => {
+  const session = { vars: {} };
+  const replies = await handleMessage(flow(config), "hi", session, undefined, false, { simulator: true });
+  const cards = JSON.parse(replies.find((m) => String(m).startsWith("__FLOWBOT_PRODUCT_CARDS__:")).slice("__FLOWBOT_PRODUCT_CARDS__:".length));
+  // Top to bottom, which is the order the card is read in.
+  assert.equal(cards[0].image, "https://cdn.example.com/watch.jpg");
+  assert.equal(cards[0].title, "Classic Watch");
+  assert.match(cards[0].description, /Stainless steel · Everyday analog watch\./);
+  assert.equal(cards[0].buttonLabel, "Add to Cart 1");
 });
