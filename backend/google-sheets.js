@@ -1,6 +1,7 @@
 // Per-FlowBot-user Google Sheets OAuth and workflow actions.
 const crypto = require("crypto");
 const store = require("./store");
+const expiry = require("./expiry-watch");
 
 const SCOPE = "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly";
 function settings() {
@@ -331,6 +332,24 @@ async function executeEmployeeAction(userId, action = {}) {
     if (!action.newSheetName) throw new Error("Provide the new worksheet name.");
     return batch([{ updateSheetProperties: { properties: { sheetId, title: String(action.newSheetName) }, fields: "title" } }]);
   }
+  // Date arithmetic over a column, done once and exactly, because an employee
+  // eyeballing five hundred expiry dates will get one wrong and the one it gets
+  // wrong is a box of medicine. The employee decides what to say about the answer;
+  // it does not have to work out what day it is.
+  if (name === "expiring_soon") {
+    const d = await read();
+    const found = expiry.dueRows(d.values, {
+      dateColumn: action.dateColumn, nameColumn: action.nameColumn,
+      daysAhead: Number(action.daysAhead) || 30,
+      today: action.today || new Date().toISOString().slice(0, 10),
+    });
+    if (found.error === "no_date_column") {
+      throw new Error("No column named " + JSON.stringify(String(action.dateColumn || "")) +
+        ". The sheet has: " + (found.headers || []).join(", "));
+    }
+    return { due: found.due, unreadable: found.unreadable, checked: Math.max(0, (d.values || []).length - 1) };
+  }
+
   // Keep a register in order. A soonest-first expiry list is the whole point of an
   // expiry sheet, and re-sorting it in the sheet beats asking every reader to sort
   // it in their head. The header row stays put.
