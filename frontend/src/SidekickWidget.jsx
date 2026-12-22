@@ -8,7 +8,12 @@ const starterPrompts = [
 ];
 
 export default function SidekickWidget() {
-  const [open, setOpen] = useState(true);
+  // On a phone the panel is most of the screen, so opening by default means
+  // the first thing a new user sees of the builder is a chat window sitting on
+  // top of the canvas they came to look at. The launcher is still right there.
+  const [open, setOpen] = useState(() => {
+    try { return !window.matchMedia("(max-width: 860px)").matches; } catch { return true; }
+  });
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState([
     { role: "assistant", content: "Hey! I'm FlowBot Sidekick. I know FlowBot's blocks, docs and workflows. What are you building today?" },

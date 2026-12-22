@@ -263,6 +263,11 @@ function Builder({ user, onAuthed, onLogout }) {
   const [blockLab, setBlockLab] = useState(null); // null | draft {id?, name, icon, color, descr, steps}
   const [authOpen, setAuthOpen] = useState(false);
   const isMobile = useIsMobile();
+  // On a 390-wide phone the header wrapped to seven rows and took 360 of 844
+  // pixels before the canvas began. Everything a phone does not need on the
+  // first screen hides behind More.
+  const [mobileTools, setMobileTools] = useState(false);
+  const showTool = !isMobile || mobileTools;
   const [showPalette, setShowPalette] = useState(false); // mobile drawer
   const [activeBlockCategory, setActiveBlockCategory] = useState("conversation");
   // ---- AI Builder (BYOK): describe a bot in chat → flow lands on the canvas ----
@@ -1227,6 +1232,7 @@ function Builder({ user, onAuthed, onLogout }) {
           <button data-tour="save" style={S.ghostBtn} onClick={saveFlow} disabled={busy}>
             {dirty ? t("Save*") : t("✓ Saved")}
           </button>
+          {showTool && (<>
           <select style={{ ...S.input, width: isMobile ? 130 : 160 }} value=""
             onChange={(e) => e.target.value && loadFlow(e.target.value)}>
             <option value="">{t("Open bot…")}</option>
@@ -1249,24 +1255,30 @@ function Builder({ user, onAuthed, onLogout }) {
               <option key={k} value={k}>{tpl.emoji} {tpl.name}</option>
             ))}
           </select>
+          </>)}
+          {isMobile && (
+            <button style={{ ...S.ghostBtn, padding: "8px 12px" }} onClick={() => setMobileTools((v) => !v)}>
+              {mobileTools ? "Less" : "More"}
+            </button>
+          )}
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
 
-          <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
+          {showTool && <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
             {t("Connect to Claude")}
-          </button>
-          <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openShare}
+          </button>}
+          {showTool && <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openShare}
             title="Website widget, public share link & analytics">
             Share
-          </button>
-          {tab === 0 && (
+          </button>}
+          {tab === 0 && showTool && (
             <button onClick={runDoctor}
               title="Instant health check — dead ends, unreachable blocks, blank messages. Runs offline, no save needed."
               style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
               {t("Check flow")}
             </button>
           )}
-          {tab === 0 && (
+          {tab === 0 && showTool && (
             <button onClick={runChaosTest}
               title="100 simulated messy customers — typos, emoji, blank messages, wrong numbers, out-of-range choices — hammer this draft to find where real customers would get stuck. Dry-run, no save needed."
               style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
@@ -1274,10 +1286,10 @@ function Builder({ user, onAuthed, onLogout }) {
             </button>
           )}
           <div data-tour="tabs" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-            {(isMobile ? ["🎨 Design", "💻 Code", "🚀 Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Connect to WhatsApp and test"]).map((label, i) => (
+            {(isMobile ? ["Design", "Code", "Go live"] : ["1 · Design flow", "2 · Bot code", "3 · Connect to WhatsApp and test"]).map((label, i) => (
               <button key={label} onClick={() => goTab(i)} style={{ ...S.tab, ...(isMobile ? { padding: "7px 10px" } : {}), ...(tab === i ? S.tabActive : {}) }}>{t(label)}</button>
             ))}
-            <a
+            {showTool && <a
               className="fbw-whatsapp-support"
               href="https://wa.me/919849269933"
               target="_blank"
@@ -1289,7 +1301,7 @@ function Builder({ user, onAuthed, onLogout }) {
                 <b>WhatsApp Support</b>
                 <small>Reply within 5–30 mins</small>
               </span>
-            </a>
+            </a>}
           </div>
           {!isMobile && (
             <button style={{ ...S.ghostBtn, padding: "8px 11px" }} title="Show the tutorial again" onClick={openTour} aria-label="Show the tutorial again">?</button>
@@ -1299,10 +1311,10 @@ function Builder({ user, onAuthed, onLogout }) {
               title={user.email}>
               {user.name || user.email}
             </span>
-            <button style={S.ghostBtn} onClick={() => setAccountSettingsOpen(true)}>{t("Settings")}</button>
+            {showTool && <button style={S.ghostBtn} onClick={() => setAccountSettingsOpen(true)}>{t("Settings")}</button>}
             <button style={S.ghostBtn} onClick={handleLogout}>{t("Log out")}</button>
           </>) : (
-            <button style={{ ...S.primaryBtn, marginLeft: 8 }} onClick={() => setAuthOpen(true)}>🔐 Log in / Sign up</button>
+            <button style={{ ...S.primaryBtn, marginLeft: 8 }} onClick={() => setAuthOpen(true)}>Log in / Sign up</button>
           )}
         </div>
       </div>
@@ -2208,7 +2220,7 @@ function Builder({ user, onAuthed, onLogout }) {
             })}
             {!hasWelcome && <div style={S.warnFloat}>⚠️ Add a Welcome block — it's the bot's entry point.</div>}
             {isMobile && (
-              <button style={S.fab} onClick={() => setShowPalette(true)}>🧱 Blocks</button>
+              <button style={S.fab} onClick={() => setShowPalette(true)}>Blocks</button>
             )}
             {replay && (() => {
               const curNode = nodes.find((x) => x.id === replay.trail[replay.idx]?.node);

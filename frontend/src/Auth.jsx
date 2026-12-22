@@ -86,7 +86,7 @@ export default function AuthPage({ onAuth, modal = false, onClose }) {
         </div>
         {modal && (
           <div style={S.modalNote}>
-            🔐 Create a free account (or log in) to save this bot, make custom blocks, export code and go live.
+            Create a free account (or log in) to save this bot, make custom blocks, export code and go live.
             Your canvas stays exactly as it is.
           </div>
         )}
