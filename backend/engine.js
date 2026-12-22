@@ -3010,6 +3010,19 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
       if (employeeMemory) {
         try {
           const envelope = parseModelJson(r.text);
+          // Shape only, never values: what the planner decided to do is the one thing
+          // this path never recorded, so a turn that captured nothing was impossible to
+          // tell apart from a turn that was never asked to. Customer text stays out.
+          logAiDiagnostic("AI_EMPLOYEE_ENVELOPE", {
+            block: String(cur.type || ""),
+            parsed: Boolean(envelope),
+            dataAction: envelope?.dataAction ? String(envelope.dataAction.action || "?") : "null",
+            dataFields: envelope?.dataAction?.data && typeof envelope.dataAction.data === "object"
+              ? Object.keys(envelope.dataAction.data).length : 0,
+            hasRecordId: Boolean(envelope?.dataAction?.recordId),
+            memoryDelta: Array.isArray(envelope?.memoryDelta) ? envelope.memoryDelta.length : 0,
+            sheetsAction: envelope?.googleSheetsAction ? "set" : "null",
+          });
           if (envelope && typeof envelope.reply === "string") {
             let sheetBookingOwnsBooking = false;
             customerReply = envelope.reply.slice(0,3500);
