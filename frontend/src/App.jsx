@@ -1253,7 +1253,7 @@ function Builder({ user, onAuthed, onLogout }) {
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
 
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
-            {t("AI Builder")}
+            {t("Connect to Claude")}
           </button>
           <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openShare}
             title="Website widget, public share link & analytics">
@@ -1393,13 +1393,13 @@ function Builder({ user, onAuthed, onLogout }) {
       {aiPanel && (
         <div style={S.aiPanel}>
           <div style={S.aiHeader}>
-            <div style={{ fontWeight: 800, fontSize: 14 }}>✨ AI Builder</div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>Connect to Claude</div>
             <button style={{ ...S.miniBtn, marginLeft: "auto" }} onClick={() => setAiPanel(false)}>✕</button>
           </div>
           <div style={{ padding: 16 }}>
             <button style={{ ...S.primaryBtn, width: "100%" }}
               onClick={() => window.open("https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=FlowBot&connectorUrl=" + encodeURIComponent(window.location.origin + "/mcp"), "_blank", "noopener,noreferrer")}>
-              🔌 Integrate with Claude ↗
+              Open the connector in Claude ↗
             </button>
             <div style={{ marginTop: 14, fontSize: 12, color: "#64748b", lineHeight: 1.7 }}>
               <b style={{ color: "#334155" }}>How to connect</b><br />
