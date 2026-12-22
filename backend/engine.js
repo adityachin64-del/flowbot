@@ -138,6 +138,20 @@ const AI_PROVIDERS = new Set(["groq", "sarvam", "sarvam_glm", "anthropic", "open
 const AI_DEFAULT_MODELS = { groq: "openai/gpt-oss-120b", sarvam: "sarvam-105b", sarvam_glm: "glm5.3-flash", anthropic: "claude-haiku-4-5", openai: "gpt-5-mini", gemini: "gemini-2.5-flash-lite" };
 
 const supportedSheetsActions = new Set(["list_spreadsheets", "list_sheets", "read", "read_range", "write", "write_range", "append_rows", "find_rows", "update_rows", "delete_rows", "delete_row", "clear_range", "sort_range", "expiring_soon", "add_sheet", "delete_sheet", "rename_sheet"]);
+
+// Reads that answer a customer: every column, or the employee denies data the
+// owner is looking straight at. "The register I can see only lists drug,
+// strength, form, batch and quantity, there are no expiry dates in it" went out
+// about a worksheet whose sixth column is Expiry Date -- the planner had asked
+// for A:E. Widening costs nothing: the executor's own default is A:ZZ and it is
+// the same single call.
+const READING_ACTIONS = ["read", "read_range", "find_rows", "expiring_soon"];
+function narrowsTheSheet(range) {
+  const text = String(range || "").trim();
+  if (!text) return false;
+  const cells = text.slice(text.lastIndexOf("!") + 1).replace(/\$/g, "");
+  return !/^a:zz$/i.test(cells);
+}
 // Small planners keep inventing names for the same few intents, with
 // check_availability the standing offender. Asking the prompt not to is
 // not a guarantee, so translate the known aliases rather than failing the
@@ -3173,6 +3187,11 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                   if (bookingRegister && sheetsAction && ["find_rows", "read_range"].includes(String(sheetsAction.action))) {
                     sheetsAction = { ...sheetsAction, action: "read", range: undefined };
                   }
+                  // Whatever the planner asked to read, it reads the whole worksheet.
+                  if (sheetsAction && READING_ACTIONS.includes(String(sheetsAction.action)) && narrowsTheSheet(sheetsAction.range)) {
+                    console.warn("AI Employee Google Sheets read widened from:", String(sheetsAction.range).slice(0, 40));
+                    sheetsAction = { ...sheetsAction, range: undefined };
+                  }
                   if (sheetsAction) {
                     const requestedActionName = String(sheetsAction.action || "").toLowerCase();
                     const finalActionName = resolveSheetsActionName(sheetsAction);
@@ -3267,6 +3286,11 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                         "Every turn in this conversation reads the register, so some of them will not be asking about it. When the customer's message is small talk, thanks, a goodbye or anything the rows have no bearing on, simply reply to what they said and leave the rows out of it.",
                         "The register has already been read and its rows are below. Never reply that you are about to check, are checking, will check, or will confirm shortly -- there is nothing left to go and do, and a customer told to wait is a customer who waits for nothing. Answer from the rows now, or ask one question if something is genuinely missing.",
                         "Never invent rows, values or bookings. If the rows do not contain the answer, say so plainly.",
+                        // Said about a register whose sixth column is Expiry Date, after a
+                        // read that had returned the first five. An employee that reasons
+                        // from what it was handed to what the owner must not have is worse
+                        // than one that says it could not find something.
+                        "These rows are one worksheet of the owner's spreadsheet. Never tell the customer that the register does not hold a kind of information -- an expiry date, a price, a status -- because it is absent from these rows. Say what you could not find and which worksheet or column you would need to look at.",
                         // "Perfect, logging it now" went out on a turn that only read the
                         // register, and the delivery it named was never written. A claim
                         // about the register is worth no less than a row in it: the staff
@@ -3504,4 +3528,4 @@ function claimsBookingConfirmation(reply) {
   return /\b(?:booking|appointment|reservation|slot)\b[^.!?\n]{0,80}\b(?:confirmed|booked|reserved)\b|\b(?:confirmed|booked|reserved)\b[^.!?\n]{0,80}\b(?:booking|appointment|reservation|slot)\b|\byou(?:'re| are)\s+(?:booked|confirmed)\b/i.test(value);
 }
 
-module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson };
+module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, narrowsTheSheet };

@@ -1052,3 +1052,50 @@ test("a turn that only read the register is forbidden from saying it wrote one",
   assert.match(readPrompt, /only read the register and wrote nothing to it/);
   assert.match(readPrompt, /Never say or imply that anything has been logged, added, saved, recorded or updated/);
 });
+
+// "The register I can see only lists drug, strength, form, batch and quantity,
+// there are no expiry dates in it" -- said on production about a worksheet whose
+// sixth column is Expiry Date. The planner had asked for a five-column range, and
+// the employee reasoned from what it was handed to what the owner must not have.
+
+const { narrowsTheSheet } = require("../engine");
+
+test("a column-limited range counts as narrowing the worksheet", () => {
+  for (const range of ["Stock!A:E", "'Stock'!A1:E13", "A:I", "A2:ZZ50", "B:ZZ", "Sheet1!C3:F9"]) {
+    assert.equal(narrowsTheSheet(range), true, range + " should be widened");
+  }
+});
+
+test("a whole-worksheet range and an absent range are left alone", () => {
+  for (const range of ["A:ZZ", "a:zz", "'Stock'!A:ZZ", "Stock!A:ZZ", "", null, undefined]) {
+    assert.equal(narrowsTheSheet(range), false, String(range) + " should pass through");
+  }
+});
+
+test("a read the planner limited to five columns is widened to the whole worksheet", async () => {
+  const { calls } = await stockTurn("what is expiring in the next 30 days", {
+    plannerPlan: { reply: "Checking.", action: {
+      name: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: "Bookings!A:E",
+      matchColumn: null, matchValue: null, rows: null,
+    } },
+  });
+  assert.equal(calls[0].action, "read");
+  assert.equal(calls[0].range, undefined, "the five-column range must not reach the sheet");
+});
+
+test("a whole-worksheet range the planner asked for is passed through untouched", async () => {
+  const { calls } = await stockTurn("what is expiring in the next 30 days", {
+    plannerPlan: { reply: "Checking.", action: {
+      name: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: "'Bookings'!A:ZZ",
+      matchColumn: null, matchValue: null, rows: null,
+    } },
+  });
+  assert.equal(calls[0].range, "'Bookings'!A:ZZ");
+});
+
+test("the answer step is forbidden from deciding the register lacks a column", async () => {
+  const { prompts } = await stockTurn("what is expiring in the next 30 days");
+  const readPrompt = JSON.stringify(prompts[prompts.length - 1]);
+  assert.match(readPrompt, /These rows are one worksheet of the owner's spreadsheet/);
+  assert.match(readPrompt, /Never tell the customer that the register does not hold a kind of information/);
+});
