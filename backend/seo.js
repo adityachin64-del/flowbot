@@ -1509,65 +1509,102 @@ const META_SETUP = {
   body: `
 <article class="doc">
 <h1>Connect Meta's WhatsApp Cloud API, step by step</h1>
-<p class="lead">Meta's Cloud API is the official way to put a bot on a WhatsApp number, and it is free to start: the test number needs no credit card. The setup trips people up in three specific places — the token that expires after 24 hours, the five permissions a permanent token needs, and the webhook that has to be verified before a single message arrives. This walks through all three. Budget twenty minutes.</p>
+<p class="lead">Meta's Cloud API is the official way to put a bot on a WhatsApp number, and it is free to start: the test number needs no credit card. This covers the whole path — registering as a developer, creating the app, getting a token that does not expire, wiring the webhook, and publishing the app so messages actually reach real people. Budget half an hour the first time.</p>
 
-<h2>What you need before you start</h2>
-<ul>
-  <li>A Facebook account that can create apps at <strong>developers.facebook.com</strong>.</li>
-  <li>A Meta Business portfolio. If you do not have one, creating the app will offer to make it.</li>
-  <li>A phone number for production — one that is <em>not</em> currently registered on the WhatsApp app or WhatsApp Business app. For testing, skip this: Meta gives you a free test number.</li>
-  <li>A bot in <a href="/app">the builder</a> that you have saved at least once.</li>
-</ul>
+<h2>Step 1 — Register as a Meta developer</h2>
+<p>There is no separate developer login. You register your existing Facebook account as a developer account, once:</p>
+<ol class="steps">
+  <li>Log in to Facebook in the same browser, then open <strong>developers.facebook.com</strong> and click <strong>Get started</strong> (top right).</li>
+  <li>Accept the <strong>Platform Terms</strong> and <strong>Developer Policies</strong>.</li>
+  <li>Confirm your <strong>phone number</strong> with the SMS code Meta sends, then confirm your <strong>email address</strong>.</li>
+  <li>Pick an occupation when asked. It changes nothing about what you can build.</li>
+</ol>
+<p>Two things worth knowing now: the Facebook account you use becomes the owner of everything that follows, so use the one that should own the business long-term — moving an app between accounts later is painful. And Meta may ask you to enable two-factor authentication before you can create a system user in step 4; doing it now saves an interruption.</p>
 
-<h2>Step 1 — Create the app and add WhatsApp</h2>
-<p>At <strong>developers.facebook.com</strong>, open <strong>My Apps</strong> and create an app. When Meta asks what the app is for, choose the <strong>"Connect with customers through WhatsApp"</strong> use case — that adds the WhatsApp product for you and saves a configuration step later.</p>
-<p>Inside the app, the WhatsApp settings live under <strong>Use cases → Customise</strong>, where the left-hand menu holds <strong>API Setup</strong> and <strong>Configuration</strong>. Those are the only two screens you need.</p>
+<h2>Step 2 — Create the app</h2>
+<ol class="steps">
+  <li>Go to <strong>My Apps</strong> and click <strong>Create app</strong>.</li>
+  <li>Give it a name. This is internal, but keep it close to your business name — it shows up in Business settings next to your other assets.</li>
+  <li>When Meta asks what the app is for, choose <strong>"Connect with customers through WhatsApp"</strong>. That adds the WhatsApp product for you; picking "Other" means adding it manually later.</li>
+  <li>Enter the contact email and select your <strong>Business portfolio</strong>. If you have none, Meta offers to create one — do that, because the system user in step 4 lives inside a portfolio.</li>
+  <li>Re-enter your Facebook password to confirm.</li>
+</ol>
+<p>You land on the App Dashboard. Everything in this guide is reachable from the left menu:</p>
+<figure class="shot">
+  <img src="/meta-step-dashboard.jpg" alt="Meta app dashboard with a left menu listing Dashboard, Required actions, Use cases, Testing, Publish, App settings and App roles, and a Use cases card for Connect with customers through WhatsApp." loading="lazy" width="1470" height="700">
+  <figcaption>The left menu is the whole map. <strong>Use cases</strong> holds the WhatsApp screens; <strong>Publish</strong> is step 7; <strong>App settings → Basic</strong> is where the privacy policy URL goes.</figcaption>
+</figure>
 
-<h2>Step 2 — Copy the Phone Number ID (not the phone number)</h2>
-<p>Open <strong>API Setup</strong>. It shows a test number with a country code, and underneath it two long numbers: a <strong>Phone number ID</strong> and a <strong>WhatsApp Business Account ID</strong>. FlowBot needs the <strong>Phone number ID</strong> — a 15-or-so digit number, not the +1 555 number printed above it. Copying the wrong one is the single most common reason activation fails with an unhelpful error.</p>
-<p>The same screen offers a <strong>temporary access token</strong>. It works, and it dies 24 hours later. Use it only if you want to see a message go through in the next ten minutes; for anything you leave running, do step 3 instead.</p>
+<h2>Step 3 — Find API Setup, and copy the Phone Number ID</h2>
+<p>Click <strong>Use cases</strong> in the left menu, then <strong>Customise</strong> on the WhatsApp use case. A second menu appears, and the only two entries you need are in it:</p>
+<figure class="shot">
+  <img src="/meta-step-menu.jpg" alt="The Customise use case screen for Connect on WhatsApp, with a menu listing Permissions and features, Quickstart, API Setup, Configuration and more." loading="lazy" width="900" height="700">
+  <figcaption><strong>API Setup</strong> gives you the number and its ID. <strong>Configuration</strong> is where the webhook goes in step 6.</figcaption>
+</figure>
+<p>Open <strong>API Setup</strong>. It shows a free test number, and underneath it two long numbers: a <strong>Phone number ID</strong> and a <strong>WhatsApp Business Account ID</strong>. FlowBot needs the <strong>Phone number ID</strong> — the 15-digit value, not the +1 555 number printed above it. Copying the wrong one is the commonest reason activation fails with an unhelpful error.</p>
+<p>The same screen offers a <strong>temporary access token</strong>. It works, and it dies 24 hours later. Use it only to see a message go through in the next ten minutes; for anything you leave running, do step 4.</p>
 
-<h2>Step 3 — Generate a token that does not expire</h2>
-<p>A permanent token comes from a <strong>system user</strong>, not from the API Setup screen. In <strong>Meta Business settings</strong> go to <strong>Users → System users</strong>, add one (Admin access), and then — this part matters — give it the assets it will act on: under <strong>Assigned assets</strong>, add your <strong>app</strong> and your <strong>WhatsApp account</strong>, both with full access. A token from a system user that owns neither will authenticate and then fail on every send.</p>
-<p>Now click <strong>Generate token</strong>, pick your app, set the expiry to <strong>Never</strong>, and select these five permissions:</p>
+<h2>Step 4 — Generate a permanent token</h2>
+<p>A permanent token comes from a <strong>system user</strong>, not from the API Setup screen. Open <strong>business.facebook.com/settings</strong> (or the gear icon in your Business portfolio) and go to <strong>Users → System users</strong>.</p>
+<ol class="steps">
+  <li><strong>Add</strong> a system user, name it something like "FlowBot", and give it <strong>Admin</strong> access.</li>
+  <li>Open it and click <strong>Add assets</strong>. Add your <strong>app</strong> and your <strong>WhatsApp account</strong>, both with full control. A system user that owns neither will produce a token that authenticates and then fails on every send — this step is skipped more often than any other.</li>
+  <li>Click <strong>Generate token</strong>, pick your app, and set the expiry to <strong>Never</strong>.</li>
+  <li>Select these five permissions:</li>
+</ol>
 <figure class="shot">
   <img src="/meta-step-permissions.jpg" alt="Meta Business settings, Generate token dialog, with five permissions selected: business_management, manage_app_solution, whatsapp_business_manage_events, whatsapp_business_management and whatsapp_business_messaging." loading="lazy" width="1470" height="746">
-  <figcaption>The five permissions. Miss <code>whatsapp_business_messaging</code> and the bot can read but never reply.</figcaption>
+  <figcaption>Miss <code>whatsapp_business_messaging</code> and the bot can read but never reply.</figcaption>
 </figure>
-<p>Copy the token when it appears. Meta shows it once; there is no second chance, only a new token.</p>
+<p>Copy the token when it appears. Meta shows it once — there is no second viewing, only a new token.</p>
 
-<h2>Step 4 — Paste both into FlowBot</h2>
-<p>In the builder, open <strong>3 · Connect to WhatsApp and test</strong>, choose <strong>Meta Cloud API</strong>, and paste the token and the Phone number ID. The token is stored on the backend and is never sent back to the browser.</p>
+<h2>Step 5 — Put the token into FlowBot</h2>
+<p>In the builder, open <strong>3 · Connect to WhatsApp and test</strong>, choose <strong>Meta Cloud API</strong>, and paste the token into <strong>Access token</strong> and the 15-digit ID into <strong>Phone number ID</strong>. The token is stored on the backend and never sent back to the browser.</p>
 <figure class="shot">
   <img src="/meta-step-connect.jpg" alt="FlowBot's Connect a provider panel with Meta Cloud API selected and fields for Access token and Phone number ID above an Activate bot button." loading="lazy" width="620" height="400">
   <figcaption>Two fields and a button. Everything else about the connection is derived from them.</figcaption>
 </figure>
-<p>Press <strong>Activate bot</strong>. FlowBot registers the number and generates the webhook pair you need for the last step.</p>
+<p>Press <strong>Activate bot</strong>. If you later swap the temporary token for a permanent one, paste the new token here and activate again — nothing else changes, and the webhook stays valid.</p>
 
-<h2>Step 5 — Point Meta's webhook at your bot</h2>
-<p>Activation reveals a <strong>Callback URL</strong> and a <strong>Verify token</strong>. Both are specific to this bot.</p>
+<h2>Step 6 — Point Meta's webhook at your bot</h2>
+<p>Activation reveals a <strong>Callback URL</strong> and a <strong>Verify token</strong>, both specific to this bot.</p>
 <figure class="shot">
   <img src="/meta-step-webhook.jpg" alt="FlowBot showing the bot is live, with a callback URL ending in the bot key and a verify token, each with a copy button." loading="lazy" width="718" height="232">
   <figcaption>Copy these two. They are what makes Meta trust your endpoint.</figcaption>
 </figure>
-<p>Back in Meta, open <strong>Configuration</strong>, click <strong>Edit</strong> on the webhook, and paste the Callback URL and the Verify token exactly as shown. Meta immediately sends a verification request to that URL; FlowBot answers it, and the dialog accepts. If it refuses, the token has a stray space or the bot was deactivated after you copied it.</p>
-<p>Then subscribe to the <strong>messages</strong> field. This is the step people forget: verification succeeding only means Meta can reach you. Without the <code>messages</code> subscription, Meta never sends anything, the bot looks broken, and nothing in either interface says why.</p>
+<p>Back in Meta, open <strong>Use cases → Customise → Configuration</strong>, click <strong>Edit</strong> on the webhook, and paste both exactly. Meta immediately sends a verification request; FlowBot answers it and the dialog accepts. If it refuses, the token has a stray space or the bot was deactivated after you copied it.</p>
+<p>Then subscribe to the <strong>messages</strong> field. People forget this constantly: verification succeeding only means Meta can reach you. Without the <code>messages</code> subscription Meta never sends anything, the bot looks broken, and neither console says why.</p>
 
-<h2>Step 6 — Send one real message</h2>
+<h2>Step 7 — Publish the app</h2>
+<p>A new app is in <strong>Development</strong> mode, and this is the trap that wastes afternoons: in development mode the API accepts your calls and returns success, but the message is never delivered to anyone who is not a developer, tester or admin on the app. Nothing reports an error.</p>
+<p>To publish it:</p>
+<ol class="steps">
+  <li>Go to <strong>App settings → Basic</strong> and fill in the <strong>Privacy Policy URL</strong>. Meta will not let you go live without one, and it must resolve.</li>
+  <li>Add the app <strong>category</strong> and an icon while you are there — both are checked.</li>
+  <li>Open <strong>Publish</strong> in the left menu, or use the <strong>App Mode</strong> toggle at the top of the Dashboard, and switch from <strong>Development</strong> to <strong>Live</strong>.</li>
+</ol>
+<p>If you are only ever messaging yourself and your own testers, Development mode is fine and you can skip this. The moment a customer is meant to receive something, it has to be Live.</p>
+
+<h2>Business verification — what it is actually for</h2>
+<p>You do <em>not</em> need business verification to start. An unverified account can message up to <strong>250 unique customers in 24 hours</strong>, with a cap on templates and phone numbers. That is enough to run a real pilot.</p>
+<p>Verification — submitting business documents in <strong>Business settings → Business info</strong> — raises those ceilings, and is also what a display name and the green tick eventually depend on. Do it when the 250 limit starts hurting, not before you have proven the flow.</p>
+
+<h2>Step 8 — Send one real message</h2>
 <p>Message the number from your own phone. The first reply should be your welcome block. If it stays silent, work through these in order:</p>
 <ul>
   <li><strong>Nothing arrives at all.</strong> The <code>messages</code> subscription is missing, or the Callback URL points at a bot you have since deactivated.</li>
   <li><strong>Messages arrive but nothing is sent back.</strong> The token is missing <code>whatsapp_business_messaging</code>, or the system user does not own the WhatsApp account.</li>
-  <li><strong>It worked yesterday and not today.</strong> You used the temporary token. Do step 3.</li>
-  <li><strong>Only you can message it.</strong> A test number can only reply to recipients you added to its allow-list on the API Setup screen. Add the number, or move to a real one.</li>
+  <li><strong>The API says success but the customer gets nothing.</strong> The app is still in Development mode. Step 7.</li>
+  <li><strong>It worked yesterday and not today.</strong> You used the temporary token. Step 4.</li>
+  <li><strong>Only you can message it.</strong> A test number replies only to numbers on its allow-list, which you add on the API Setup screen.</li>
 </ul>
 
 <h2>Going from the test number to a real one</h2>
-<p>The test number is for proving the flow, not for customers: it has an allow-list, a per-day send cap, and it cannot be your business identity. Adding your own number means verifying the business in Meta Business settings and registering the number with a display name — Meta reviews both. Nothing about the bot changes; you paste the new Phone number ID and activate again.</p>
+<p>The test number proves the flow; it cannot be your business identity. Using your own number means it must not be registered on the WhatsApp or WhatsApp Business app — delete that account first or pick a different number — and then you register it with a display name, which Meta reviews. Nothing about the bot changes: paste the new Phone number ID and activate again.</p>
 <p>Meta's own documentation stays authoritative on the console itself, which they redesign regularly: <a href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started" target="_blank" rel="noopener noreferrer">Cloud API: Get started</a> and <a href="https://developers.facebook.com/docs/whatsapp/cloud-api/guides/set-up-webhooks" target="_blank" rel="noopener noreferrer">Set up webhooks</a>.</p>
 
 <h2>If Cloud API is more than you want to deal with</h2>
-<p>Cloud API is free and official, and it is also the most technical of the four connections FlowBot supports. <a href="/whatsapp-bot-comparisons">Green API, Whapi.cloud and Twilio</a> trade a monthly fee for skipping app review, system users and webhook verification entirely — you paste one key and activate. The bot you built does not change either way; only this panel does.</p>
+<p>Cloud API is free and official, and it is also the most technical of the four connections FlowBot supports. <a href="/whatsapp-bot-comparisons">Green API, Whapi.cloud and Twilio</a> trade a monthly fee for skipping developer registration, system users, webhook verification and app publishing entirely — you paste one key and activate. The bot you built does not change either way; only this panel does.</p>
 <p>Build the flow first and connect afterwards: <a href="/app">open the builder</a>, or read <a href="/how-to-make-a-whatsapp-bot">how to make a WhatsApp bot</a>.</p>
 </article>`,
   faqs: [
@@ -1586,6 +1623,18 @@ const META_SETUP = {
     {
       q: "Meta accepted my webhook but the bot never replies. Why?",
       a: "Verification only proves Meta can reach the URL. You also have to subscribe to the messages field on the Configuration screen — without it Meta never delivers anything. If messages do arrive and nothing goes back out, the token is missing whatsapp_business_messaging or the system user does not have the WhatsApp account assigned as an asset.",
+    },
+    {
+      q: "Do I need a separate developer account?",
+      a: "No. You register your existing Facebook account as a developer at developers.facebook.com: accept the Platform Terms and Developer Policies, confirm your phone number with an SMS code and your email, and pick an occupation. Use the account that should own the business long-term, because moving an app between accounts afterwards is painful.",
+    },
+    {
+      q: "Does my app have to be published to send messages?",
+      a: "To real customers, yes. In Development mode the API accepts the call and returns success, but the message is only delivered to people with a developer, tester or admin role on the app — a silent failure. Publishing needs a working Privacy Policy URL in App settings → Basic, then the App Mode toggle switched to Live. If you are only messaging your own testers, Development mode is fine.",
+    },
+    {
+      q: "Do I need business verification before I can start?",
+      a: "No. An unverified account can message up to 250 unique customers in 24 hours, with limits on templates and phone numbers. Verification raises those ceilings and is what a display name eventually depends on, so do it when the 250 limit starts hurting rather than before the flow is proven.",
     },
     {
       q: "Can I use a number that is already on WhatsApp?",
