@@ -116,13 +116,19 @@ section p,section li,article.doc p,article.doc li,.doc p,.doc li{max-width:72ch}
    third of the screen empty beside it. The column centres; the measure inside
    it is still capped above. */
 article.doc{max-width:880px;margin-inline:auto}
-header.site{background:#fff;border-bottom:1px solid #e2ede6;position:sticky;top:0;z-index:5}
-header.site .wrap{display:flex;align-items:center;gap:18px;padding:10px 20px;flex-wrap:wrap}
+header.site{background:rgba(255,255,255,.88);backdrop-filter:saturate(140%) blur(8px);border-bottom:1px solid #e2ede6;position:sticky;top:0;z-index:5}
+header.site .wrap{display:flex;align-items:center;gap:14px;padding:11px clamp(20px,3vw,48px);flex-wrap:wrap}
 .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:#0b2818;text-decoration:none}
 .logo svg{border-radius:9px}
-nav.top{display:flex;gap:16px;flex-wrap:wrap;font-size:14.5px;margin-left:auto;align-items:center}
-nav.top a{text-decoration:none;color:#355441;font-weight:600}
-nav.top a:hover{color:#0e7a4b}
+nav.top{display:flex;gap:2px;flex-wrap:wrap;font-size:14.5px;margin-left:auto;align-items:center}
+nav.top a{text-decoration:none;color:#3c5a48;font-weight:600;padding:7px 11px;border-radius:7px;line-height:1.3}
+nav.top a:hover{color:#0b2818;background:#eef5f0}
+nav.top a[aria-current="page"]{color:#0b2818;background:#e4efe8}
+nav.top a:focus-visible{outline:2px solid #0f7a4f;outline-offset:1px}
+nav.top .navsep{width:1px;height:20px;background:#dfe9e3;margin:0 8px}
+nav.top a.navhelp{color:#5b7466}
+nav.top a.cta{margin-left:10px;padding:10px 18px}
+@media(max-width:860px){nav.top{gap:0;font-size:14px}nav.top .navsep{display:none}nav.top a{padding:6px 9px}nav.top a.cta{margin-left:4px}}
 .cta,a.cta{background:#25D366;color:#06130b;font-weight:800;padding:10px 18px;border-radius:999px;text-decoration:none;display:inline-block}
 .cta:hover{background:#1fc25b}
 .cta.big{font-size:18px;padding:14px 28px}
@@ -230,17 +236,27 @@ footer.site li{margin:6px 0}
 
 const LOGO_SVG = `<svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#25D366"/><stop offset="1" stop-color="#128C7E"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#lg)"/><path d="M36 8 L18 36 h10 L26 56 L46 26 h-11 z" fill="#06130b"/></svg>`;
 
-const NAV = `
+// The bar carried seven links at identical weight with no sign of where you
+// were, and Help -- a WhatsApp group, off-site -- sat in the middle of them as
+// though it were another product page. Product links group on the left of the
+// bar, support is separated, and the page you are on is marked.
+const NAV_LINKS = [
+  ["/whatsapp-bot-templates", "Templates"],
+  ["/whatsapp-bot-for-restaurants", "Use cases"],
+  ["/ai-employee", "AI Employee"],
+  ["/how-to-make-a-whatsapp-bot", "Guide"],
+  ["/docs", "Docs"],
+  ["/global-lead-finder", "Lead Finder"],
+];
+const navFor = (path = "") => `
 <nav class="top" aria-label="Main">
-  <a href="/whatsapp-bot-templates">Templates</a>
-  <a href="/whatsapp-bot-for-restaurants">Use cases</a>
-  <a href="/ai-employee">AI Employee</a>
-  <a href="/how-to-make-a-whatsapp-bot">Guide</a>
-  <a href="/docs">Docs</a>
-  <a href="/global-lead-finder">Lead Finder</a>
-  <a href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2" target="_blank" rel="noopener noreferrer">Help</a>
+  ${NAV_LINKS.map(([href, label]) =>
+    `<a href="${href}"${path === href ? ' aria-current="page"' : ""}>${label}</a>`).join("\n  ")}
+  <span class="navsep" aria-hidden="true"></span>
+  <a class="navhelp" href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2" target="_blank" rel="noopener noreferrer">Help</a>
   <a class="cta" href="/app">Open the builder</a>
 </nav>`;
+const NAV = navFor();
 
 const FOOTER = `
 <footer class="site"><div class="wrap">
@@ -390,7 +406,7 @@ ${jsonLd.map((o) => `<script type="application/ld+json">${JSON.stringify(o)}</sc
 <body>
 <header class="site"><div class="wrap">
   <a class="logo" href="/">${LOGO_SVG} FlowBot</a>
-  ${NAV}
+  ${navFor(page.path)}
 </div></header>
 ${crumbs}
 <main class="wrap">
@@ -419,16 +435,16 @@ const HOME = {
   body: `
 <div class="hero">
   <div>
-    <h1>Build a WhatsApp chatbot visually — free, no code</h1>
-    <p class="ownline">Any provider's API — a bot that's <strong>100% yours</strong>.</p>
-    <p class="lead">Drag blocks onto a canvas in the <a href="/chatbot-flow-builder">chatbot flow builder</a>, wire them together, test the conversation in a live simulator, and go live on Meta's WhatsApp Cloud API, Twilio, Green API or Whapi.cloud. When you're done, export the complete bot as runnable Node.js code — it's yours.</p>
+    <h1>Build a WhatsApp chatbot visually. Free, no code.</h1>
+    <p class="ownline">Any provider's API. A bot that's <strong>100% yours</strong>.</p>
+    <p class="lead">Drag blocks onto a canvas in the <a href="/chatbot-flow-builder">chatbot flow builder</a>, wire them together, test the conversation in a live simulator, and go live on Meta's WhatsApp Cloud API, Twilio, Green API or Whapi.cloud. When you're done, export the complete bot as runnable Node.js code that stays yours.</p>
     <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><a class="cta big" href="/app">Open the free builder</a><a class="cta big" href="/global-lead-finder" style="background:#0b7a4b;color:#fff">Find B2B leads</a></div>
     <p class="sub">No signup needed to try it · Nothing to install · Works in your browser</p>
   </div>
   <div>
     <div class="hdemo" role="img" aria-label="A staff member messages a pharmacy bot that 60 strips of Azithromycin arrived on batch B-1244; the employee asks for the expiry date, is told 9 August 2027, and writes the row into the Stock register.">
       <div class="chat">
-        <div class="who"><i></i> Nirmal Medical — stock desk</div>
+        <div class="who"><i></i> Nirmal Medical · stock desk</div>
         <div class="m out">60 strips of Azithromycin 500mg came in from Kayaa, batch B-1244</div>
         <div class="m in">Got it. What is the expiry date on that batch?</div>
         <div class="m out">9 August 2027</div>
@@ -456,7 +472,7 @@ const HOME = {
   <div class="ownbanner">
     <div>
       <div class="ownbig">🔑 The API can be anyone's. The bot is 100% yours.</div>
-      <p>Plug in Meta, Twilio, Green API or Whapi.cloud — your choice, your account. FlowBot never sits between you and your customers. Starter and Scale plans include generated bot code export, so you can keep a copy of your bot.</p>
+      <p>Plug in Meta, Twilio, Green API or Whapi.cloud. Your choice, your account. FlowBot never sits between you and your customers. Starter and Scale plans include generated bot code export, so you can keep a copy of your bot.</p>
     </div>
   </div>
 </section>
@@ -471,7 +487,7 @@ const HOME = {
       <video controls muted playsinline preload="none" poster="/demo-poster.jpg" width="1920" height="1080"
         aria-label="70-second FlowBot demo: load a restaurant template, tour the flowchart, book a table in the live simulator">
         <source src="/demo.mp4" type="video/mp4" />
-        Your browser doesn't support embedded video — <a href="/demo.mp4">download the demo</a> instead.
+        Your browser doesn't support embedded video. <a href="/demo.mp4">Download the demo</a> instead.
       </video>
     </div>
   </div>
@@ -531,15 +547,15 @@ const HOME = {
 
 <section>
   <h2>Everything a WhatsApp business bot needs, as drag-and-drop blocks</h2>
-  <p>FlowBot ships with <strong>40+ ready-made blocks</strong>: welcome messages, numbered menus, FAQ auto-replies, appointment booking, product catalogs and search, order status, payment links, CSAT ratings, language routing, business-hours logic, human handoff and more. Every block is configured with plain form fields — no code, no expressions to learn.</p>
+  <p>FlowBot ships with <strong>40+ ready-made blocks</strong>: welcome messages, numbered menus, FAQ auto-replies, appointment booking, product catalogs and search, order status, payment links, CSAT ratings, language routing, business-hours logic, human handoff and more. Every block is configured with plain form fields. No code, no expressions to learn.</p>
   <div class="grid">
-    <div class="card"><h3>🧩 Block Lab</h3><p>Invent your own blocks from simple steps — say, ask, set a variable, call an API, branch on a choice, or add an AI chat step. Your custom blocks appear in the palette like built-ins.</p></div>
-    <div class="card"><h3>🤖 AI Builder</h3><p>Describe your bot in chat — "a bakery bot that takes cake orders" — and FlowBot drafts the whole flowchart for you. You stay in control and edit every block.</p></div>
+    <div class="card"><h3>🧩 Block Lab</h3><p>Invent your own blocks from simple steps: say, ask, set a variable, call an API, branch on a choice, or add an AI chat step. Your custom blocks appear in the palette like built-ins.</p></div>
+    <div class="card"><h3>🤖 AI Builder</h3><p>Describe your bot in chat ("a bakery bot that takes cake orders") and FlowBot drafts the whole flowchart for you. You stay in control and edit every block.</p></div>
     <div class="card"><h3>💬 Live simulator</h3><p>Chat with your bot inside the builder before you launch. Every menu, branch and variable works exactly like it will on WhatsApp.</p></div>
     <div class="card"><h3>🔌 Four providers</h3><p>Activate on Meta WhatsApp Cloud API, Twilio, Green API or Whapi.cloud. Webhooks are set up for you.</p></div>
     <div class="card"><h3>📦 Code export</h3><p>Starter and Scale users can download their generated bot as a ZIP of clean Node.js + Express code and run it on their own server.</p></div>
-    <div class="card"><h3>🎯 Deterministic by default</h3><p>Flows run exactly as drawn — no AI guessing in the middle of your checkout. Add AI only where you want it, using your own Anthropic, OpenAI or Gemini key.</p></div>
-    <div class="card"><h3>🌐 Website chat widget</h3><p>Paste one script tag and the same bot runs as a chat bubble on your own website — no WhatsApp account needed to get value on day one.</p></div>
+    <div class="card"><h3>🎯 Deterministic by default</h3><p>Flows run exactly as drawn. No AI guessing in the middle of your checkout. Add AI only where you want it, using your own Anthropic, OpenAI or Gemini key.</p></div>
+    <div class="card"><h3>🌐 Website chat widget</h3><p>Paste one script tag and the same bot runs as a chat bubble on your own website. No WhatsApp account needed to get value on day one.</p></div>
     <div class="card"><h3>📊 Built-in analytics</h3><p>Starter includes basic analytics; Scale adds advanced analytics for deeper reporting.</p></div>
   </div>
 </section>
@@ -562,7 +578,7 @@ const HOME = {
 
 <section>
   <h2>Building for someone else?</h2>
-  <p><a href="/whatsapp-bots-for-clients">Freelancers and agencies</a> use FlowBot to build client bots with zero platform cost — demo with a live share link, launch on the client's own number, and hand over the exported code as the deliverable. <a href="/whatsapp-bot-for-developers">Developers</a> treat it as a code generator: design the flow visually, export a standalone Node.js project, and keep building on top.</p>
+  <p><a href="/whatsapp-bots-for-clients">Freelancers and agencies</a> use FlowBot to build client bots with zero platform cost: demo with a live share link, launch on the client's own number, and hand over the exported code as the deliverable. <a href="/whatsapp-bot-for-developers">Developers</a> treat it as a code generator: design the flow visually, export a standalone Node.js project, and keep building on top.</p>
 </section>
 
 <section>
@@ -571,8 +587,8 @@ const HOME = {
   <table>
     <tr><th></th><th>FlowBot</th><th>Typical chatbot SaaS</th></tr>
     <tr><td>Price</td><td>Free</td><td>~$15–$99/month for WhatsApp</td></tr>
-    <tr><td>Try without signup</td><td>Yes — guest mode</td><td>Usually requires an account</td></tr>
-    <tr><td>Own your bot's code</td><td>Yes — export full Node.js source as ZIP</td><td>No — flows live in their cloud</td></tr>
+    <tr><td>Try without signup</td><td>Yes, in guest mode</td><td>Usually requires an account</td></tr>
+    <tr><td>Own your bot's code</td><td>Yes, full Node.js source as a ZIP</td><td>No, flows live in their cloud</td></tr>
     <tr><td>Bring your own provider</td><td>Meta, Twilio, Green API, Whapi.cloud</td><td>Often a single built-in channel</td></tr>
     <tr><td>AI usage</td><td>Optional, with your own API key</td><td>Bundled, metered, marked up</td></tr>
   </table>
@@ -585,7 +601,7 @@ const HOME = {
   <ol class="steps">
     <li><strong>Design.</strong> Drag blocks onto the canvas or load a template. Wire outputs to inputs to shape the conversation.</li>
     <li><strong>Test.</strong> Open the built-in simulator and chat with your bot. Fix wording, branches and variables instantly.</li>
-    <li><strong>Launch.</strong> Connect <a href="/meta-whatsapp-cloud-api-setup">Meta WhatsApp Cloud API</a>, Twilio, Green API or Whapi.cloud — or <a href="/export-whatsapp-bot-code">export the code</a> and host it yourself.</li>
+    <li><strong>Launch.</strong> Connect <a href="/meta-whatsapp-cloud-api-setup">Meta WhatsApp Cloud API</a>, Twilio, Green API or Whapi.cloud, or <a href="/export-whatsapp-bot-code">export the code</a> and host it yourself.</li>
   </ol>
   <p>New to WhatsApp bots? Read the full guide: <a href="/how-to-make-a-whatsapp-bot">How to make a WhatsApp bot (free, step by step)</a>.</p>
 </section>
@@ -615,7 +631,7 @@ const HOME = {
 
 <section>
   <h2>Build a WhatsApp automation workflow that fits your process</h2>
-  <p>Start by listing the questions customers ask most often and the information your team needs before responding. Turn each step into a message, menu, question, condition or action. Keep simple requests short, make important choices clear and provide a human handoff for exceptions. Then test common paths—including unexpected answers—before publishing the workflow.</p>
+  <p>Start by listing the questions customers ask most often and the information your team needs before responding. Turn each step into a message, menu, question, condition or action. Keep simple requests short, make important choices clear and provide a human handoff for exceptions. Then test common paths, including unexpected answers, before publishing the workflow.</p>
   <ol class="steps">
     <li><strong>Map the customer journey.</strong> Decide what customers need and what information your team must collect.</li>
     <li><strong>Create the conversation.</strong> Add messages, menus, questions, conditions and integrations on the visual canvas.</li>
@@ -627,13 +643,13 @@ const HOME = {
 
 <section>
   <h2>What people actually build with it</h2>
-  <p>Each of these is a template you can open, run in the simulator and change — not a list of things that could in principle be done.</p>
+  <p>Each of these is a template you can open, run in the simulator and change, not a list of things that could in principle be done.</p>
   <div class="grid">
-    <div class="card"><h3><a href="/whatsapp-bot-for-restaurants">Restaurants</a></h3><p>Menu, takeaway orders with item and quantity, table requests — and allergy questions routed to a person on purpose, because a bot should not answer those.</p></div>
+    <div class="card"><h3><a href="/whatsapp-bot-for-restaurants">Restaurants</a></h3><p>Menu, takeaway orders with item and quantity, table requests, and allergy questions routed to a person on purpose, because a bot should not answer those.</p></div>
     <div class="card"><h3><a href="/whatsapp-bot-for-hotels">Hotels</a></h3><p>Room enquiries, availability and check-in details, starting from a 77-block concierge template rather than a blank canvas.</p></div>
     <div class="card"><h3><a href="/whatsapp-bot-for-ecommerce">Online stores</a></h3><p>Catalogue browsing, cart, order status and payment links, wired to the product data you already keep.</p></div>
     <div class="card"><h3><a href="/ai-employee">AI Employee</a></h3><p>Answers from your own instructions and PDF, writes the row into your Google Sheet, and asks when a detail is missing instead of inventing it.</p></div>
-    <div class="card"><h3><a href="/whatsapp-bots-for-clients">Agencies and freelancers</a></h3><p>A bot per client, handed over as exported code — the builder does not have to be part of the deal.</p></div>
+    <div class="card"><h3><a href="/whatsapp-bots-for-clients">Agencies and freelancers</a></h3><p>A bot per client, handed over as exported code. The builder does not have to be part of the deal.</p></div>
     <div class="card"><h3><a href="/whatsapp-bot-for-developers">Developers</a></h3><p>HTTP Request blocks against your own API, custom blocks in the Block Lab, and the whole bot as a Node.js project you host.</p></div>
   </div>
   <p>Also worth a look: <a href="/whatsapp-bot-templates">the template gallery</a>, <a href="/chatbot-flow-builder">how the canvas works</a>, <a href="/whatsapp-mini-store">the WhatsApp mini store</a>, <a href="/shopify-whatsapp-integration">the Shopify connection</a>, <a href="/export-whatsapp-bot-code">what the code export contains</a>, <a href="/whatsapp-bot-comparisons">how it compares to Wati, AiSensy and the rest</a>, and <a href="/docs">the documentation</a>.</p>
@@ -641,7 +657,7 @@ const HOME = {
   faqs: [
     {
       q: "Is FlowBot really free?",
-      a: "Yes. The builder, all 40+ blocks, templates, the live simulator, provider activation and full code export are free. The only costs that can apply are whatever your WhatsApp provider charges for messages — for example, Meta's Cloud API gives every number 1,000 free service messages a month, then bills per delivered message.",
+      a: "Yes. The builder, all 40+ blocks, templates, the live simulator, provider activation and full code export are free. The only costs that can apply are whatever your WhatsApp provider charges for messages. Meta's Cloud API, for example, gives every number 1,000 free service messages a month, then bills per delivered message.",
     },
     {
       q: "Do I need to know how to code?",
@@ -653,11 +669,11 @@ const HOME = {
     },
     {
       q: "Does FlowBot use AI to run my bot?",
-      a: "Not unless you add it. Flows are deterministic — they run exactly as drawn, which matters for things like orders and bookings. You can optionally add an AI Reply block or an AI step in custom blocks, powered by your own Anthropic, OpenAI or Google Gemini API key.",
+      a: "Not unless you add it. Flows are deterministic: they run exactly as drawn, which matters for things like orders and bookings. You can optionally add an AI Reply block or an AI step in custom blocks, powered by your own Anthropic, OpenAI or Google Gemini API key.",
     },
     {
       q: "Can I export my chatbot and host it myself?",
-      a: "Yes — this is FlowBot's signature feature. One click downloads a ZIP containing your complete bot as a standalone Node.js + Express project that you can run on any server. There is no lock-in.",
+      a: "Yes, and it is FlowBot's signature feature. One click downloads a ZIP containing your complete bot as a standalone Node.js + Express project that you can run on any server. There is no lock-in.",
     },
     {
       q: "Can I try it without creating an account?",
@@ -669,7 +685,7 @@ const HOME = {
     },
     {
       q: "Can I put the same bot on my website?",
-      a: "Yes — every bot can be embedded as a website chat widget with a single script tag. The bubble runs the exact same flow as your WhatsApp bot, so you can serve web visitors before you even connect a WhatsApp provider. You can also publish a share page where anyone can try your bot live and clone it.",
+      a: "Yes. Every bot can be embedded as a website chat widget with a single script tag. The bubble runs the exact same flow as your WhatsApp bot, so you can serve web visitors before you even connect a WhatsApp provider. You can also publish a share page where anyone can try your bot live and clone it.",
     },
   ],
 };
