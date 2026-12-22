@@ -129,6 +129,47 @@ nav.top a:hover{color:#0e7a4b}
 /* The hero is the one block that should use the width: two real columns, and
    a wash that runs edge to edge behind them so the page does not read as a
    narrow card floating in white. */
+/* A hero demo instead of a video thumbnail. A poster frame asks to be clicked
+   before it shows anything; this shows the product working the moment the page
+   paints -- a staff message arriving, the employee asking for the one detail it
+   was not given, and the row landing in the register. CSS only, no script. */
+.hdemo{background:#fff;border:1px solid #d9e5dd;border-radius:14px;box-shadow:0 1px 2px rgba(11,40,24,.05),0 18px 44px -28px rgba(11,40,24,.45);overflow:hidden;display:grid;grid-template-columns:minmax(0,.96fr) minmax(0,1.1fr)}
+.hdemo .chat{background:#e9e3d9;background-image:radial-gradient(rgba(11,40,24,.07) .7px,transparent .7px);background-size:14px 14px;padding:12px 11px;display:flex;flex-direction:column;gap:7px;min-height:262px;justify-content:flex-start}
+.hdemo .who{display:flex;align-items:center;gap:7px;font-size:11px;color:#3c5848;font-weight:700;margin-bottom:2px}
+.hdemo .who i{width:7px;height:7px;border-radius:50%;background:#1fa463;font-style:normal}
+.hdemo .m{max-width:93%;font-size:11.5px;line-height:1.45;padding:6px 9px;border-radius:9px;background:#fff;color:#17301f;box-shadow:0 1px 1px rgba(11,40,24,.1);opacity:0}
+.hdemo .m.out{align-self:flex-end;background:#d7f3c9;border-top-right-radius:2px}
+.hdemo .m.in{align-self:flex-start;border-top-left-radius:2px}
+.hdemo .m b{font-weight:700}
+.hdemo .sheet{padding:12px 12px 14px;border-left:1px solid #e4ece7;min-width:0}
+.hdemo .sheet h4{margin:0 0 9px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#6d8478;font-weight:700}
+.hdemo table{width:100%;border-collapse:collapse;font-size:11px}
+.hdemo th{text-align:left;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:#8aa093;font-weight:700;padding:0 6px 5px 0;white-space:nowrap}
+.hdemo td{padding:5px 6px 5px 0;border-top:1px solid #edf2ee;color:#2a4536;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hdemo tr.new{opacity:0}
+.hdemo tr.new td{background:#e4f7e9}
+.hdemo .foot{margin-top:10px;font-size:10.5px;color:#7b9185}
+/* The first message never fades: a visitor landing at the wrong moment of the
+   loop, or any crawler taking one frame, would otherwise meet an empty panel.
+   The rest arrive in turn and stay until the cycle restarts. */
+@keyframes hd1{0%,100%{opacity:1;transform:none}}
+@keyframes hd2{0%,18%{opacity:0;transform:translateY(5px)}24%,100%{opacity:1;transform:none}}
+@keyframes hd3{0%,40%{opacity:0;transform:translateY(5px)}46%,100%{opacity:1;transform:none}}
+@keyframes hd4{0%,62%{opacity:0;transform:translateY(5px)}68%,100%{opacity:1;transform:none}}
+@keyframes hdrow{0%,68%{opacity:0;transform:translateX(-6px)}75%,100%{opacity:1;transform:none}}
+/* nth-of-type counts divs, and the first div in here is the chat header, so
+   every message was taking the previous message's timing and the last one took
+   none at all -- it sat at opacity 0 for the whole loop. nth-child counts what
+   is actually there. */
+.hdemo .m:nth-child(2){animation:hd1 13s infinite both}
+.hdemo .m:nth-child(3){animation:hd2 13s infinite both}
+.hdemo .m:nth-child(4){animation:hd3 13s infinite both}
+.hdemo .m:nth-child(5){animation:hd4 13s infinite both}
+.hdemo tr.new{animation:hdrow 13s infinite both}
+@media(prefers-reduced-motion:reduce){.hdemo .m,.hdemo tr.new{animation:none;opacity:1;transform:none}}
+@media(max-width:620px){.hdemo{grid-template-columns:1fr}.hdemo .sheet{border-left:0;border-top:1px solid #e4ece7}}
+.videoband{background:#fff;border:1px solid #e0eae4;border-radius:16px;padding:22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:28px;align-items:center}
+@media(max-width:860px){.videoband{grid-template-columns:1fr}}
 .hero{position:relative;padding:64px 0 40px;display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:clamp(32px,4vw,64px);align-items:center}
 .hero::before{content:"";position:absolute;inset:-18px calc(50% - 50vw) -24px;background:linear-gradient(170deg,#e9f5ed 0%,#f4f8f5 62%);z-index:-1}
 .hero>div{min-width:0}
@@ -384,13 +425,27 @@ const HOME = {
     <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><a class="cta big" href="/app">Open the free builder</a><a class="cta big" href="/global-lead-finder" style="background:#0b7a4b;color:#fff">Find B2B leads</a></div>
     <p class="sub">No signup needed to try it · Nothing to install · Works in your browser</p>
   </div>
-  <div class="videowrap">
-    <video controls muted playsinline preload="none" poster="/demo-poster.jpg" width="1920" height="1080"
-      aria-label="70-second FlowBot demo: load a restaurant template, tour the flowchart, book a table in the live simulator">
-      <source src="/demo.mp4" type="video/mp4" />
-      Your browser doesn't support embedded video — <a href="/demo.mp4">download the demo</a> instead.
-    </video>
-    <p class="sub" style="text-align:center">▶ 70-second demo — recorded in the real builder</p>
+  <div>
+    <div class="hdemo" role="img" aria-label="A staff member messages a pharmacy bot that 60 strips of Azithromycin arrived on batch B-1244; the employee asks for the expiry date, is told 9 August 2027, and writes the row into the Stock register.">
+      <div class="chat">
+        <div class="who"><i></i> Nirmal Medical — stock desk</div>
+        <div class="m out">60 strips of Azithromycin 500mg came in from Kayaa, batch B-1244</div>
+        <div class="m in">Got it. What is the expiry date on that batch?</div>
+        <div class="m out">9 August 2027</div>
+        <div class="m in"><b>Written in.</b> B-1244 · 60 · 2027-08-09</div>
+      </div>
+      <div class="sheet">
+        <h4>Stock register · Google Sheet</h4>
+        <table>
+          <tr><th>Drug</th><th>Batch</th><th>Qty</th><th>Expiry</th></tr>
+          <tr><td>Amoxicillin 500mg</td><td>B-1142</td><td>250</td><td>2027-03-14</td></tr>
+          <tr><td>Paracetamol 650mg</td><td>B-1098</td><td>40</td><td>2027-01-05</td></tr>
+          <tr><td>Cetirizine 10mg</td><td>B-0977</td><td>200</td><td>2026-12-01</td></tr>
+          <tr class="new"><td>Azithromycin 500mg</td><td>B-1244</td><td>60</td><td>2027-08-09</td></tr>
+        </table>
+        <p class="foot">The employee wrote that row. Nobody opened the sheet.</p>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -399,6 +454,22 @@ const HOME = {
     <div>
       <div class="ownbig">🔑 The API can be anyone's. The bot is 100% yours.</div>
       <p>Plug in Meta, Twilio, Green API or Whapi.cloud — your choice, your account. FlowBot never sits between you and your customers. Starter and Scale plans include generated bot code export, so you can keep a copy of your bot.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="videoband">
+    <div>
+      <h2 style="margin:0 0 10px">See the builder itself</h2>
+      <p style="margin:0">Seventy seconds, recorded in the real thing: load a restaurant template, follow the flowchart, and book a table in the live simulator. No edit, no voiceover.</p>
+    </div>
+    <div class="videowrap">
+      <video controls muted playsinline preload="none" poster="/demo-poster.jpg" width="1920" height="1080"
+        aria-label="70-second FlowBot demo: load a restaurant template, tour the flowchart, book a table in the live simulator">
+        <source src="/demo.mp4" type="video/mp4" />
+        Your browser doesn't support embedded video — <a href="/demo.mp4">download the demo</a> instead.
+      </video>
     </div>
   </div>
 </section>
