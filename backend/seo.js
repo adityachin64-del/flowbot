@@ -176,6 +176,7 @@ const NAV = `
 <nav class="top" aria-label="Main">
   <a href="/whatsapp-bot-templates">Templates</a>
   <a href="/whatsapp-bot-for-restaurants">Use cases</a>
+  <a href="/ai-employee">AI Employee</a>
   <a href="/how-to-make-a-whatsapp-bot">Guide</a>
   <a href="/docs">Docs</a>
   <a href="/global-lead-finder">Lead Finder</a>
@@ -1907,7 +1908,85 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
 
 };
 
-const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER, ...GLOBAL_LEAD_SEO_PAGES.pages, ...GLOBAL_LEAD_ARTICLES.pages];
+const AI_EMPLOYEE = {
+  path: "/ai-employee",
+  crumb: "AI Employee",
+  priority: "0.9",
+  changefreq: "monthly",
+  lastmod: "2026-12-22",
+  title: "AI Employee for WhatsApp That Updates Your Records | FlowBot",
+  desc: "Answers WhatsApp messages from your own instructions and PDFs, writes rows to your Google Sheet, asks when a detail is missing, and hands the hard ones to a person.",
+  h1: "An AI employee that works your records, not just the chat",
+  body: `
+<article class="doc">
+<h1>An AI employee that works your records, not just the chat</h1>
+<p class="lead">Most "AI chatbots" answer questions and stop there. An <strong>AI Employee</strong> in <a href="/">FlowBot</a> does the part that actually costs you time: it reads the message, works out what is missing, asks for that one thing, and then writes the result into your own Google Sheet — the same sheet your staff already use. It runs on your WhatsApp number and inside your flow, so you decide where it starts and where it hands over to a person.</p>
+
+<h2>What makes it an employee rather than a chatbot</h2>
+<ul>
+  <li><strong>It acts on the register.</strong> Append a row, update the row that already exists, look something up, sort a watch list. Not a reply about your data — a change to it.</li>
+  <li><strong>It asks instead of guessing.</strong> If a delivery arrives without an expiry date, it asks for the expiry date and nothing else, then writes the complete record.</li>
+  <li><strong>It knows an identity from a duplicate.</strong> Tell it a batch, order or invoice number it already holds and it updates that row rather than opening a second one.</li>
+  <li><strong>It remembers the customer.</strong> Names, preferences and anything you told it to capture carry across conversations.</li>
+  <li><strong>It knows when to stop.</strong> Anything you mark as a human decision goes to the number you set, with the conversation attached.</li>
+</ul>
+
+<h2>It works from your business, not from the internet</h2>
+<p>You write the employee's brief in plain language — what the business is, what the sheet is for, what it may answer, what it must refuse. Upload a PDF and FlowBot indexes it once; only the relevant passages are sent to the model when a customer asks something it covers. A pharmacy's standard operating procedure, a hotel's house rules, a dealership's warranty terms: the employee answers from that document, not from whatever a general model happens to believe.</p>
+<p>Two rules are enforced rather than requested. It never fills a customer-specific value in by itself — a drug, a batch, a quantity, a price — and a turn that only read your sheet is not allowed to claim it wrote to it.</p>
+
+<h2>Your records stay in your own spreadsheet</h2>
+<p>Connect Google once and the employee works your sheet directly: read a tab, append a row using the real column headers, update the rows that match an identifying column, find records, clear or sort a range. Date questions are not left to the model — "what expires in the next 30 days" is compared in code against the dates in the sheet, and the employee reports what comes back rather than counting days itself.</p>
+<p>Every change it makes is reported to the owner's WhatsApp number in one line: who changed what, and when.</p>
+
+<h2>A worked example: a pharmacy stock desk</h2>
+<p>This is a real template in the builder, with sample data you can copy. Staff message the number the way they would speak:</p>
+<ol class="steps">
+  <li><strong>"60 strips of Azithromycin 500mg came in from Kayaa Healthcare, batch B-1244."</strong> The employee repeats it back and asks for the one thing missing — the expiry date.</li>
+  <li><strong>"9 August 2027."</strong> A bare date, with the rest of the record three messages up. It assembles the whole thing and writes the row: drug, strength, form, batch, quantity, expiry, supplier, who updated it and when.</li>
+  <li><strong>"40 more Amoxicillin 500mg, same batch B-1142."</strong> That batch is already in the register, so the quantity goes from 250 to 290 on the existing row. No second row, no lost history.</li>
+  <li><strong>"What is expiring in the next 30 days?"</strong> The dates are compared in code: what has already expired first, then what is due, soonest first, with the days left on each.</li>
+</ol>
+<p>Dates are read the way people say them and written as a sortable date, so the ninth of August never becomes the eighth of September.</p>
+
+<h2>Five employees, one block each</h2>
+<ul>
+  <li><strong>AI Employee</strong> — answers from your instructions and indexed PDF, remembers customers, works the connected sheet.</li>
+  <li><strong>AI Employee Pro</strong> — adds the owner-in-the-loop Learning Center, daily owner updates, reading of PDFs customers send in, and photo reading.</li>
+  <li><strong>AI Sales Employee</strong> — qualifies buyers, recommends the products you configured, runs the sales conversation.</li>
+  <li><strong>AI Scheduling Employee</strong> — owns a real calendar and clock: checks availability, books, reschedules, cancels and reminds before the slot.</li>
+  <li><strong>Sarvam AI Employee</strong> — the same employee on the Sarvam provider, for Indian-language conversations.</li>
+</ul>
+
+<h2>Where an AI Employee is the wrong tool</h2>
+<p>If your questions have fixed answers, a menu is cheaper, faster and cannot be talked out of anything — build that with ordinary <a href="/chatbot-flow-builder">flow blocks</a> and keep the AI for the open-ended part. An AI Employee also will not replace a multi-agent team inbox with assignment rules, or a campaign manager. And it needs two connections of yours: a WhatsApp provider for the number, and an AI provider for the model. Both stay in your account.</p>
+<p>Start with the pharmacy template to see the whole thing working, then point it at your own sheet: <a href="/app">open the free builder</a>, or read <a href="/how-to-make-a-whatsapp-bot">how to make a WhatsApp bot</a> first.</p>
+</article>`,
+  faqs: [
+    {
+      q: "What is an AI Employee?",
+      a: "A block in your WhatsApp flow that answers from your own written instructions and uploaded PDF, remembers the customer, and acts on your connected Google Sheet — appending, updating and looking up records — instead of only replying. You decide where it starts in the conversation and which situations it must hand to a person.",
+    },
+    {
+      q: "Can it write to my Google Sheet, or only read it?",
+      a: "Both. After you connect Google, it can read a tab, append a row using your real column headers, update the rows matching an identifying column such as a batch or order number, find records, and sort or clear a range. Every change is reported to the owner's WhatsApp number with who made it and when.",
+    },
+    {
+      q: "Will it invent details when it does not know something?",
+      a: "It is built not to. Customer-specific values must come from the conversation or from rows already in your sheet, and when a required detail is missing it asks for that one detail rather than filling it in. A turn that only read your sheet is also not allowed to tell the customer it wrote something.",
+    },
+    {
+      q: "Do I need my own API key?",
+      a: "You need a WhatsApp provider for the number — Meta Cloud API, Twilio, Green API or Whapi.cloud — and an AI provider configured for the employee. Both are your own accounts, so the conversation data and the bill stay with you.",
+    },
+    {
+      q: "What happens when it cannot answer?",
+      a: "It hands over to the WhatsApp number you set on the block, with the conversation behind it, and says so plainly to the customer. Anything you define as a human decision — medical or dosage questions, refunds, exceptions — can be routed that way on purpose.",
+    },
+  ],
+};
+
+const pages = [HOME, GUIDE, RESTAURANTS, HOTELS, ECOMMERCE, WHATSAPP_MINI_STORE, SHOPIFY_PAGE, TEMPLATES, EXPORT, ALTERNATIVES, FLOW_BUILDER, AI_EMPLOYEE, FREELANCERS, DEVELOPERS, GLOBAL_LEAD_FINDER, ...GLOBAL_LEAD_SEO_PAGES.pages, ...GLOBAL_LEAD_ARTICLES.pages];
 SEO_CONTENT_REFRESH.apply(pages);
 
 /* ------------------------- sitemap + llms.txt ------------------------- */
