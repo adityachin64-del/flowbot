@@ -374,7 +374,7 @@ const NODE_TYPES = {
   },
   ai_employee: {
     label: "GLM AI Employee", icon: "👩‍💼", color: "#7C3AED",
-    desc: "Premium AI Employee powered by GLM-5.3-Flash through Sarvam. Standard value ₹2,000/employee/month — currently included in Starter. Configure its business instructions and greeting.",
+    desc: "Premium AI Employee powered by GLM-5.3-Flash through Sarvam. Standard value $21.60 (₹2,000) per employee per month — currently included in Starter. Configure its business instructions and greeting.",
     defaults: () => ({
       greeting: "👋 Hi! I'm your support assistant. How can I help you today?",
       context: "You are a helpful customer-support employee. Follow the business instructions exactly. Be friendly, concise and accurate. Never invent prices, policies, order status or availability. If unsure, ask a clarifying question or offer human support.",
@@ -386,7 +386,7 @@ const NODE_TYPES = {
   },
   ai_employee_sarvam: {
     label: "AI Employee", icon: "👩‍💼", color: "#7C3AED",
-    desc: "Premium AI Employee powered by GLM-5.3-Flash through Sarvam API. Standard value ₹2,000/employee/month — currently included in Starter. Configure its business instructions and greeting.",
+    desc: "Premium AI Employee powered by GLM-5.3-Flash through Sarvam API. Standard value $21.60 (₹2,000) per employee per month — currently included in Starter. Configure its business instructions and greeting.",
     defaults: () => ({
       greeting: "👋 Hi! I'm your support assistant. How can I help you today?",
       context: "You are a helpful customer-support employee. Follow the business instructions exactly. Be friendly, concise and accurate. Never invent prices, policies, order status or availability. If unsure, ask a clarifying question or offer human support.",

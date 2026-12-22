@@ -23,9 +23,20 @@ function loadRazorpay() {
 
 const numberFormat = (value) => new Intl.NumberFormat("en-IN").format(Number(value || 0));
 
-const money = (value) => new Intl.NumberFormat("en-IN", {
+// Plans are priced and charged in rupees -- Razorpay settles in INR -- so the
+// rupee figure is the real one and the dollar is a conversion shown beside it,
+// for the half of the traffic that arrives from outside India. Quoting only
+// dollars would put one number on the page and a different one on the card
+// statement.
+const USD_RATE = 92.5; // INR per USD, reviewed 22 Dec 2026
+const inr = (value) => new Intl.NumberFormat("en-IN", {
   style: "currency", currency: "INR", maximumFractionDigits: 0,
 }).format(Number(value || 0));
+const usd = (value) => {
+  const d = Number(value || 0) / USD_RATE;
+  return "$" + (d >= 100 ? Math.round(d).toLocaleString("en-US") : (Math.round(d * 10) / 10).toFixed(2));
+};
+const money = (value) => (Number(value || 0) <= 0 ? inr(0) : usd(value) + " (" + inr(value) + ")");
 
 const styles = {
   page: { minHeight: "100vh", padding: "36px 20px 60px", background: "#f7faf8", color: "#10251a", fontFamily: "Inter,system-ui,sans-serif" },
@@ -158,7 +169,8 @@ export default function BillingPage() {
 
         {loading ? <div style={styles.muted}>Loading plans…</div> : (
           <>
-          <h2 style={{fontSize:20,margin:"0 0 12px"}}>FlowBot plans</h2>
+          <h2 style={{fontSize:20,margin:"0 0 4px"}}>FlowBot plans</h2>
+          <p style={{...styles.muted,margin:"0 0 12px"}}>Billed in rupees by Razorpay. Dollar amounts are a conversion at ₹{USD_RATE} = $1 and will move with the rate.</p>
           <div style={styles.grid}>
             {plans.filter((plan) => (plan.category || "standard") === "standard").map((plan) => {
               const price = Number(cycle === "yearly" ? plan.yearly_price : plan.monthly_price);

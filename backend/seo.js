@@ -395,7 +395,7 @@ const HOME = {
   <div class="grid">
     <div class="card">
       <h3>Free</h3>
-      <p style="font-size:30px;font-weight:850;margin:8px 0">₹0 <span style="font-size:14px;font-weight:500">/ forever</span></p>
+      <p style="font-size:30px;font-weight:850;margin:8px 0">$0 <span style="font-size:14px;font-weight:500">/ forever</span></p>
       <p>For trying FlowBot and building your first automations.</p>
       <ul>
         <li>Unlimited bots</li>
@@ -409,8 +409,8 @@ const HOME = {
     </div>
     <div class="card" style="border:2px solid #059669">
       <h3>⭐ Starter</h3>
-      <p style="font-size:30px;font-weight:850;margin:8px 0">₹499 <span style="font-size:14px;font-weight:500">/ month</span></p>
-      <p>₹4,990/year · For growing businesses.</p>
+      <p style="font-size:30px;font-weight:850;margin:8px 0">$5.40 <span style="font-size:14px;font-weight:500">/ month · ₹499</span></p>
+      <p>$54/year · ₹4,990 · For growing businesses.</p>
       <ul>
         <li>Everything in Free</li>
         <li>Unlimited bots</li>
@@ -425,8 +425,8 @@ const HOME = {
     </div>
     <div class="card">
       <h3>Scale</h3>
-      <p style="font-size:30px;font-weight:850;margin:8px 0">₹1,999 <span style="font-size:14px;font-weight:500">/ month</span></p>
-      <p>₹19,990/year · For teams and higher-volume stores.</p>
+      <p style="font-size:30px;font-weight:850;margin:8px 0">$21.60 <span style="font-size:14px;font-weight:500">/ month · ₹1,999</span></p>
+      <p>$216/year · ₹19,990 · For teams and higher-volume stores.</p>
       <ul>
         <li>Everything in Starter</li>
         <li>Unlimited bots</li>
@@ -1056,7 +1056,7 @@ const FREELANCERS = {
     },
     {
       q: "How do freelancers usually charge for WhatsApp bots?",
-      a: "Common models: a fixed build fee (often ₹15k–₹1L / $200–$1,500 depending on scope), plus either a monthly retainer if you host and maintain it, or a larger one-time fee if you hand over the exported code. Since FlowBot is free, everything above provider message costs is margin.",
+      a: "Common models: a fixed build fee (often $160–$1,080, or ₹15k–₹1L, depending on scope), plus either a monthly retainer if you host and maintain it, or a larger one-time fee if you hand over the exported code. Since FlowBot is free, everything above provider message costs is margin.",
     },
     {
       q: "Do my clients need a FlowBot account?",
@@ -1150,7 +1150,7 @@ const GLOBAL_LEAD_FINDER = {
     { q: "Does Columbus Leads guarantee verified email addresses?", a: "No. Columbus Leads does not guarantee that every discovered email or phone number is valid or current. Treat public contact details as research leads and verify them before outreach." },
     { q: "Can I pause or resume a lead research campaign?", a: "Campaigns can be paused, resumed, or stopped from the Columbus Leads workspace. Saved leads remain available when research is stopped." },
     { q: "Is Columbus Leads suitable for small businesses and agencies?", a: "It can support founders, sales teams, agencies, consultants, recruiters, and small businesses that need to research potential business customers across markets. Lead quality depends on the clarity of the target profile and available public evidence." },
-    { q: "How much does Columbus Leads cost?", a: "Columbus Leads uses prepaid, one-time lead credits — no subscription or per-seat fee. Current packs are ₹100 for 200 leads and ₹500 for 1,200 leads; always check the product for the latest pricing before purchase." },
+    { q: "How much does Columbus Leads cost?", a: "Columbus Leads uses prepaid, one-time lead credits — no subscription or per-seat fee. Current packs are $1.10 (₹100) for 200 leads and $5.40 (₹500) for 1,200 leads; always check the product for the latest pricing before purchase." },
   ],
   schema: [{
     "@context": "https://schema.org",
@@ -1407,7 +1407,7 @@ main.wrap:has(.glf-page){width:100%;max-width:1600px;padding-left:clamp(24px,4.2
 <section class="glf-section" id="pricing">
   <div class="glf-section-head"><div class="glf-kicker">No seat, no subscription</div><h2>Pay once for leads, not a monthly seat</h2><p class="glf-intro">Most lead-gen tools charge a recurring per-seat fee before you see a single lead. Columbus Leads uses prepaid, one-time credits — buy leads only when you need them.</p></div>
   <div class="glf-grid">
-    <article class="glf-card"><div class="glf-icon">₹</div><h3>Columbus Leads</h3><p>₹100 for 200 leads, or ₹500 for 1,200 leads. One-time purchase, no subscription, no per-seat fee.</p></article>
+    <article class="glf-card"><div class="glf-icon">₹</div><h3>Columbus Leads</h3><p>$1.10 (₹100) for 200 leads, or $5.40 (₹500) for 1,200 leads. One-time purchase, no subscription, no per-seat fee.</p></article>
     <article class="glf-card"><h3>Typical SMB tools</h3><p>Budget competitors like Apollo.io or Lusha start around $29–$49 per seat, per month — a recurring charge regardless of how many leads you actually use that month.</p></article>
     <article class="glf-card"><h3>Enterprise platforms</h3><p>Database-first platforms like ZoomInfo typically start at $15,000+ per year, built for large sales teams rather than a founder or small agency.</p></article>
   </div>
