@@ -3043,6 +3043,14 @@ app.get("/llms.txt", (_req, res) => {
   res.set("Cache-Control", "public, max-age=300").type("text/plain").send(seo.llmsTxt(extraEntries));
 });
 
+// The six head-to-head comparison pages were folded into the comparison hub,
+// which carries their arguments now. Permanent, because the content moved and
+// is not coming back to these URLs -- a 301 is what passes the little ranking
+// signal they had to the page that kept the content.
+for (const retired of compare.RETIRED_VS_PATHS) {
+  app.get(retired, (_req, res) => res.redirect(301, "/whatsapp-bot-comparisons#head-to-head"));
+}
+
 // Marketing/content pages + competitor-comparison + template-gallery pages are pre-rendered once.
 for (const page of [...seo.pages, ...compare.pages, ...templatePages.pages]) {
   const html = seo.renderPage(page);

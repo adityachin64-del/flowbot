@@ -65,7 +65,7 @@ const HUB = {
 </div>
 
 <h2>Comparing two other platforms?</h2>
-<p>Head-to-head guides for the shortlists we see most often — an honest verdict for both sides, plus the free third option: <a href="/wati-vs-aisensy">Wati vs AiSensy</a> · <a href="/wati-vs-interakt">Wati vs Interakt</a> · <a href="/wati-vs-gallabox">Wati vs Gallabox</a> · <a href="/aisensy-vs-interakt">AiSensy vs Interakt</a> · <a href="/aisensy-vs-gallabox">AiSensy vs Gallabox</a> · <a href="/interakt-vs-gallabox">Interakt vs Gallabox</a></p>
+<!--HEAD_TO_HEAD-->
 
 <h2>The one-line summary</h2>
 <p>If you want a <strong>managed all-in-one platform</strong> — shared team inbox, broadcast campaigns, official BSP support — a paid provider like Wati, AiSensy or Interakt earns its fee. If you want to <strong>build a WhatsApp bot for free and own it</strong> — export the code, host it anywhere, bring any provider — that's FlowBot. Many businesses even use both: FlowBot to design and own the conversation logic, a BSP for broadcasts.</p>
@@ -859,6 +859,7 @@ const vsPage = (aKey, bKey, x) => {
   return {
     path: `/${aKey}-vs-${bKey}`,
     crumb: `${a.name} vs ${b.name}`,
+    pair: { a: a.name, b: b.name, lead: x.lead, heading: x.thirdOptionHeading, argument: x.thirdOption },
     priority: "0.7",
     changefreq: "monthly",
     title: `${a.name} vs ${b.name} (2026): Honest Comparison + Free Alternative`,
@@ -987,15 +988,31 @@ const VS_PAGES = [
 // Promo band right under the h1 — the "hero" of every comparison page —
 // plus an exit-intent CTA (renderPage shows it when the cursor heads for
 // the back button; no history manipulation, so no abusive-experience risk).
+
+// Six head-to-head pages -- Wati vs AiSensy and the rest -- each argued one
+// shortlist well and none of them ranked: 763 impressions, one click and
+// positions between 31 and 57 over 28 days, with a closing section that was
+// word-for-word the same on all six bar the two brand names. Six thin pages
+// competing with each other is what Google was given and page five is what it
+// decided. The arguments were worth keeping, so they move here, into the one
+// page on the subject that does rank, and the old URLs redirect to it.
+const RETIRED_VS_PATHS = VS_PAGES.map((p) => p.path);
+const HEAD_TO_HEAD = `<h2 id="head-to-head">Head-to-head: the shortlists we see most often</h2>
+<p>Each of these pairs comes up again and again. The honest verdict for both sides, and what neither bill is actually buying you.</p>
+${VS_PAGES.map((p) => `<div class="card" id="${p.path.slice(1)}"><h3>${p.pair.a} vs ${p.pair.b}</h3>
+<p>${p.pair.lead}</p>
+<p><strong>${p.pair.heading}</strong> ${p.pair.argument}</p></div>`).join("\n")}`;
+HUB.body = HUB.body.replace("<!--HEAD_TO_HEAD-->", HEAD_TO_HEAD);
+
 const PROMO = `<div class="promoband">
   <div><strong>⚡ Skip the subscription — build your WhatsApp bot free while you compare.</strong><br>Drag &amp; drop builder, live simulator, your own provider — and you keep the full code.</div>
   <a class="cta" href="/app">Open the free builder</a>
 </div>`;
 
-const pages = [HUB, WATI, AISENSY, INTERAKT, MANYCHAT, LANDBOT, GALLABOX, TWILIO_STUDIO, WA_BUSINESS_APP, CHATFUEL, TIDIO, BOTPRESS, RESPOND_IO, SLEEKFLOW, ZOKO, DOUBLETICK, YELLOW_AI, ZIXFLOW, QUICKREPLY, KWIQREPLY, WANOTIFIER, WALYTIC, N8N, ...VS_PAGES]
+const pages = [HUB, WATI, AISENSY, INTERAKT, MANYCHAT, LANDBOT, GALLABOX, TWILIO_STUDIO, WA_BUSINESS_APP, CHATFUEL, TIDIO, BOTPRESS, RESPOND_IO, SLEEKFLOW, ZOKO, DOUBLETICK, YELLOW_AI, ZIXFLOW, QUICKREPLY, KWIQREPLY, WANOTIFIER, WALYTIC, N8N]
   .map((p) => ({ ...p, body: PROMO + p.body, exitIntent: true }));
 
 // sitemap/llms entries (same shape docs.entries uses)
 const entries = pages.map((p) => ({ path: p.path, title: p.title, desc: p.desc, priority: p.priority, changefreq: p.changefreq }));
 
-module.exports = { pages, entries };
+module.exports = { pages, entries, RETIRED_VS_PATHS };

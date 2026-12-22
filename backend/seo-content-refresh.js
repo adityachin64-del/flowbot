@@ -2,8 +2,13 @@
 // External research is attributed and linked. No third-party article copy is reproduced.
 const updates = {
   "/": {
-    title: "WhatsApp Chatbot Builder for Business | FlowBot",
-    desc: "Build WhatsApp chatbots with a visual flow builder, AI Employee, live testing and provider integrations. Export Node.js code and keep control of your bot.",
+    // Nine out of ten clicks this site gets are people searching its name, and
+    // the name sat at the end of the title behind a generic phrase. At position
+    // 2.5 for "flowbot" the page was taking 17.9% of those clicks, which is low
+    // for a brand search -- the result did not announce itself. Brand first, and
+    // then the one thing no managed platform in that SERP offers.
+    title: "FlowBot — Free WhatsApp Chatbot Builder You Own",
+    desc: "Build a WhatsApp chatbot free on a visual canvas, test the conversation live, launch it on your own Meta, Twilio, Green API or Whapi number, and export the Node.js code. No platform fee, no lock-in.",
     lastmod: "2026-12-20",
     section: `<section class="doc"><h2>Why businesses are building around messaging</h2>
 <p>Customers increasingly expect to discover products, ask questions and get support in the same conversation. Meta's 2026 State of Business Messaging research, commissioned from Kantar and based on 11,056 consumers across 22 markets, reports that 73.3% prefer messaging when communicating with a business. Meta's India update separately reports that 91% of online adults in India chat with businesses weekly. These are survey findings, not a promise that every business will see the same results.</p>
