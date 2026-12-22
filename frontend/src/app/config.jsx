@@ -539,12 +539,12 @@ const isPremiumBlock = (type) => PREMIUM_BLOCK_TYPES.has(type) || String(type ||
 
 const BLOCK_CATEGORIES = [
   { id: "conversation", label: "Conversation", icon: "💬", blocks: ["welcome", "text", "menu", "clickable_menu", "quick_reply", "interactive_list", "language", "goodbye"] },
+  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["google_sheets_add_row", "google_sheets_find_row", "google_sheets_update_row", "google_sheets_get_rows", "http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email"] },
+  { id: "ai", label: "AI", icon: "🤖", blocks: ["ai_reply", "ai_takeover", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_employee_scheduler", "ai_shopping_assistant", "image_reader"] },
   { id: "lead", label: "Leads & Forms", icon: "🎯", blocks: ["collect", "collect_name", "collect_email", "collect_phone", "collect_address", "collect_number", "lead_qualify", "appointment", "booking_confirm", "csat", "feedback"] },
   { id: "commerce", label: "Sales", icon: "🛍️", blocks: ["product_card"] },
   { id: "mini-store", label: "WhatsApp Mini Store", icon: "🏪", blocks: ["catalog", "store_catalog", "product_showcase", "cart", "product_search", "order_status", "tracking_link", "order_billing", "payment_gateway", "payment_link", "coupon", "return_policy", "shipping_info", "abandoned_cart", "review_request"] },
   { id: "logic", label: "Logic & Data", icon: "🔀", blocks: ["condition", "business_hours", "set_variable", "global_variables", "math_operations", "tag_customer", "save_note", "delay"] },
-  { id: "ai", label: "AI", icon: "🤖", blocks: ["ai_reply", "ai_takeover", "ai_employee_sarvam", "ai_employee_pro", "ai_sales_employee", "ai_employee_scheduler", "ai_shopping_assistant", "image_reader"] },
-  { id: "integrations", label: "Integrations", icon: "🔌", blocks: ["google_sheets_add_row", "google_sheets_find_row", "google_sheets_update_row", "google_sheets_get_rows", "http_request", "shopify_trigger", "shopify_list_products", "shopify_search_products", "shopify_get_product", "shopify_get_inventory", "shopify_create_product", "shopify_update_product", "shopify_list_orders", "shopify_get_order", "shopify_update_order", "shopify_add_order_tags", "shopify_create_draft_order", "shopify_action", "send_email"] },
   { id: "media", label: "Media & Links", icon: "🖼️", blocks: ["link", "image", "media", "location", "contact_card"] },
   { id: "support", label: "Support", icon: "🤝", blocks: ["faq", "human_handoff", "human_handoff_resolver"] },
   { id: "custom", label: "Custom", icon: "🧪", blocks: [] },

@@ -8,6 +8,31 @@ const at = (col, row) => ({ x: 40 + col * 310, y: 40 + row * 130 });
 const N = (id, type, col, row, config) => ({ id, type, ...at(col, row), config });
 const E = (from, fromPort, to) => ({ id: `${from}-${fromPort}-${to}`, from, fromPort, to });
 
+/* ---------------- ✨ Starter — the first thing anyone sees ---------------- */
+// 182 saved bots were untouched copies of the 28-block grocery store that used
+// to load here, with a median of six blocks across every bot on the platform.
+// Twenty-eight blocks is not a starting point, it is someone else's finished
+// work: there is nothing obvious to change first. Five is small enough to read
+// in one look and to recognise as a shape you would edit rather than admire.
+const starter = {
+  name: "Starter bot",
+  emoji: "✨",
+  desc: "The smallest bot that still does something real: greet, offer three choices, answer two of them, hand the third to a person — 5 blocks.",
+  nodes: () => [
+    N("w", "welcome", 0, 1, { message: "👋 Hi! Thanks for messaging us. I can answer a couple of quick questions, or put you through to someone on the team." }),
+    N("m", "menu", 1, 1, { prompt: "What would you like?", options: ["Opening hours", "What we do", "Talk to a person"] }),
+    N("hours", "text", 2, 0, { message: "We're open Monday to Saturday, 10 AM to 7 PM. Closed on Sunday.\n\nType 0 any time to come back to the menu." }),
+    N("about", "text", 2, 1, { message: "Tell customers what you do here — the two or three things they most often ask about.\n\nType 0 to go back to the menu." }),
+    N("human", "human_handoff", 2, 2, { message: "👋 Putting you through to a teammate now. Someone will reply in this chat shortly." }),
+  ],
+  edges: () => [
+    E("w", 0, "m"),
+    E("m", 0, "hours"),
+    E("m", 1, "about"),
+    E("m", 2, "human"),
+  ],
+};
+
 /* ---------------- 🍽️ Spice Villa — Restaurant ---------------- */
 const restaurant = {
   name: "Spice Villa Restaurant",
@@ -906,5 +931,5 @@ const pharmacy = {
   ],
 };
 
-export const TEMPLATES = { christmas, restaurant, bank, chess, store, hotel, gym, grocery, eventHall, sports, pharmacy };
+export const TEMPLATES = { starter, christmas, restaurant, bank, chess, store, hotel, gym, grocery, eventHall, sports, pharmacy };
 

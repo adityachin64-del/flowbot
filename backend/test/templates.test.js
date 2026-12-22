@@ -27,7 +27,16 @@ for (const [key, template] of Object.entries(TEMPLATES)) {
   test(`template ${key} is built from blocks that exist and ports that are drawn`, () => {
     const nodes = template.nodes();
     const edges = template.edges();
-    assert.ok(nodes.length >= 10, key + " should be a worked example, not a stub");
+    // Gallery templates are worked examples and have to look like one. The
+    // starter is the opposite job -- it is the canvas the builder opens on, and
+    // the 28-block grocery store that used to sit there was saved untouched 182
+    // times because there was nothing obvious to change first. Hold it small on
+    // purpose, so it cannot drift back into a demo.
+    if (key === "starter") {
+      assert.ok(nodes.length >= 4 && nodes.length <= 6, "starter must stay readable at a glance, got " + nodes.length + " blocks");
+    } else {
+      assert.ok(nodes.length >= 10, key + " should be a worked example, not a stub");
+    }
     assert.ok(template.name && template.desc, key + " needs a name and a description");
 
     const byId = new Map(nodes.map((node) => [node.id, node]));

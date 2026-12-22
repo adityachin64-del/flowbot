@@ -132,8 +132,11 @@ function Builder({ user, onAuthed, onLogout }) {
   const [wordingTick, setWordingTick] = useState(0);
   const [learningRefreshTick, setLearningRefreshTick] = useState(0);
 
-  const [botName, setBotName] = useState("FreshMart Grocery Store");
-  const [nodes, setNodes] = useState(() => TEMPLATES.grocery.nodes());
+  const [botName, setBotName] = useState("Starter bot");
+  // The builder used to open on the 28-block grocery store. People treated it as
+  // a demo to look at rather than a bot to change -- 182 of them saved it
+  // untouched and never came back. Five blocks reads as a beginning.
+  const [nodes, setNodes] = useState(() => TEMPLATES.starter.nodes());
   useEffect(() => {
     if (workspacePage !== "ai-data" || !botId) { setAiEmployeeMemoryRows([]); return; }
     let active = true;
@@ -214,7 +217,7 @@ function Builder({ user, onAuthed, onLogout }) {
       .catch(() => { if (active) setBookings([]); });
     return () => { active = false; };
   }, [workspacePage, bookingMonth, bookingTick]);
-  const [edges, setEdges] = useState(() => TEMPLATES.grocery.edges());
+  const [edges, setEdges] = useState(() => TEMPLATES.starter.edges());
   const [dirty, setDirty] = useState(true);
   const [savedFlows, setSavedFlows] = useState([]);
   const [sel, setSel] = useState(null);
