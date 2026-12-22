@@ -221,12 +221,23 @@ figure.shot figcaption{margin-top:9px;font-size:14px;color:#5b7466}
 article.doc p, article.doc li{color:#2c4636;font-size:16.5px}
 article.doc h2{margin-top:38px;font-size:26px}
 ol.steps li{margin-bottom:14px}
-footer.site{background:#0b2818;color:#bcd9c6;margin-top:48px;padding:36px 0;font-size:14.5px}
-footer.site a{color:#8fe0ae;text-decoration:none}
-footer.site .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:22px}
-footer.site h4{color:#fff;margin:0 0 10px}
+/* Twenty-eight links all set in bright green read as twenty-eight things
+   shouting at once. Headings carry the structure, links sit back until you
+   point at one, and the brand column is wider than the lists beside it. */
+footer.site{background:#0b2818;color:#9ab8a6;margin-top:56px;padding:56px 0 0;font-size:14.5px}
+footer.site a{color:#9fbcab;text-decoration:none}
+footer.site a:hover{color:#fff}
+footer.site .cols{display:grid;grid-template-columns:1.5fr repeat(4,minmax(0,1fr));gap:40px 32px}
+@media(max-width:980px){footer.site .cols{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:30px 24px}}
+footer.site .brand p{margin:10px 0 0;max-width:34ch;color:#89a894;line-height:1.6}
+footer.site .brandname{color:#fff;font-weight:800;font-size:17px;letter-spacing:-.01em}
+footer.site h4{color:#dcebe2;margin:0 0 12px;font-size:11px;letter-spacing:.11em;text-transform:uppercase;font-weight:700}
 footer.site ul{list-style:none;margin:0;padding:0}
-footer.site li{margin:6px 0}
+footer.site li{margin:8px 0;line-height:1.45}
+footer.site .fbottom{margin-top:44px;border-top:1px solid #1b3d2a;padding:18px 0 24px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;font-size:13px;color:#7b9a87}
+footer.site .fbadges{margin-left:auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap;opacity:.72}
+footer.site .fbadges img{height:30px;width:auto;display:block}
+footer.site .fbadges a:hover{opacity:1}
 .crumbs{font-size:13.5px;color:#5b7466;padding-top:18px}
 .crumbs a{color:#5b7466}
 .ctaband{background:#0b2818;border-radius:18px;padding:34px 28px;text-align:center;margin:44px 0 10px}
@@ -261,18 +272,21 @@ const NAV = navFor();
 const FOOTER = `
 <footer class="site"><div class="wrap">
   <div class="cols">
+    <div class="brand">
+      <div class="brandname">FlowBot</div>
+      <p>A free drag-and-drop WhatsApp bot builder. Draw the conversation as a flowchart, test it live, launch it on your own provider, and take the code with you.</p>
+    </div>
     <div>
-      <h4>FlowBot</h4>
-      <p>Free drag-and-drop WhatsApp bot builder. Design it as a flowchart, test it live, launch it — or take the code with you.</p>
-      <a href="https://smollaunch.com" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px">
-        <img src="https://smollaunch.com/badges/featured.svg" alt="FlowBot — Featured on Smol Launch" loading="lazy" width="250" height="60" style="max-width:100%;height:auto" />
-      </a>
-      <a href="https://produk.co/flowbot?ref=badge" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px">
-        <img src="https://produk.co/badge/flowbot.svg" alt="FlowBot di Produk.co" loading="lazy" width="220" height="54" style="max-width:100%;height:auto" />
-      </a>
-      <a href="https://www.website.show" title="Featured on website.show" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px">
-        <img src="https://www.website.show/badge/websiteshow-badge-dark-c1.svg" alt="Featured on website.show" loading="lazy" width="216" height="64" style="max-width:100%;height:auto" />
-      </a>
+      <h4>Product</h4>
+      <ul>
+        <li><a href="/app">Open the builder</a></li>
+        <li><a href="/chatbot-flow-builder">Flow builder</a></li>
+        <li><a href="/ai-employee">AI Employee</a></li>
+        <li><a href="/whatsapp-bot-templates">Templates</a></li>
+        <li><a href="/whatsapp-mini-store">WhatsApp Mini Store</a></li>
+        <li><a href="/global-lead-finder">Columbus Leads</a></li>
+        <li><a href="/#pricing">Pricing</a></li>
+      </ul>
     </div>
     <div>
       <h4>Use cases</h4>
@@ -280,47 +294,42 @@ const FOOTER = `
         <li><a href="/whatsapp-bot-for-restaurants">Restaurants</a></li>
         <li><a href="/whatsapp-bot-for-hotels">Hotels</a></li>
         <li><a href="/whatsapp-bot-for-ecommerce">Online stores</a></li>
-        <li><a href="/whatsapp-mini-store">WhatsApp Mini Store</a></li>
-        <li><a href="/shopify-whatsapp-integration">Shopify WhatsApp integration</a></li>
-        <li><a href="/whatsapp-bots-for-clients">Freelancers &amp; agencies</a></li>
+        <li><a href="/shopify-whatsapp-integration">Shopify</a></li>
+        <li><a href="/whatsapp-bots-for-clients">Agencies &amp; freelancers</a></li>
         <li><a href="/whatsapp-bot-for-developers">Developers</a></li>
       </ul>
     </div>
     <div>
-      <h4>Resources</h4>
+      <h4>Learn</h4>
       <ul>
         <li><a href="/docs">Documentation</a></li>
-        <li><a href="/docs/shopify">Shopify integration guide</a></li>
-        <li><a href="/how-to-make-a-whatsapp-bot">How to make a WhatsApp bot</a></li>
-        <li><a href="/chatbot-flow-builder">Chatbot flow builder</a></li>
-        <li><a href="/whatsapp-bot-templates">Free templates</a></li>
-        <li><a href="/export-whatsapp-bot-code">Export bot code</a></li>
-        <li><a href="/b2b-lead-generation-playbook">B2B lead generation playbook</a></li>
-        <li><a href="/how-to-find-b2b-leads-without-buying-a-database">Find B2B leads without a database</a></li>
-        <li><a href="/b2b-lead-research-sop-template">Lead research SOP template</a></li>
-        <li><a href="/whatsapp-bot-comparisons">Compare vs Wati, AiSensy…</a></li>
-      </ul>
-    </div>
-    <div>
-      <h4>Legal</h4>
-      <ul>
-        <li><a href="/privacy-policy">Privacy Policy</a></li>
-        <li><a href="/terms-of-service">Terms of Service</a></li>
-        <li><a href="/data-deletion">Data Deletion</a></li>
-      </ul>
-    </div>
-    <div>
-      <h4>Product</h4>
-      <ul>
-        <li><a href="/app">Open the builder (free)</a></li>
+        <li><a href="/how-to-make-a-whatsapp-bot">How to make a bot</a></li>
+        <li><a href="/meta-whatsapp-cloud-api-setup">Cloud API setup</a></li>
+        <li><a href="/export-whatsapp-bot-code">Export your code</a></li>
         <li><a href="/docs/blocks">Block reference</a></li>
-        <li><a href="/global-lead-finder">Global Lead Finder</a></li>
-        <li><a href="/shopify-whatsapp-integration">Shopify integration</a></li>
+        <li><a href="/whatsapp-bot-comparisons">How it compares</a></li>
+        <li><a href="/b2b-lead-generation-playbook">Lead generation playbook</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Company</h4>
+      <ul>
         <li><a href="/#faq">FAQ</a></li>
+        <li><a href="https://chat.whatsapp.com/JBWlJr0uxTvJjZ7hcjqPo8?s=sw&p=a&iam=2" target="_blank" rel="noopener noreferrer">Support on WhatsApp</a></li>
+        <li><a href="/privacy-policy">Privacy policy</a></li>
+        <li><a href="/terms-of-service">Terms of service</a></li>
+        <li><a href="/data-deletion">Data deletion</a></li>
       </ul>
     </div>
   </div>
-  <p style="margin-top:26px">© ${new Date().getFullYear()} FlowBot</p>
+  <div class="fbottom">
+    <span>&copy; ${new Date().getFullYear()} FlowBot</span>
+    <div class="fbadges">
+      <a href="https://smollaunch.com" target="_blank" rel="noopener"><img src="https://smollaunch.com/badges/featured.svg" alt="Featured on Smol Launch" loading="lazy" width="250" height="60" /></a>
+      <a href="https://produk.co/flowbot?ref=badge" target="_blank" rel="noopener"><img src="https://produk.co/badge/flowbot.svg" alt="FlowBot on Produk.co" loading="lazy" width="220" height="54" /></a>
+      <a href="https://www.website.show" title="Featured on website.show" target="_blank" rel="noopener"><img src="https://www.website.show/badge/websiteshow-badge-dark-c1.svg" alt="Featured on website.show" loading="lazy" width="216" height="64" /></a>
+    </div>
+  </div>
 </div></footer>`;
 
 // Exit-intent CTA: shown once per session when the cursor leaves through the
