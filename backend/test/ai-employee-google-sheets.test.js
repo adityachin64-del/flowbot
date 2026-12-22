@@ -967,3 +967,88 @@ test("the answer step is told the checking is already done", async () => {
   assert.match(readPrompt, /Never reply that you are about to check/);
   assert.match(readPrompt, /a customer told to wait is a customer who waits for nothing/);
 });
+
+// A pharmacy stock desk asked "what is the expiry date on that batch?", got the
+// date back, and answered "Perfect, logging it now" -- while the register stayed
+// exactly as it was. The planner had decided nothing on that turn, because only a
+// booking-shaped register ever told it that the turn after a question is the turn
+// that writes. These tests hold both halves of that: the write gets decided, and a
+// turn that only read never claims it wrote.
+
+const STOCK_ROWS = [
+  ["Drug", "Strength", "Batch", "Quantity", "Expiry Date", "Supplier"],
+  ["Amoxicillin", "500mg", "B-1142", "250", "2027-03-14", "Medline Distributors"],
+];
+
+/** One stock-register turn: no date/start/end columns, so nothing booking-shaped. */
+const stockTurn = (message, extra = {}) => runTurn("ai_employee_pro", message, {
+  nodeConfig: { context: "The stock register is " + SHEET_URL + ". A batch number identifies a row; if that batch is already in Stock, update its quantity instead of adding a second row." },
+  sheetValues: STOCK_ROWS,
+  envelope: {
+    reply: "One moment.", memoryDelta: [], dataAction: null, bookingAction: null,
+    googleSheetsAction: { action: "auto" },
+  },
+  plannerPlan: { reply: "Reading the register.", action: {
+    name: "read", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null,
+    matchColumn: null, matchValue: null, rows: null,
+  } },
+  ...extra,
+});
+
+const plannerPromptOf = (prompts) => JSON.stringify(prompts.find((p) => /data and operations brain/.test(JSON.stringify(p.messages || []))) || {});
+
+test("a reply that asks for a missing value arms the next turn to write it", async () => {
+  const { session } = await stockTurn("60 strips of Azithromycin 500mg came in, batch B-1244", {
+    readAnswer: "Got it, one thing missing: what is the expiry date on batch B-1244?",
+  });
+  assert.equal(session.aiEmployeeSheetAskPending, true);
+});
+
+test("a reply that asks nothing leaves the next turn unarmed", async () => {
+  const { session } = await stockTurn("how much Amoxicillin do we have", {
+    readAnswer: "There are 250 of Amoxicillin 500mg on batch B-1142.",
+  });
+  assert.equal(session.aiEmployeeSheetAskPending, false);
+});
+
+test("the turn answering our own question is told to write the record now", async () => {
+  const { prompts } = await stockTurn("9 August 2027", {
+    sessionExtra: { aiEmployeeSheetAskPending: true },
+  });
+  const planner = plannerPromptOf(prompts);
+  assert.match(planner, /THE PREVIOUS TURN ASKED THE CUSTOMER FOR A VALUE THE REGISTER NEEDED/);
+  assert.match(planner, /even when it is bare/);
+});
+
+test("a turn nobody was asked anything on is not pushed into writing", async () => {
+  const { prompts } = await stockTurn("what is expiring this month");
+  assert.doesNotMatch(plannerPromptOf(prompts), /THE PREVIOUS TURN ASKED THE CUSTOMER FOR A VALUE/);
+});
+
+test("the planner is always told to update an identity the register already holds", async () => {
+  const { prompts } = await stockTurn("40 more Amoxicillin 500mg, same batch B-1142");
+  const planner = plannerPromptOf(prompts);
+  assert.match(planner, /RECORD WRITE/);
+  assert.match(planner, /update_rows/);
+  assert.match(planner, /Never append a second row for an identity the register already holds/);
+});
+
+test("a successful write disarms the pending question", async () => {
+  const { session, calls } = await stockTurn("expiry is 09/08/2027", {
+    sessionExtra: { aiEmployeeSheetAskPending: true },
+    plannerPlan: { reply: "Writing it.", action: {
+      name: "append_rows", spreadsheetId: SHEET_ID, sheetName: "Bookings", range: null,
+      matchColumn: null, matchValue: null,
+      rows: [[{ column: "Drug", value: "Azithromycin" }, { column: "Batch", value: "B-1244" }]],
+    } },
+  });
+  assert.equal(calls[0].action, "append_rows");
+  assert.equal(session.aiEmployeeSheetAskPending, false);
+});
+
+test("a turn that only read the register is forbidden from saying it wrote one", async () => {
+  const { prompts } = await stockTurn("60 strips of Azithromycin came in, batch B-1244");
+  const readPrompt = JSON.stringify(prompts[prompts.length - 1]);
+  assert.match(readPrompt, /only read the register and wrote nothing to it/);
+  assert.match(readPrompt, /Never say or imply that anything has been logged, added, saved, recorded or updated/);
+});
