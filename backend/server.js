@@ -761,12 +761,22 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const nodeConfig=(flow.nodes||[]).find(n=>String(n.id)===String(nodeId))?.config||{};
     const savedSettings=await store.getAiEmployeeSettings(flow.id,nodeId);
     const settings={...nodeConfig,...savedSettings,captureInstructions:employeeTypes.captureInstructionsOrDefault(savedSettings.captureInstructions,nodeConfig.captureInstructions),tone:savedSettings.tone||nodeConfig.tone||"friendly",customTone:savedSettings.customTone||nodeConfig.customTone||"",enabled:savedSettings.enabled!==false&&nodeConfig.captureEnabled!==false};
-    if(!settings.enabled || !String(settings.captureInstructions||"").trim()) return null;
-    if(!action || !["create","update"].includes(action.action) || !action.data || typeof action.data!=="object" || Array.isArray(action.data)) return null;
-    if(action.action==="update" && !action.recordId) return null;
+    // A refused save reaches the customer as "I could not save that change just now",
+    // the one message in this flow that explains nothing to anyone -- and until now it
+    // was refused without a line in the log either. Say which rule refused it.
+    const refuse=(reason)=>{ console.error(`ai employee owner data refused (${reason})`,{bot:flow.id,node:String(nodeId)}); return null; };
+    if(!settings.enabled) return refuse("capture is switched off for this block");
+    if(!action || typeof action!=="object") return refuse("no dataAction");
+    if(!action.data || typeof action.data!=="object" || Array.isArray(action.data)) return refuse("dataAction carried no data object");
+    if(!["create","update"].includes(action.action)) return refuse(`unknown action "${String(action.action).slice(0,20)}"`);
     const keys=Object.keys(action.data);
-    if(!keys.length || keys.length>30) return null;
-    const recordId=action.action==="update"?action.recordId:null;
+    if(!keys.length) return refuse("dataAction data was empty");
+    if(keys.length>30) return refuse(`dataAction carried ${keys.length} fields`);
+    // The planner is told never to invent a record ID, so when it reaches for "update"
+    // on a customer who has no record yet, it has nowhere to put one and the save used
+    // to be dropped on the floor. That case is a create: what the customer told us is
+    // the point, not which verb the model picked to carry it.
+    const recordId=action.action==="update"&&action.recordId?action.recordId:null;
     // Conflict detection and persistence share one transaction/advisory slot lock.
     const saved=await store.saveAiEmployeeRecord({botId:flow.id,nodeId,contact:key,phone:String(from||""),channel,recordId,data:action.data});
     // Pro learns its own storage shape from the records it writes; the original blocks
