@@ -1,5 +1,5 @@
 const { formatMemoryContext } = require("./ai-employee-memory");
-const { isAiEmployee, isProEmployee, schedulerAllowed } = require("./ai-employee-types");
+const { isAiEmployee, isProEmployee, schedulerAllowed, captureInstructionsOrDefault } = require("./ai-employee-types");
 const sheetAudit = require("./sheet-audit");
 const { productCard, pushProductCards, cartActionId } = require("./product-card");
 
@@ -2916,7 +2916,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
     let employeeMemory = null;
     if (isAiEmployee(cur.type) && hooks?.getAiEmployeeMemory) {
       employeeMemory = await hooks.getAiEmployeeMemory(cur.id).catch(() => null);
-      const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: employeeMemory?.settings?.captureInstructions || c.captureInstructions || "", enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
+      const settings = { ...(employeeMemory?.settings || {}), tone: employeeMemory?.settings?.tone || c.tone || "friendly", customTone: employeeMemory?.settings?.customTone || c.customTone || "", captureInstructions: captureInstructionsOrDefault(employeeMemory?.settings?.captureInstructions, c.captureInstructions), enabled: employeeMemory?.settings?.enabled !== false && c.captureEnabled !== false };
       const tones = { professional: "Professional, clear and respectful.", friendly: "Warm, friendly and helpful.", casual: "Casual, conversational and natural.", empathetic: "Empathetic, patient and reassuring." };
       const capture = settings.enabled && String(settings.captureInstructions || "").trim();
       const selling = cur.type === "ai_sales_employee";
@@ -2926,7 +2926,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
         "memoryDelta is INTERNAL conversational memory, separate from owner Data Taken by AI. Save only meaningful customer facts, preferences, explicit choices, requested dates/times, and booking state changes; omit greetings, generic questions and small talk. " +
         "Use statuses only: discussed, selected, requested, confirmed, completed, cancelled, rejected. A comparison is discussed, never selected. Save a booking as confirmed after successful scheduler creation when the PDF/owner instructions require scheduler use; when no scheduler or human approval is required and the business policy allows direct confirmation, the assistant's direct confirmation may be saved as confirmed. Do not add staff confirmation, human follow-up or other steps unless the uploaded PDF or owner configuration explicitly requires them. Never claim an external calendar/system was updated or an appointment slot was technically reserved unless a connected booking action confirms it. " +
         "When a customer changes a choice, append the new value and status; latest explicit state wins. Never claim an action succeeded unless the action hook confirms it. Do not store secrets, payment credentials, or sensitive personal details. " +
-        (capture ? "OWNER DATA CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,1200) + "\nExisting customer records: " + JSON.stringify((employeeMemory.records || []).slice(0,2)).slice(0,900) + "\nFor allowed owner data, dataAction may create/update one record; otherwise null. Never invent record IDs." : "Owner Data Taken by AI is disabled; dataAction must be null. Continue normal customer assistance.") +
+        (capture ? "OWNER DATA CAPTURE FILTER: " + String(settings.captureInstructions).slice(0,1200) + "\nExisting customer records: " + JSON.stringify((employeeMemory?.records || []).slice(0,2)).slice(0,900) + "\nFor allowed owner data, dataAction may create/update one record; otherwise null. Never invent record IDs." : "Owner Data Taken by AI is disabled; dataAction must be null. Continue normal customer assistance.") +
         "Ask only for genuinely missing or ambiguous details. If 'book it' could refer to multiple options, ask one concise clarification. Never expose memoryDelta or internal JSON to the customer.";
       employeeConfig = { ...employeeConfig, context: String(employeeConfig.context || "") + "\n\nAI EMPLOYEE TONE: " + (settings.tone === "custom" ? String(settings.customTone || "Natural and helpful.") : (tones[settings.tone] || tones.friendly)) + "\n\n" + rules };
     }

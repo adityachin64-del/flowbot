@@ -589,7 +589,13 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     let knowledgeBudget = broadListRequest ? 18000 : 16000;
     const factContext = formatDocumentFacts(documentFacts);
     const tableContext = formatTableContext(manifest.tables || [], q, broadListRequest ? 20 : 8);
-    const contextItems = [tableContext, factContext, ...pdfKnowledge, ...structured, ...verified, "BOT CANVAS STRUCTURE (JSON):\n" + botStructureJson];
+    // Everything that could actually answer the question, kept deliberately apart from
+    // the canvas JSON, which is always present and answers nothing on its own. The two
+    // used to share one array: that is how `combined.length` stopped meaning "we found
+    // something" and silently took the Learning Center queue below with it. Scaffolding
+    // is not an answer, so it must not be countable as one.
+    const answerItems = [tableContext, factContext, ...pdfKnowledge, ...structured, ...verified].filter(Boolean);
+    const contextItems = [...answerItems, "BOT CANVAS STRUCTURE (JSON):\n" + botStructureJson];
     for (const item of contextItems) {
       if (knowledgeBudget <= 0) break;
       const text = String(item || "").slice(0, knowledgeBudget);
@@ -602,11 +608,15 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     // A Sales block answers product questions from its catalogue, which never passed
     // through this search — so what it had already answered was being escalated anyway.
     const salesNode = (flow.nodes || []).find((n) => String(n.id) === String(nodeId) && n.type === "ai_sales_employee");
-    if (!combined.length && salesNode) {
+    if (!answerItems.length && salesNode) {
       const hits = require("./ai-sales").searchCatalog(flow.nodes || [], askedText);
-      if (hits.length) combined.push("From your catalogue: " + hits.join("; "));
+      if (hits.length) {
+        const catalogueAnswer = "From your catalogue: " + hits.join("; ");
+        answerItems.push(catalogueAnswer);
+        combined.push(catalogueAnswer);
+      }
     }
-    if (!combined.length && businessSpecific) {
+    if (!answerItems.length && businessSpecific) {
       // Queueing for the Learning Center is what every AI Employee has always done.
       // Carrying the question out to the owner, and promising the customer a reply, is
       // the Pro block's behaviour alone — an existing block keeps answering as before.
@@ -712,7 +722,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   hooks.getAiEmployeeMemory = async (nodeId) => {
     const nodeConfig=(flow.nodes||[]).find(n=>String(n.id)===String(nodeId))?.config||{};
     const savedSettings=await store.getAiEmployeeSettings(flow.id,nodeId);
-    const settings={...nodeConfig,...savedSettings,captureInstructions:savedSettings.captureInstructions||nodeConfig.captureInstructions||"",tone:savedSettings.tone||nodeConfig.tone||"friendly",customTone:savedSettings.customTone||nodeConfig.customTone||"",enabled:savedSettings.enabled!==false&&nodeConfig.captureEnabled!==false};
+    const settings={...nodeConfig,...savedSettings,captureInstructions:employeeTypes.captureInstructionsOrDefault(savedSettings.captureInstructions,nodeConfig.captureInstructions),tone:savedSettings.tone||nodeConfig.tone||"friendly",customTone:savedSettings.customTone||nodeConfig.customTone||"",enabled:savedSettings.enabled!==false&&nodeConfig.captureEnabled!==false};
     const records=await store.listAiEmployeeRecords(flow.id,nodeId,20,key);
     const conversationMemory=await store.getAiEmployeeConversationMemory(flow.id,nodeId,key);
     return {settings,records:records.map(r=>({id:r.id,data:r.data,updatedAt:r.updated_at})),conversationMemory};
@@ -734,8 +744,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
       store.listAiEmployeeRecords(flow.id, nodeId, 5, key).catch(() => []),
     ]);
     const nodeConfig = node?.config || {};
-    const capture = settings?.enabled !== false && nodeConfig.captureEnabled !== false &&
-      String(settings?.captureInstructions || nodeConfig.captureInstructions || "").trim() !== "";
+    const capture = settings?.enabled !== false && nodeConfig.captureEnabled !== false;
     // The learned field list is only worth a query when it will actually be used: to
     // teach a stranger the names, or to rank an overfull record down to what matters.
     const crowded = record.some((r) => Object.keys(r?.data || {}).length > 14);
@@ -751,7 +760,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   hooks.saveAiEmployeeMemory = async (nodeId, action) => {
     const nodeConfig=(flow.nodes||[]).find(n=>String(n.id)===String(nodeId))?.config||{};
     const savedSettings=await store.getAiEmployeeSettings(flow.id,nodeId);
-    const settings={...nodeConfig,...savedSettings,captureInstructions:savedSettings.captureInstructions||nodeConfig.captureInstructions||"",tone:savedSettings.tone||nodeConfig.tone||"friendly",customTone:savedSettings.customTone||nodeConfig.customTone||"",enabled:savedSettings.enabled!==false&&nodeConfig.captureEnabled!==false};
+    const settings={...nodeConfig,...savedSettings,captureInstructions:employeeTypes.captureInstructionsOrDefault(savedSettings.captureInstructions,nodeConfig.captureInstructions),tone:savedSettings.tone||nodeConfig.tone||"friendly",customTone:savedSettings.customTone||nodeConfig.customTone||"",enabled:savedSettings.enabled!==false&&nodeConfig.captureEnabled!==false};
     if(!settings.enabled || !String(settings.captureInstructions||"").trim()) return null;
     if(!action || !["create","update"].includes(action.action) || !action.data || typeof action.data!=="object" || Array.isArray(action.data)) return null;
     if(action.action==="update" && !action.recordId) return null;

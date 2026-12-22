@@ -25,6 +25,25 @@ const AI_EMPLOYEE_TYPES = ["ai_employee", "ai_employee_sarvam", PRO_EMPLOYEE_TYP
 // deliberate exclusion of the two original blocks. Scheduling is Pro with a diary.
 const OWNER_LOOP_TYPES = [PRO_EMPLOYEE_TYPE, SALES_EMPLOYEE_TYPE, SCHEDULER_EMPLOYEE_TYPE];
 
+// What "Data taken by AI" captures when the owner has not written their own filter.
+//
+// An empty filter used to mean "capture nothing": the planner was told the feature was
+// disabled and the save hook refused every record. Three of the five employee blocks
+// shipped with it empty, so the Data taken by AI page was permanently blank for them and
+// nothing in the builder said why. An owner who wants nothing captured turns the feature
+// off (captureEnabled: false); leaving the box untouched now means the sensible basics.
+const DEFAULT_CAPTURE_INSTRUCTIONS =
+  "Save the customer's name, what they asked about, what they chose, any date or time " +
+  "they asked for, and the status of their booking or order. Ignore greetings, small talk " +
+  "and one-off general questions.";
+const captureInstructionsOrDefault = (...values) => {
+  for (const value of values) {
+    const text = String(value || "").trim();
+    if (text) return text;
+  }
+  return DEFAULT_CAPTURE_INSTRUCTIONS;
+};
+
 const isAiEmployee = (type) => AI_EMPLOYEE_TYPES.includes(String(type || ""));
 const isProEmployee = (type) => OWNER_LOOP_TYPES.includes(String(type || ""));
 const isSalesEmployee = (type) => String(type || "") === SALES_EMPLOYEE_TYPE;
@@ -44,4 +63,4 @@ const schedulerAllowed = (node) =>
 /** The nodes on a flow that run the owner loop and the reminders. */
 const proEmployeeNodes = (flow) => (flow?.nodes || []).filter((node) => isProEmployee(node?.type));
 
-module.exports = { AI_EMPLOYEE_TYPES, PRO_EMPLOYEE_TYPE, SALES_EMPLOYEE_TYPE, SCHEDULER_EMPLOYEE_TYPE, OWNER_LOOP_TYPES, isAiEmployee, isProEmployee, isSalesEmployee, isSchedulerEmployee, schedulerAllowed, proEmployeeNodes };
+module.exports = { AI_EMPLOYEE_TYPES, DEFAULT_CAPTURE_INSTRUCTIONS, captureInstructionsOrDefault, PRO_EMPLOYEE_TYPE, SALES_EMPLOYEE_TYPE, SCHEDULER_EMPLOYEE_TYPE, OWNER_LOOP_TYPES, isAiEmployee, isProEmployee, isSalesEmployee, isSchedulerEmployee, schedulerAllowed, proEmployeeNodes };

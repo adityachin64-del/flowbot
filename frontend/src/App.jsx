@@ -2784,7 +2784,7 @@ function Builder({ user, onAuthed, onLogout }) {
                       <textarea style={S.textarea} rows={2} maxLength={1000} value={selNode.config.customTone || ""} placeholder="E.g. confident, warm, concise and proactive." onChange={(e) => updateConfig(selNode.id, { customTone: e.target.value })} />
                     </Field>}
                     <Field label="Data this employee should remember">
-                      <textarea style={S.textarea} rows={4} maxLength={5000} value={selNode.config.captureInstructions || ""} placeholder="Capture only information needed for business tasks. Example: appointment date, time, service, customer name, booking status and rescheduling requests. Ignore greetings, general doubts and one-off questions." onChange={(e) => updateConfig(selNode.id, { captureInstructions: e.target.value })} />
+                      <textarea style={S.textarea} rows={4} maxLength={5000} value={selNode.config.captureInstructions || ""} placeholder="Leave this empty to capture the basics (name, what they asked about, what they chose, dates and booking status). Write your own filter to narrow it. Example: appointment date, time, service, customer name, booking status and rescheduling requests." onChange={(e) => updateConfig(selNode.id, { captureInstructions: e.target.value })} />
                     </Field>
                     <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#334155" }}>
                       <input type="checkbox" checked={selNode.config.captureEnabled !== false} onChange={(e) => updateConfig(selNode.id, { captureEnabled: e.target.checked })} />

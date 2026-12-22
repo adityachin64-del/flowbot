@@ -77,3 +77,21 @@ test("reminder names the business timezone and skips a missing time",()=>{
   assert.match(dateOnly,/2026-12-20 \(Asia\/Kolkata\)/);
   assert.doesNotMatch(dateOnly,/undefined/);
 });
+
+test("the queue asks whether an answer was found, not whether context was assembled",()=>{
+  // Canvas JSON is appended to the employee's context on every single turn. While it
+  // shared one array with the real knowledge, `combined` was never empty, so the guard
+  // below it could never fire and no question reached the Learning Center for weeks.
+  // The guard must read the answers, never the assembled context.
+  const fs=require("node:fs"),path=require("node:path");
+  const source=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
+  assert.ok(/const answerItems = \[/.test(source),"server.js no longer separates answers from scaffolding");
+  assert.ok(/if \(!answerItems\.length && businessSpecific\)/.test(source),
+    "the Learning Center queue is not guarded on the answers it found");
+  assert.equal(/if \(!combined\.length/.test(source),false,
+    "a guard is keyed on the assembled context again, which is always non-empty");
+  // Whatever is always present must not be counted as an answer.
+  const answers=/const answerItems = \[(.*)\]\.filter\(Boolean\);/.exec(source);
+  assert.ok(answers,"answerItems is no longer a single filtered list");
+  assert.equal(/botStructureJson/.test(answers[1]),false,"canvas JSON counts as an answer again");
+});

@@ -57,3 +57,29 @@ test("nothing that acts on a diary is reachable from a block without one",()=>{
     assert.equal(stale.test(source),false,file+" still hardcodes the old employee list");
   }
 });
+
+test("an untouched capture box means the basics, never nothing",()=>{
+  // Empty used to mean "capture nothing": the planner was told the feature was off and
+  // the save hook refused every record, so Data taken by AI stayed blank forever and the
+  // builder never said why. Turning it off is captureEnabled:false, not an empty box.
+  assert.equal(T.captureInstructionsOrDefault("Save the name only."),"Save the name only.");
+  assert.equal(T.captureInstructionsOrDefault("","Save the name only."),"Save the name only.");
+  assert.equal(T.captureInstructionsOrDefault(undefined,null),T.DEFAULT_CAPTURE_INSTRUCTIONS);
+  assert.equal(T.captureInstructionsOrDefault("   "),T.DEFAULT_CAPTURE_INSTRUCTIONS);
+  assert.ok(T.DEFAULT_CAPTURE_INSTRUCTIONS.trim().length>0);
+});
+
+test("every employee block ships a capture filter it can actually run on",()=>{
+  // Three of the five shipped with captureInstructions:"" while Sales and Scheduler
+  // shipped with real text, which is why Data taken by AI worked for exactly one block
+  // type and looked broken on the rest.
+  const fs=require("node:fs"),path=require("node:path");
+  const source=fs.readFileSync(path.join(__dirname,"..","..","frontend","src","app","config.jsx"),"utf8");
+  for(const type of T.AI_EMPLOYEE_TYPES){
+    const block=source.slice(source.indexOf("\n  "+type+": {"));
+    const defaults=block.slice(0,block.indexOf("\n  },"));
+    const match=/captureInstructions:\s*"([^"]*)"/.exec(defaults);
+    assert.ok(match,type+" has no captureInstructions default");
+    assert.ok(match[1].trim().length>0,type+" ships an empty capture filter, which disables Data taken by AI");
+  }
+});
