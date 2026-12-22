@@ -2045,14 +2045,25 @@ function Builder({ user, onAuthed, onLogout }) {
             ) : (
               BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.blocks.filter((key) => NODE_TYPES[key]).map((key) => {
                 const info = NODE_TYPES[key];
-                return <button key={key} onClick={() => { const added = addNode(key); if (added && isMobile) setShowPalette(false); }} style={{ ...S.paletteItem, ...(isPremiumBlock(key) && premiumAccessChecked && !hasPremiumAccess ? { borderColor: "#fbbf24", background: "#fffbeb" } : {}) }}>
-                  <span style={{ fontSize: 18 }}>{info.icon}</span>
-                  <span style={{ flex: 1 }}><span style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 700, fontSize: 13, color: shade(info.color) }}>{info.label}{isPremiumBlock(key) && <span style={{ color: "#a16207", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>⭐ Premium</span>}</span><span style={{ display: "block", fontSize: 11, color: "#64748b", lineHeight: 1.35 }}>{info.desc}</span></span>
+                // A palette is scanned, not read. Each row used to carry an
+                // emoji, a coloured title and three lines of description, which
+                // is eighty pixels for one block -- five visible out of forty.
+                // The colour moves into a chip, the description to one clamped
+                // line with the full text on hover, and the list triples.
+                return <button key={key} title={info.desc} onClick={() => { const added = addNode(key); if (added && isMobile) setShowPalette(false); }} style={{ ...S.paletteItem, ...(isPremiumBlock(key) && premiumAccessChecked && !hasPremiumAccess ? { borderColor: "#e4c76b", background: "#fdfaf0" } : {}) }}>
+                  <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 3, flex: "0 0 auto", marginTop: 4, background: info.color }} />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: 13, color: "#1d2b23" }}>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{info.label}</span>
+                      {isPremiumBlock(key) && <span style={{ color: "#8a6a12", fontSize: 10, fontWeight: 700, whiteSpace: "nowrap" }}>Premium</span>}
+                    </span>
+                    <span style={{ display: "block", fontSize: 11, color: "#71857a", lineHeight: 1.4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{info.desc}</span>
+                  </span>
                 </button>;
               })
             )}
             <div style={S.tipBox}>
-              💡 Drag blocks by their header · to wire, <b>drag from a right dot onto any block</b> (or click the dot, then click the target) · click a wire to delete it · <b>Esc</b> cancels · <b>Delete</b> removes the selected block.
+              Drag blocks by their header · to wire, <b>drag from a right dot onto any block</b> (or click the dot, then click the target) · click a wire to delete it · <b>Esc</b> cancels · <b>Delete</b> removes the selected block.
             </div>
           </div>
 
@@ -2136,7 +2147,7 @@ function Builder({ user, onAuthed, onLogout }) {
                     setSel(n.id);
                   }}>
                   <div style={{ ...S.nodeHeader, background: info.color + "30", color: shade(info.color) }} onPointerDown={(e) => { if (!connecting) startDrag(e, n); }}>
-                    <span>{info.icon} {info.label}</span>
+                    <span>{info.label}</span>
                     {n.type === "welcome" && <span style={S.entryBadge}>ENTRY</span>}
                   </div>
                   <div style={S.nodeBody}>
