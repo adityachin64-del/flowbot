@@ -1099,3 +1099,64 @@ test("the answer step is forbidden from deciding the register lacks a column", a
   assert.match(readPrompt, /These rows are one worksheet of the owner's spreadsheet/);
   assert.match(readPrompt, /Never tell the customer that the register does not hold a kind of information/);
 });
+
+// 19 January is 28 days from 22 December, and the employee called it "just
+// outside the 30-day window". expiring_soon compares the dates in code, but the
+// planner was never shown it: the action was missing from the prompt's supported
+// list and its three fields were missing from the schema, so it could not be
+// asked for. The employee read the sheet and counted the days by hand.
+
+test("the planner is shown expiring_soon among the actions it may choose", async () => {
+  const { prompts } = await stockTurn("what is expiring this month");
+  const planner = plannerPromptOf(prompts);
+  assert.match(planner, /Supported actions:[^\\"]*expiring_soon/);
+  assert.match(planner, /DATE WINDOW QUESTIONS/);
+  assert.match(planner, /never which date falls inside the window/);
+});
+
+test("the plan schema can express an expiring_soon action", () => {
+  const action = SHEETS_PLAN_SCHEMA.properties.action;
+  for (const field of ["dateColumn", "nameColumn", "daysAhead"]) {
+    assert.ok(action.properties[field], field + " missing from the schema");
+    assert.ok(action.required.includes(field), field + " missing from required");
+  }
+  assert.deepEqual(action.properties.daysAhead.type, ["number", "null"]);
+});
+
+test("expiring_soon fields survive the trip from plan to executor", () => {
+  const built = sheetsActionFromPlan({
+    name: "expiring_soon", spreadsheetId: SHEET_ID, sheetName: "Expiry",
+    dateColumn: "Expiry Date", nameColumn: "Drug", daysAhead: 30,
+    range: null, matchColumn: null, matchValue: null, rows: null,
+  });
+  assert.equal(built.action, "expiring_soon");
+  assert.equal(built.dateColumn, "Expiry Date");
+  assert.equal(built.nameColumn, "Drug");
+  assert.equal(built.daysAhead, 30);
+});
+
+test("an expiring_soon turn reaches the sheet with its columns and window", async () => {
+  const { calls } = await stockTurn("what is expiring in the next 30 days", {
+    plannerPlan: { reply: "Checking the dates.", action: {
+      name: "expiring_soon", spreadsheetId: SHEET_ID, sheetName: "Bookings",
+      dateColumn: "Expiry Date", nameColumn: "Drug", daysAhead: 30,
+      range: null, matchColumn: null, matchValue: null, rows: null,
+    } },
+  });
+  assert.equal(calls[0].action, "expiring_soon");
+  assert.equal(calls[0].dateColumn, "Expiry Date");
+  assert.equal(calls[0].daysAhead, 30);
+});
+
+test("the answer step is told the days are already counted", async () => {
+  const { prompts } = await stockTurn("what is expiring in the next 30 days", {
+    plannerPlan: { reply: "Checking the dates.", action: {
+      name: "expiring_soon", spreadsheetId: SHEET_ID, sheetName: "Bookings",
+      dateColumn: "Expiry Date", nameColumn: "Drug", daysAhead: 30,
+      range: null, matchColumn: null, matchValue: null, rows: null,
+    } },
+  });
+  const readPrompt = JSON.stringify(prompts[prompts.length - 1]);
+  assert.match(readPrompt, /THE DATE ARITHMETIC IS ALREADY DONE/);
+  assert.match(readPrompt, /Do not re-count any day/);
+});
