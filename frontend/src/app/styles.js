@@ -15,7 +15,7 @@ const styles = {
   designWrap: { flex: 1, display: "flex", minHeight: 0 },
   palette: { width: 230, padding: 14, borderRight: "1px solid #e2e8f0", overflowY: "auto", background: "#ffffff", flexShrink: 0 },
   paneTitle: { fontSize: 12, fontWeight: 800, textTransform: "uppercase", letterSpacing: 1, color: "#0f766e", marginBottom: 8 },
-  paletteItem: { display: "flex", gap: 9, alignItems: "flex-start", width: "100%", textAlign: "left", padding: "8px 10px", marginBottom: 4, borderRadius: 7, border: "1px solid #e4eae6", background: "#ffffff", cursor: "pointer", color: "inherit", fontFamily: "inherit", boxShadow: "none" },
+  paletteItem: { display: "flex", gap: 10, alignItems: "flex-start", width: "100%", textAlign: "left", padding: 10, marginBottom: 8, borderRadius: 11, border: "1px solid #e5eaf2", background: "#ffffff", cursor: "pointer", color: "inherit", fontFamily: "inherit", boxShadow: "0 1px 3px rgba(15,23,42,.04)" },
   tipBox: { marginTop: 10, padding: 10, fontSize: 11, color: "#64748b", background: "#f0fdf4", border: "1px dashed #86d5ac", borderRadius: 10, lineHeight: 1.5 },
 
   // canvas pans with touch; nodes set touchAction:none so dragging them doesn't scroll
