@@ -429,7 +429,7 @@ function Builder({ user, onAuthed, onLogout }) {
       setEdges((f.edges || []).filter((e) => ids.has(e.from) && ids.has(e.to)));
       setActivated(false); setActivation(null);
       setDirty(true); setSel(null); setChat([]); setTab(0);
-      flash("⚡ Bot cloned onto your canvas — hit Save to keep it");
+      flash("Bot cloned onto your canvas — hit Save to keep it");
     }).catch(() => flash("Could not load that shared bot — the link may be unpublished", true));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -641,7 +641,7 @@ function Builder({ user, onAuthed, onLogout }) {
         setSel(null);
         setConnecting(null);
         markDirty();
-        flash("✨ Flow updated by AI Builder — hit Save to keep it");
+        flash("Flow updated by AI Builder — hit Save to keep it");
       }
       setAiMsgs((m) => [...m, { side: "bot", text: r.reply || "Done — your flow is on the canvas!" }]);
     } catch (e) {
@@ -685,7 +685,7 @@ function Builder({ user, onAuthed, onLogout }) {
       }
       setDirty(false);
       refreshList();
-      flash("💾 Flow saved");
+      flash("Flow saved");
       return id;
     } catch (e) {
       flash("Save failed: " + e.message, true);
@@ -724,7 +724,7 @@ function Builder({ user, onAuthed, onLogout }) {
       setWasenderCreds({ apiKey: "", apiUrl: f.wasender?.apiUrl || "https://www.wasenderapi.com/api", webhookSecret: "" });
       setActivation(f.active ? { webhook: webhookFor(f.provider, f.id), verifyToken: f.meta?.verifyToken } : null);
       setDirty(false); setSel(null); setChat([]); setTab(0);
-      flash("📂 Loaded: " + f.name);
+      flash("Loaded: " + f.name);
     } catch (e) { flash("Load failed: " + e.message, true); }
   }
 
@@ -949,7 +949,7 @@ function Builder({ user, onAuthed, onLogout }) {
       setActivation({ webhook: r.webhook, verifyToken: r.verifyToken });
       refreshList();
       resetChat();
-      flash("🚀 Bot activated — webhook " + r.webhook);
+      flash("Bot activated — webhook " + r.webhook);
     } catch (e) { flash(e.message, true); }
     finally { setBusy(false); }
   }
@@ -1215,7 +1215,9 @@ function Builder({ user, onAuthed, onLogout }) {
       {/* ---------- header ---------- */}
       <div style={S.header}>
         <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 6 : 10, flexWrap: "wrap" }}>
-          <div style={S.logo}>⚡</div>
+          <div style={S.logo} aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg>
+          </div>
           <div>
             <div style={{ fontWeight: 800, fontSize: 16 }}>FlowBot</div>
             {!isMobile && <div style={{ fontSize: 10.5, color: "#64748b" }}>flowchart → WhatsApp bot · no AI needed</div>}
@@ -1223,11 +1225,11 @@ function Builder({ user, onAuthed, onLogout }) {
           <input style={{ ...S.input, width: isMobile ? 120 : 190 }} value={botName}
             onChange={(e) => { setBotName(e.target.value); markDirty(); }} placeholder={t("Bot name")} />
           <button data-tour="save" style={S.ghostBtn} onClick={saveFlow} disabled={busy}>
-            {dirty ? t("💾 Save*") : t("✓ Saved")}
+            {dirty ? t("Save*") : t("✓ Saved")}
           </button>
           <select style={{ ...S.input, width: isMobile ? 130 : 160 }} value=""
             onChange={(e) => e.target.value && loadFlow(e.target.value)}>
-            <option value="">{t("📂 Open saved bot…")}</option>
+            <option value="">{t("Open bot…")}</option>
             {savedFlows.map((f) => (
               <option key={f.id} value={f.id}>{f.name} {f.active ? "· live" : ""}</option>
             ))}
@@ -1242,7 +1244,7 @@ function Builder({ user, onAuthed, onLogout }) {
           </select>
           <select style={{ ...S.input, width: isMobile ? 130 : 180 }} value=""
             onChange={(e) => e.target.value && loadTemplate(e.target.value)}>
-            <option value="">{t("✨ Start from template…")}</option>
+            <option value="">{t("Templates…")}</option>
             {Object.entries(TEMPLATES).map(([k, tpl]) => (
               <option key={k} value={k}>{tpl.emoji} {tpl.name}</option>
             ))}
@@ -1251,24 +1253,24 @@ function Builder({ user, onAuthed, onLogout }) {
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
 
           <button data-tour="ai-builder" style={{ ...S.primaryBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={() => setAiPanel((v) => !v)}>
-            {t("✨ AI Builder")}
+            {t("AI Builder")}
           </button>
           <button style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }} onClick={openShare}
             title="Website widget, public share link & analytics">
-            📣 Share
+            Share
           </button>
           {tab === 0 && (
             <button onClick={runDoctor}
               title="Instant health check — dead ends, unreachable blocks, blank messages. Runs offline, no save needed."
               style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
-              {t("🩺 Flow Doctor")}
+              {t("Check flow")}
             </button>
           )}
           {tab === 0 && (
             <button onClick={runChaosTest}
               title="100 simulated messy customers — typos, emoji, blank messages, wrong numbers, out-of-range choices — hammer this draft to find where real customers would get stuck. Dry-run, no save needed."
               style={{ ...S.ghostBtn, padding: "8px 14px", fontSize: 12.5 }}>
-              {t("🌪 Chaos Test")}
+              {t("Stress test")}
             </button>
           )}
           <div data-tour="tabs" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -1290,14 +1292,14 @@ function Builder({ user, onAuthed, onLogout }) {
             </a>
           </div>
           {!isMobile && (
-            <button style={{ ...S.ghostBtn, padding: "8px 11px" }} title="Show the tutorial again" onClick={openTour}>❓</button>
+            <button style={{ ...S.ghostBtn, padding: "8px 11px" }} title="Show the tutorial again" onClick={openTour} aria-label="Show the tutorial again">?</button>
           )}
           {user ? (<>
             <span style={{ fontSize: 11.5, color: "#64748b", marginLeft: 8, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
               title={user.email}>
-              👤 {user.name || user.email}
+              {user.name || user.email}
             </span>
-            <button style={S.ghostBtn} onClick={() => setAccountSettingsOpen(true)}>{t("⚙ Settings")}</button>
+            <button style={S.ghostBtn} onClick={() => setAccountSettingsOpen(true)}>{t("Settings")}</button>
             <button style={S.ghostBtn} onClick={handleLogout}>{t("Log out")}</button>
           </>) : (
             <button style={{ ...S.primaryBtn, marginLeft: 8 }} onClick={() => setAuthOpen(true)}>🔐 Log in / Sign up</button>
@@ -1310,7 +1312,7 @@ function Builder({ user, onAuthed, onLogout }) {
           {BLOCK_CATEGORIES.map((category) => (
             <button key={category.id} onClick={() => { setActiveBlockCategory(category.id); if (isMobile) setShowPalette(true); }}
               style={{ flexShrink: 0, padding: "8px 13px", borderRadius: 9, border: activeBlockCategory === category.id ? "1px solid #059669" : "1px solid #e2e8f0", background: activeBlockCategory === category.id ? "#ecfdf5" : "#ffffff", color: activeBlockCategory === category.id ? "#047857" : "#475569", fontSize: 12, fontWeight: 750, cursor: "pointer", fontFamily: "inherit" }}>
-              {category.icon} {category.label}
+              {category.label}
             </button>
           ))}
         </div>
@@ -2020,7 +2022,7 @@ function Builder({ user, onAuthed, onLogout }) {
             {isMobile && (
               <button style={{ ...S.ghostBtn, width: "100%", marginBottom: 10 }} onClick={() => setShowPalette(false)}>✕ Close blocks</button>
             )}
-            <div style={S.paneTitle}>{BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.icon} {BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.label} blocks</div>
+            <div style={S.paneTitle}>{BLOCK_CATEGORIES.find((category) => category.id === activeBlockCategory)?.label} blocks</div>
             {activeBlockCategory === "integrations" && <><GoogleSheetsIntegration /><ShopifyIntegration hasPremiumAccess={premiumAccessForUi} /></>}
             {activeBlockCategory === "custom" ? (
               <>

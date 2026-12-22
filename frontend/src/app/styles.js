@@ -5,9 +5,9 @@ const mono = "'JetBrains Mono','SF Mono',Menlo,Consolas,monospace";
 const styles = {
   app: { height: "100vh", display: "flex", flexDirection: "column", background: "#f8f9fb", color: "#0f172a", fontFamily: "'Sora','Segoe UI',system-ui,sans-serif", overflow: "hidden" },
   header: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, padding: "10px 16px", borderBottom: "1px solid rgba(226,232,240,.9)", background: "#ffffff", backdropFilter: "blur(10px)", boxShadow: "0 1px 2px rgba(15,23,42,.04)" },
-  logo: { width: 38, height: 38, borderRadius: 11, background: "#16a34a", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, boxShadow: "0 6px 20px #25d36666, inset 0 1px 0 rgba(255,255,255,.35)" },
-  tab: { padding: "8px 15px", borderRadius: 999, border: "1px solid #dbe3ee", background: "#ffffff", color: "#64748b", fontSize: 12.5, fontWeight: 700, cursor: "pointer" },
-  tabActive: { background: "#16a34a", borderColor: "transparent", color: "#ffffff", boxShadow: "none" },
+  logo: { width: 38, height: 38, borderRadius: 11, background: "#0f7a4f", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "none" },
+  tab: { padding: "8px 15px", borderRadius: 8, border: "1px solid #dde5e0", background: "#ffffff", color: "#5b7466", fontSize: 12.5, fontWeight: 600, cursor: "pointer" },
+  tabActive: { background: "#0f7a4f", borderColor: "transparent", color: "#ffffff", fontWeight: 700, boxShadow: "none" },
   toast: { position: "fixed", top: 70, left: "50%", transform: "translateX(-50%)", zIndex: 99, padding: "8px 18px", borderRadius: 10, border: "1px solid", fontSize: 13, fontWeight: 700, boxShadow: "0 10px 30px rgba(15,23,42,.15)" },
   overlay: { position: "fixed", inset: 0, zIndex: 90, background: "rgba(15,23,42,.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 },
   labCard: { width: 560, maxWidth: "94vw", maxHeight: "88vh", overflowY: "auto", background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 16, padding: 20, boxShadow: "0 24px 60px rgba(15,23,42,.25)" },
@@ -43,8 +43,8 @@ const styles = {
   miniBtn: { padding: "4px 8px", fontSize: 11, borderRadius: 6, border: "1px solid #dbe3ee", background: "#ffffff", color: "#64748b", cursor: "pointer", fontFamily: "inherit" },
   addBtn: { width: "100%", padding: "7px", fontSize: 12, fontWeight: 700, borderRadius: 8, border: "1px dashed #059669", background: "transparent", color: "#059669", cursor: "pointer", fontFamily: "inherit" },
   dangerBtn: { width: "100%", marginTop: 8, padding: "8px", fontSize: 12, fontWeight: 700, borderRadius: 8, border: "1px solid #fecdd3", background: "#fff1f2", color: "#e11d48", cursor: "pointer", fontFamily: "inherit" },
-  primaryBtn: { padding: "9px 18px", fontSize: 13, fontWeight: 800, borderRadius: 10, border: "none", background: "#16a34a", color: "#ffffff", cursor: "pointer", fontFamily: "inherit", boxShadow: "0 1px 2px rgba(22,163,74,.16)" },
-  ghostBtn: { padding: "8px 14px", fontSize: 12.5, fontWeight: 700, borderRadius: 9, border: "1px solid #d1fae5", background: "#f0fdf4", color: "#15803d", cursor: "pointer", fontFamily: "inherit" },
+  primaryBtn: { padding: "9px 18px", fontSize: 13, fontWeight: 700, borderRadius: 8, border: "none", background: "#0f7a4f", color: "#ffffff", cursor: "pointer", fontFamily: "inherit", boxShadow: "none" },
+  ghostBtn: { padding: "8px 14px", fontSize: 12.5, fontWeight: 600, borderRadius: 8, border: "1px solid #dde5e0", background: "#ffffff", color: "#41584b", cursor: "pointer", fontFamily: "inherit" },
 
   codeWrap: { flex: 1, display: "flex", flexDirection: "column", minHeight: 0, padding: 16, gap: 10 },
   codeBar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" },
