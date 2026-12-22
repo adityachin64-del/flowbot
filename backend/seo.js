@@ -110,7 +110,7 @@ a{color:#0e7a4b}h1,h2,h3{line-height:1.25;color:#0b2818}
    830 of them on empty margin. It widens -- but a wider shell makes every
    paragraph wider too, and a 1200px line of prose is harder to read than a
    narrow one, so the measure is capped separately below. */
-.wrap{max-width:1280px;margin:0 auto;padding:0 clamp(20px,3.5vw,44px)}
+.wrap{max-width:1440px;margin:0 auto;padding:0 clamp(20px,3vw,48px)}
 section p,section li,article.doc p,article.doc li,.doc p,.doc li{max-width:72ch}
 /* An article in a 1280 shell would otherwise sit against the left edge with a
    third of the screen empty beside it. The column centres; the measure inside
@@ -133,19 +133,19 @@ nav.top a:hover{color:#0e7a4b}
    before it shows anything; this shows the product working the moment the page
    paints -- a staff message arriving, the employee asking for the one detail it
    was not given, and the row landing in the register. CSS only, no script. */
-.hdemo{background:#fff;border:1px solid #d9e5dd;border-radius:14px;box-shadow:0 1px 2px rgba(11,40,24,.05),0 18px 44px -28px rgba(11,40,24,.45);overflow:hidden;display:grid;grid-template-columns:minmax(0,.96fr) minmax(0,1.1fr)}
-.hdemo .chat{background:#e9e3d9;background-image:radial-gradient(rgba(11,40,24,.07) .7px,transparent .7px);background-size:14px 14px;padding:12px 11px;display:flex;flex-direction:column;gap:7px;min-height:262px;justify-content:flex-start}
+.hdemo{background:#fff;border:1px solid #d9e5dd;border-radius:14px;box-shadow:0 1px 2px rgba(11,40,24,.05),0 18px 44px -28px rgba(11,40,24,.45);overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.14fr)}
+.hdemo .chat{background:#e9e3d9;background-image:radial-gradient(rgba(11,40,24,.07) .7px,transparent .7px);background-size:14px 14px;padding:12px 11px;display:flex;flex-direction:column;gap:8px;min-height:352px;justify-content:flex-start}
 .hdemo .who{display:flex;align-items:center;gap:7px;font-size:11px;color:#3c5848;font-weight:700;margin-bottom:2px}
 .hdemo .who i{width:7px;height:7px;border-radius:50%;background:#1fa463;font-style:normal}
-.hdemo .m{max-width:93%;font-size:11.5px;line-height:1.45;padding:6px 9px;border-radius:9px;background:#fff;color:#17301f;box-shadow:0 1px 1px rgba(11,40,24,.1);opacity:0}
+.hdemo .m{max-width:93%;font-size:12.5px;line-height:1.5;padding:7px 10px;border-radius:9px;background:#fff;color:#17301f;box-shadow:0 1px 1px rgba(11,40,24,.1);opacity:0}
 .hdemo .m.out{align-self:flex-end;background:#d7f3c9;border-top-right-radius:2px}
 .hdemo .m.in{align-self:flex-start;border-top-left-radius:2px}
 .hdemo .m b{font-weight:700}
-.hdemo .sheet{padding:12px 12px 14px;border-left:1px solid #e4ece7;min-width:0}
+.hdemo .sheet{padding:14px 14px 16px;border-left:1px solid #e4ece7;min-width:0}
 .hdemo .sheet h4{margin:0 0 9px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#6d8478;font-weight:700}
-.hdemo table{width:100%;border-collapse:collapse;font-size:11px}
+.hdemo table{width:100%;border-collapse:collapse;font-size:12px}
 .hdemo th{text-align:left;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:#8aa093;font-weight:700;padding:0 6px 5px 0;white-space:nowrap}
-.hdemo td{padding:5px 6px 5px 0;border-top:1px solid #edf2ee;color:#2a4536;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hdemo td{padding:6.5px 6px 6.5px 0;border-top:1px solid #edf2ee;color:#2a4536;white-space:nowrap;font-variant-numeric:tabular-nums}
 .hdemo tr.new{opacity:0}
 .hdemo tr.new td{background:#e4f7e9}
 .hdemo .foot{margin-top:10px;font-size:10.5px;color:#7b9185}
@@ -170,7 +170,7 @@ nav.top a:hover{color:#0e7a4b}
 @media(max-width:620px){.hdemo{grid-template-columns:1fr}.hdemo .sheet{border-left:0;border-top:1px solid #e4ece7}}
 .videoband{background:#fff;border:1px solid #e0eae4;border-radius:16px;padding:22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:28px;align-items:center}
 @media(max-width:860px){.videoband{grid-template-columns:1fr}}
-.hero{position:relative;padding:64px 0 40px;display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:clamp(32px,4vw,64px);align-items:center}
+.hero{position:relative;padding:64px 0 40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:clamp(32px,4vw,72px);align-items:center}
 .hero::before{content:"";position:absolute;inset:-18px calc(50% - 50vw) -24px;background:linear-gradient(170deg,#e9f5ed 0%,#f4f8f5 62%);z-index:-1}
 .hero>div{min-width:0}
 .hero h1{font-size:clamp(32px,4.6vw,60px);line-height:1.05;letter-spacing:-.022em;margin:0 0 16px}
@@ -441,6 +441,9 @@ const HOME = {
           <tr><td>Amoxicillin 500mg</td><td>B-1142</td><td>250</td><td>2027-03-14</td></tr>
           <tr><td>Paracetamol 650mg</td><td>B-1098</td><td>40</td><td>2027-01-05</td></tr>
           <tr><td>Cetirizine 10mg</td><td>B-0977</td><td>200</td><td>2026-12-01</td></tr>
+          <tr><td>Metformin 500mg</td><td>B-1177</td><td>480</td><td>2028-09-30</td></tr>
+          <tr><td>Pantoprazole 40mg</td><td>B-1210</td><td>120</td><td>2027-11-30</td></tr>
+          <tr><td>Cefixime 200mg</td><td>B-1199</td><td>6</td><td>2027-01-19</td></tr>
           <tr class="new"><td>Azithromycin 500mg</td><td>B-1244</td><td>60</td><td>2027-08-09</td></tr>
         </table>
         <p class="foot">The employee wrote that row. Nobody opened the sheet.</p>
