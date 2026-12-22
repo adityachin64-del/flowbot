@@ -876,8 +876,8 @@ ${DISCLAIMER}
 <h2>Choose ${b.name} if…</h2>
 <p>…${b.chooseIf}. ${b.name}'s edge is ${b.strength}.</p>
 
-<h2>The third option: build the bot free and own it</h2>
-<p>If what you actually need from ${a.name} or ${b.name} is <em>the WhatsApp bot itself</em> — menus, FAQs, bookings, orders, lead capture — you may not need a subscription at all. <a href="/">FlowBot</a> builds the bot as a drag-and-drop flowchart, free: test it in a live simulator, launch it on your own provider account (Meta Cloud API, Twilio, Green API or Whapi.cloud) and <a href="/export-whatsapp-bot-code">export the complete Node.js code</a> whenever you like. A live inbox with human takeover, funnel analytics and a website chat widget are included. What it isn't: a managed BSP with a multi-agent campaign suite — that's exactly the part ${a.name} and ${b.name} charge for.</p>
+<h2>${x.thirdOptionHeading || "The third option: build the bot free and own it"}</h2>
+<p>${x.thirdOption}</p>
 <p>Full comparisons: <a href="${a.alt}">FlowBot vs ${a.name}</a> · <a href="${b.alt}">FlowBot vs ${b.name}</a> · <a href="/whatsapp-bot-comparisons">the full comparison hub</a>.</p>
 ${CTA_NOTE}`,
     faqs: [
@@ -930,6 +930,8 @@ const N8N = {
 const VS_PAGES = [
   vsPage("wati", "aisensy", {
     lead: `Wati and AiSensy are the two names Indian businesses shortlist first for WhatsApp. The honest split: AiSensy is the value pick for campaign-led marketing — there's a free tier and Meta's conversation rates are passed through without markup — while Wati is the more support-oriented platform, with a mature team inbox and CRM integrations that its higher pricing pays for.`,
+    thirdOptionHeading: `What both of them are actually charging you for`,
+    thirdOption: `Strip the two apart and the overlap is the managed layer: a team inbox, campaign tooling and a BSP relationship. The bot underneath — the menu, the FAQ answers, the lead questions, the handoff — is the part neither of them invented and neither of them lets you take with you. <a href="/">FlowBot</a> builds that part free as a drag-and-drop flowchart, tested in a live simulator and launched on your own Meta Cloud API, Twilio, Green API or Whapi.cloud account, so Meta's conversation rates reach you without a platform fee on either side of them. <a href="/export-whatsapp-bot-code">Export the Node.js source</a> whenever you want. If the campaign suite is what you came for, AiSensy is the cheaper door to it; if you came for the bot, you can stop paying for a suite you do not use.`,
     faq: {
       q: "Do Wati and AiSensy charge a markup on Meta's message rates?",
       a: "Wati's plans add a markup on Meta's conversation rates; AiSensy passes Meta's rates through and charges for the platform instead. Either way you're paying for the managed platform — with a bring-your-own-provider builder like FlowBot, you pay Meta (or Twilio, Green API, Whapi) directly and nothing on top.",
@@ -937,6 +939,8 @@ const VS_PAGES = [
   }),
   vsPage("wati", "interakt", {
     lead: `Wati and Interakt solve overlapping but different problems. Wati leans into customer support — shared team inbox, roles, CRM integrations — on monthly plans. Interakt, backed by Jio Haptik, leans into D2C commerce with unified WhatsApp + Instagram handling, billed quarterly. Which fits depends on whether your WhatsApp is a support desk or a storefront.`,
+    thirdOptionHeading: `If the bot is the part you need, neither bill is for the bot`,
+    thirdOption: `Support desk or storefront, the conversation logic is the same shape underneath: greet, offer choices, collect what the task needs, answer from approved information, hand over when a person must decide. Wati's price buys the inbox and the CRM sync; Interakt's buys D2C tooling and Instagram. <a href="/">FlowBot</a> gives you the flow itself for nothing — build it, simulate it, point it at your own WhatsApp provider, and <a href="/export-whatsapp-bot-code">take the Node.js code</a> if you outgrow the builder. It will not replace a multi-agent campaign platform, which is precisely what their subscriptions are for.`,
     faq: {
       q: "Does Wati handle Instagram like Interakt does?",
       a: "Unified WhatsApp + Instagram handling is Interakt's differentiator; Wati is WhatsApp-centric. If Instagram DMs are a real channel for your store, that's a point for Interakt — if not, compare them on inbox and CRM fit instead.",
@@ -944,6 +948,8 @@ const VS_PAGES = [
   }),
   vsPage("wati", "gallabox", {
     lead: `Wati and Gallabox both sell a managed WhatsApp inbox for SMB teams, so this choice is about flavour: Wati goes deeper on CRM integrations (Zoho, HubSpot, Salesforce) and support workflows, while Gallabox pairs a friendlier no-code builder with sales-focused lead workflows. Both are subscriptions; neither lets you take the bot with you.`,
+    thirdOptionHeading: `Both are rentals; the bot does not have to be`,
+    thirdOption: `Wati and Gallabox are the same deal in different packaging: a monthly fee for a managed inbox, and a bot that stops working the day you stop paying. That is reasonable for the inbox — agents, roles and assignment are real work. It is a strange deal for a menu, an FAQ and a lead form. <a href="/">FlowBot</a> builds those free on your own provider account, with a live inbox and human takeover included, and <a href="/export-whatsapp-bot-code">full code export</a> so the bot survives any decision you make about vendors. Judge the no-code question yourself — the builder needs no signup.`,
     faq: {
       q: "Which is easier for a non-technical team, Wati or Gallabox?",
       a: "Gallabox generally gets the nod for no-code friendliness; Wati's flow builder sits on its higher tiers. If ease-of-building is the whole question, also try FlowBot's free drag-and-drop canvas — there's no signup, so you can judge in ten minutes.",
@@ -951,6 +957,8 @@ const VS_PAGES = [
   }),
   vsPage("aisensy", "interakt", {
     lead: `AiSensy and Interakt are both Indian-market favourites with sharp pricing, so the real question is what your WhatsApp is for. AiSensy is campaign-first — broadcasts, click-to-WhatsApp ads, marketing automation, with a free tier to start. Interakt is store-first — D2C tooling and unified WhatsApp + Instagram, on quarterly plans.`,
+    thirdOptionHeading: `Do you need a BSP subscription at all?`,
+    thirdOption: `Both of these are priced for the Indian market and both assume the answer is yes. Worth testing before you commit a quarter: if your WhatsApp is answering the same fifteen questions, taking orders and passing the hard ones to a human, that is a flow, not a platform. <a href="/">FlowBot</a> builds it free, runs it on your own Meta Cloud API, Twilio, Green API or Whapi.cloud number, and <a href="/export-whatsapp-bot-code">exports the whole thing as Node.js</a>. Campaigns at scale and Instagram coverage genuinely are platform features — buy those when you need them, not to get a chatbot.`,
     faq: {
       q: "How do AiSensy and Interakt differ on billing?",
       a: "AiSensy has a free tier and monthly paid plans with Meta's rates passed through; Interakt bills on quarterly plans. If you want to start without committing, AiSensy's free tier — or a genuinely free builder like FlowBot — is the lower-friction door.",
@@ -958,6 +966,8 @@ const VS_PAGES = [
   }),
   vsPage("aisensy", "gallabox", {
     lead: `AiSensy and Gallabox overlap less than their listings suggest. AiSensy is a marketing engine — campaigns, broadcasts and ads at value pricing with a free tier. Gallabox is a sales workspace — a no-code builder feeding a shared team inbox with lead workflows. Marketing-led teams lean AiSensy; sales-led teams lean Gallabox.`,
+    thirdOptionHeading: `The bot that captures the lead is free either way`,
+    thirdOption: `AiSensy brings leads in and Gallabox works them — but both journeys pass through the same narrow point: a conversation that asks the right questions and records the answers. <a href="/">FlowBot</a>'s Collect blocks save each answer as a variable, branch on it, write it to your Google Sheet and hand the thread to a person when it stops being routine, all free and on your own provider account. Add the marketing engine or the sales inbox when the volume justifies it; you do not need either to start qualifying properly.`,
     faq: {
       q: "Which is better for lead generation, AiSensy or Gallabox?",
       a: "For generating leads (click-to-WhatsApp ads, broadcasts), AiSensy's marketing tooling fits. For qualifying and closing leads as a team, Gallabox's sales inbox fits. The bot that captures and routes those leads is something you can also build free — FlowBot's Collect blocks save answers as variables and hand off to a human when needed.",
@@ -965,6 +975,8 @@ const VS_PAGES = [
   }),
   vsPage("interakt", "gallabox", {
     lead: `Interakt and Gallabox both court Indian SMBs, from different angles. Interakt is commerce infrastructure — D2C catalog tooling and unified WhatsApp + Instagram, quarterly billing. Gallabox is a team workspace — no-code bot builder plus a sales inbox with lead workflows. Pick by which mirrors your day: running a store, or running a pipeline.`,
+    thirdOptionHeading: `The storefront bot itself, without the quarterly commitment`,
+    thirdOption: `Running a store and running a pipeline need different software, but both need the same front door: catalog questions, order status, payment links, a human when something is wrong. <a href="/">FlowBot</a>'s free e-commerce template covers that front door, runs on your own WhatsApp provider and <a href="/export-whatsapp-bot-code">exports as Node.js</a> so a change of platform does not mean rebuilding the conversation. Interakt's Instagram handling and Gallabox's sales workflows are the parts worth paying for — the bot is not.`,
     faq: {
       q: "I run a Shopify/D2C store — Interakt or Gallabox?",
       a: "Interakt's D2C tooling and Instagram coverage make it the more store-shaped choice; Gallabox counters with sales workflows if your revenue comes from conversations rather than catalog traffic. For the storefront bot itself — catalog, order status, payment links — FlowBot's free e-commerce template covers it and exports the code.",

@@ -1912,16 +1912,26 @@ SEO_CONTENT_REFRESH.apply(pages);
 
 /* ------------------------- sitemap + llms.txt ------------------------- */
 
+// A lastmod is a claim about when the page last actually changed. Every URL in
+// this sitemap carried one of two blanket dates -- the seventeen pages the
+// December refresh rewrote, and the global LASTMOD on everything else, whether
+// or not it had been touched. Google's guidance is that it ignores a lastmod it
+// finds unreliable, and the January 2027 core update is specifically about
+// freshness, so a date on every page is worth less than a date on the pages
+// that earned one. Pages without a known change date now say nothing.
+const sitemapEntry = (p) => [
+  "  <url>",
+  `    <loc>${CANONICAL}${p.path}</loc>`,
+  ...(p.lastmod ? [`    <lastmod>${p.lastmod}</lastmod>`] : []),
+  `    <changefreq>${p.changefreq}</changefreq>`,
+  `    <priority>${p.priority}</priority>`,
+  "  </url>",
+].join("\n");
+
 const sitemapXml = (extra = []) => {
   const urls = [
-    ...pages.map(
-      (p) =>
-        `  <url>\n    <loc>${CANONICAL}${p.path}</loc>\n    <lastmod>${p.lastmod || LASTMOD}</lastmod>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
-    ),
-    ...extra.map(
-      (p) =>
-        `  <url>\n    <loc>${CANONICAL}${p.path}</loc>\n    <lastmod>${p.lastmod || LASTMOD}</lastmod>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
-    ),
+    ...pages.map(sitemapEntry),
+    ...extra.map(sitemapEntry),
     `  <url>\n    <loc>${CANONICAL}/app</loc>\n    <lastmod>2026-12-04</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.9</priority>\n  </url>`,
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;

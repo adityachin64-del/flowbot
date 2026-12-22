@@ -1186,7 +1186,11 @@ function renderDoc(doc) {
       url,
       author: { "@type": "Organization", name: "FlowBot", url: `${CANONICAL}/` },
       publisher: { "@type": "Organization", name: "FlowBot", url: `${CANONICAL}/` },
-      dateModified: seo.LASTMOD || undefined,
+      // Every doc page claimed the same dateModified, whether or not that doc
+      // had been touched since. In structured data that is a stronger freshness
+      // claim than a sitemap lastmod, and it was the same claim on all of them.
+      // A doc states a date when it has one of its own; otherwise it says nothing.
+      dateModified: doc.lastmod || undefined,
     },
     {
       "@context": "https://schema.org",
