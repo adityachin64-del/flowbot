@@ -553,7 +553,7 @@ const HOME = {
   faqs: [
     {
       q: "Is FlowBot really free?",
-      a: "Yes. The builder, all 40+ blocks, templates, the live simulator, provider activation and full code export are free. The only costs that can apply are whatever your WhatsApp provider charges for messages — for example, Meta's Cloud API has a free tier for user-initiated service conversations.",
+      a: "Yes. The builder, all 40+ blocks, templates, the live simulator, provider activation and full code export are free. The only costs that can apply are whatever your WhatsApp provider charges for messages — for example, Meta's Cloud API gives every number 1,000 free service messages a month, then bills per delivered message.",
     },
     {
       q: "Do I need to know how to code?",
@@ -602,7 +602,7 @@ const GUIDE = {
 <h2>What you need before you start</h2>
 <ul>
   <li><strong>A browser.</strong> FlowBot runs entirely on the web; there is nothing to install and you can start in guest mode without an account.</li>
-  <li><strong>A WhatsApp provider account (only for going live).</strong> The official route is Meta's WhatsApp Cloud API, which is free to set up and includes a free tier for service conversations. Twilio, Green API and Whapi.cloud also work and can be simpler for testing.</li>
+  <li><strong>A WhatsApp provider account (only for going live).</strong> The official route is <a href="/meta-whatsapp-cloud-api-setup">Meta's WhatsApp Cloud API</a>, free to set up, with 1,000 free service messages a month per number. Twilio, Green API and Whapi.cloud also work and can be simpler for testing.</li>
 </ul>
 
 <h2>Step 1 — Design the conversation as a flowchart</h2>
@@ -629,7 +629,7 @@ const GUIDE = {
 <p>Activate the bot and message your number — the flow you drew answers in real time. Prefer to run everything on your own server? <a href="/export-whatsapp-bot-code">Export the bot as a ZIP</a> of Node.js + Express code and deploy it anywhere. The exported bot is standalone and keeps working even if you never open FlowBot again.</p>
 
 <h2>How much does a WhatsApp bot cost?</h2>
-<p>Building the bot with FlowBot is free. Running it costs only what your provider charges: Meta's Cloud API includes a free tier for user-initiated service conversations and charges for business-initiated template messages; Twilio charges per message; Green API and Whapi.cloud sell monthly plans. Most small businesses can run a support bot for free or nearly free.</p>
+<p>Building the bot with FlowBot is free. Running it costs only what your provider charges: Meta's Cloud API gives each number 1,000 free service messages a month and then bills per delivered message, priced by category and by the recipient's country; Twilio charges per message; Green API and Whapi.cloud sell monthly plans. Most small businesses can run a support bot for free or nearly free.</p>
 </article>`,
   faqs: [
     {
@@ -1514,7 +1514,7 @@ const META_SETUP = {
 <h2>Step 1 — Register as a Meta developer</h2>
 <p>There is no separate developer login. You register your existing Facebook account as a developer account, once:</p>
 <ol class="steps">
-  <li>Log in to Facebook in the same browser, then open <strong>developers.facebook.com</strong> and click <strong>Get started</strong> (top right).</li>
+  <li>Log in to Facebook in the same browser, then open <strong>developers.facebook.com</strong> and click <strong>Get started</strong> (top right). The registration flow itself lives at <code>developers.facebook.com/async/registration</code> if the button hides from you.</li>
   <li>Accept the <strong>Platform Terms</strong> and <strong>Developer Policies</strong>.</li>
   <li>Confirm your <strong>phone number</strong> with the SMS code Meta sends, then confirm your <strong>email address</strong>.</li>
   <li>Pick an occupation when asked. It changes nothing about what you can build.</li>
@@ -1523,7 +1523,7 @@ const META_SETUP = {
 
 <h2>Step 2 — Create the app</h2>
 <ol class="steps">
-  <li>Go to <strong>My Apps</strong> and click <strong>Create app</strong>.</li>
+  <li>Go to <strong>My Apps</strong> (<code>developers.facebook.com/apps</code>) and click <strong>Create app</strong>.</li>
   <li>Give it a name. This is internal, but keep it close to your business name — it shows up in Business settings next to your other assets.</li>
   <li>When Meta asks what the app is for, choose <strong>"Connect with customers through WhatsApp"</strong>. That adds the WhatsApp product for you; picking "Other" means adding it manually later.</li>
   <li>Enter the contact email and select your <strong>Business portfolio</strong>. If you have none, Meta offers to create one — do that, because the system user in step 4 lives inside a portfolio.</li>
@@ -1573,6 +1573,7 @@ const META_SETUP = {
   <figcaption>Copy these two. They are what makes Meta trust your endpoint.</figcaption>
 </figure>
 <p>Back in Meta, open <strong>Use cases → Customise → Configuration</strong>, click <strong>Edit</strong> on the webhook, and paste both exactly. Meta immediately sends a verification request; FlowBot answers it and the dialog accepts. If it refuses, the token has a stray space or the bot was deactivated after you copied it.</p>
+<p>What happens in that second is worth knowing, because it is what you debug against: Meta sends a GET to your Callback URL carrying <code>hub.mode=subscribe</code>, <code>hub.verify_token</code> and a random <code>hub.challenge</code>. FlowBot compares the verify token against the one it generated for this bot and, if they match, echoes the challenge back with a 200. A mismatch gets a 403 and Meta shows "The callback URL or verify token couldn't be validated" — which always means the token, the URL, or an inactive bot, never a Meta outage.</p>
 <p>Then subscribe to the <strong>messages</strong> field. People forget this constantly: verification succeeding only means Meta can reach you. Without the <code>messages</code> subscription Meta never sends anything, the bot looks broken, and neither console says why.</p>
 
 <h2>Step 7 — Publish the app</h2>
@@ -1588,6 +1589,14 @@ const META_SETUP = {
 <h2>Business verification — what it is actually for</h2>
 <p>You do <em>not</em> need business verification to start. An unverified account can message up to <strong>250 unique customers in 24 hours</strong>, with a cap on templates and phone numbers. That is enough to run a real pilot.</p>
 <p>Verification — submitting business documents in <strong>Business settings → Business info</strong> — raises those ceilings, and is also what a display name and the green tick eventually depend on. Do it when the 250 limit starts hurting, not before you have proven the flow.</p>
+
+<h2>The 24-hour window, and why templates exist</h2>
+<p>This catches everyone eventually. When a customer messages you, a <strong>24-hour service window</strong> opens and you may reply freely with anything the flow produces. Once it closes, free-form replies are rejected by Meta — not delivered late, rejected. To start a conversation, or to write after the window shuts, you must send an <strong>approved message template</strong>.</p>
+<p>Templates are written and submitted in <strong>Business settings → WhatsApp manager → Message templates</strong>, in one of four categories — marketing, utility, authentication or service — and Meta reviews each one, usually within minutes but sometimes a day. A bot that answers incoming messages never needs one; a bot that nudges people about abandoned carts or appointment reminders needs one per message it might send.</p>
+
+<h2>What it costs once real customers arrive</h2>
+<p>Building the bot is free and so is the test number. Meta bills <strong>per delivered message</strong>, by category, and the rate depends on the recipient's country — a utility message to India is around $0.0014 and a marketing message in North America around $0.025, so the same bot can cost very different amounts depending on who it talks to.</p>
+<p>Since 1 October, every business phone number also gets <strong>1,000 free service messages a month</strong> — service being your replies inside that 24-hour window. Past a thousand, replies bill at the utility rate for that country. For a bot that answers questions rather than broadcasts, that free allowance covers a surprising amount of traffic. FlowBot adds nothing on top of Meta's rates; you are billed by Meta, on your own account.</p>
 
 <h2>Step 8 — Send one real message</h2>
 <p>Message the number from your own phone. The first reply should be your welcome block. If it stays silent, work through these in order:</p>
@@ -1610,7 +1619,7 @@ const META_SETUP = {
   faqs: [
     {
       q: "Is the WhatsApp Cloud API free?",
-      a: "The API itself is free and the test number needs no credit card. What you pay for is conversations once you move to a real number, charged by Meta at their published rates — service conversations started by the customer have a free allowance. FlowBot adds nothing on top of Meta's rates.",
+      a: "The API itself is free and the test number needs no credit card. On a real number Meta bills per delivered message, by category (marketing, utility, authentication, service) and by the recipient's country, and every number gets 1,000 free service messages a month — service being your replies inside the customer's 24-hour window. FlowBot adds nothing on top of Meta's rates; the bill is Meta's, on your own account.",
     },
     {
       q: "Why does my access token stop working after a day?",

@@ -3168,6 +3168,14 @@ function Builder({ user, onAuthed, onLogout }) {
             {provider === "meta" && (<>
               <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12, lineHeight: 1.5 }}>
                 From <b>developers.facebook.com</b> → your app → <b>WhatsApp → API Setup</b>. The free test number needs no credit card. The access token is never sent back to the browser.
+                {/* Cloud API is the one connection people get stuck in, and the three
+                    places they get stuck -- the 24-hour token, the five permissions,
+                    and an app left in Development mode -- are not visible from here. */}
+                <div style={{ marginTop: 6 }}>
+                  First time? <a href="/meta-whatsapp-cloud-api-setup" target="_blank" rel="noopener noreferrer" style={{ color: "#0f7a4f", fontWeight: 600 }}>
+                    Full Cloud API walkthrough
+                  </a> — registering, creating the app, a token that does not expire, the webhook, and publishing the app so messages actually reach customers.
+                </div>
               </div>
               <Field label="Access Token">
                 <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="temporary or system-user token" value={metaCreds.accessToken}
