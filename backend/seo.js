@@ -106,7 +106,16 @@ const videoJsonLd = {
 const CSS = `
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#17301f;background:#f4f8f5;line-height:1.65}
 a{color:#0e7a4b}h1,h2,h3{line-height:1.25;color:#0b2818}
-.wrap{max-width:1000px;margin:0 auto;padding:0 20px}
+/* The shell was 1000px wide on every screen, so a 1830-pixel monitor spent
+   830 of them on empty margin. It widens -- but a wider shell makes every
+   paragraph wider too, and a 1200px line of prose is harder to read than a
+   narrow one, so the measure is capped separately below. */
+.wrap{max-width:1280px;margin:0 auto;padding:0 clamp(20px,3.5vw,44px)}
+section p,section li,article.doc p,article.doc li,.doc p,.doc li{max-width:72ch}
+/* An article in a 1280 shell would otherwise sit against the left edge with a
+   third of the screen empty beside it. The column centres; the measure inside
+   it is still capped above. */
+article.doc{max-width:880px;margin-inline:auto}
 header.site{background:#fff;border-bottom:1px solid #e2ede6;position:sticky;top:0;z-index:5}
 header.site .wrap{display:flex;align-items:center;gap:18px;padding:10px 20px;flex-wrap:wrap}
 .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:#0b2818;text-decoration:none}
@@ -117,10 +126,15 @@ nav.top a:hover{color:#0e7a4b}
 .cta,a.cta{background:#25D366;color:#06130b;font-weight:800;padding:10px 18px;border-radius:999px;text-decoration:none;display:inline-block}
 .cta:hover{background:#1fc25b}
 .cta.big{font-size:18px;padding:14px 28px}
-.hero{padding:56px 0 30px;display:flex;gap:36px;align-items:center;flex-wrap:wrap}
-.hero>div{flex:1 1 420px}
-.hero h1{font-size:clamp(30px,4.5vw,46px);margin:0 0 14px}
-.hero p.lead{font-size:19px;color:#33523f;margin:0 0 24px}
+/* The hero is the one block that should use the width: two real columns, and
+   a wash that runs edge to edge behind them so the page does not read as a
+   narrow card floating in white. */
+.hero{position:relative;padding:64px 0 40px;display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:clamp(32px,4vw,64px);align-items:center}
+.hero::before{content:"";position:absolute;inset:-18px calc(50% - 50vw) -24px;background:linear-gradient(170deg,#e9f5ed 0%,#f4f8f5 62%);z-index:-1}
+.hero>div{min-width:0}
+.hero h1{font-size:clamp(32px,4.6vw,60px);line-height:1.05;letter-spacing:-.022em;margin:0 0 16px}
+.hero p.lead{font-size:19px;color:#33523f;margin:0 0 24px;max-width:54ch}
+@media(max-width:900px){.hero{grid-template-columns:1fr;padding:38px 0 26px}}
 .hero .sub{font-size:14px;color:#5b7466;margin-top:12px}
 .hero .ownline{font-size:20px;font-weight:800;color:#0e7a4b;margin:0 0 16px}
 .hero .ownline strong{color:#0b2818;border-bottom:3px solid #25D366}
