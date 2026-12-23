@@ -3387,8 +3387,15 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                   }
                 }
               } catch (sheetError) {
-                customerReply = "I could not complete that Google Sheets operation: " + String(sheetError.message || "Request failed.").slice(0,350);
-                logAiDiagnostic("AI_EMPLOYEE_GOOGLE_SHEETS_ACTION_FAILED", { errorCode: "SHEETS_ACTION_FAILED" });
+                // A shop with no Google account connected has no sheet to write to, and the
+                // customer is not the person who can connect one. Their order is already in
+                // the cart and the record; leave the employee's own reply standing.
+                if (sheetError?.code === "SHEETS_NOT_CONNECTED") {
+                  logAiDiagnostic("AI_EMPLOYEE_GOOGLE_SHEETS_NOT_CONNECTED", {});
+                } else {
+                  customerReply = "I could not complete that Google Sheets operation: " + String(sheetError.message || "Request failed.").slice(0,350);
+                  logAiDiagnostic("AI_EMPLOYEE_GOOGLE_SHEETS_ACTION_FAILED", { errorCode: "SHEETS_ACTION_FAILED" });
+                }
               }
             }
             let bookingActionSucceeded = false;

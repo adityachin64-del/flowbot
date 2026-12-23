@@ -80,7 +80,15 @@ async function disconnect(req, res) {
 async function getAccessToken(userId) {
   const cfg = settings();
   const { rows } = await store.pool.query("SELECT refresh_token_enc FROM google_sheets_connections WHERE user_id=$1", [String(userId)]);
-  if (!rows.length) throw new Error("Connect your Google account in FlowBot Integrations first.");
+  if (!rows.length) {
+    // Tagged, because an owner who never connected Google is not a failed operation a
+    // customer should ever hear about -- the planner is told to reach for a sheet on any
+    // order or booking fact, so without the tag every such turn told the customer to go
+    // and fix the shop's integrations.
+    const notConnected = new Error("Connect your Google account in FlowBot Integrations first.");
+    notConnected.code = "SHEETS_NOT_CONNECTED";
+    throw notConnected;
+  }
   const refreshToken = decrypt(rows[0].refresh_token_enc, cfg.key);
   const response = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: cfg.clientId, client_secret: cfg.clientSecret, refresh_token: refreshToken, grant_type: "refresh_token" }) });
