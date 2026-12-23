@@ -3416,24 +3416,24 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                     });
                     if (created?.status === "created") {
                       bookingActionSucceeded = true;
-                      customerReply = created.message || "Your appointment is confirmed.";
+                      customerReply = created.message || ("Your appointment is confirmed" + slotInWords(envelope.bookingAction) + ".");
                     } else if (created?.status === "slot_full") {
                       customerReply = "That time was just taken. Please choose another date or time.";
                     } else {
                       customerReply = "I checked the time, but couldn't complete the booking. Staff verification is needed.";
                     }
                   } else {
-                    customerReply = bookingResult.message || "That slot is available.";
+                    customerReply = bookingResult.message || ("That slot is free" + slotInWords(envelope.bookingAction) + ". Shall I book it?");
                   }
                 } else if (bookingResult?.status === "created") {
                   bookingActionSucceeded = true;
-                  customerReply = bookingResult.message || "Your booking is confirmed.";
+                  customerReply = bookingResult.message || ("Your booking is confirmed" + slotInWords(envelope.bookingAction) + ".");
                 } else if (bookingResult?.status === "cancelled") {
                   customerReply = bookingResult.message || "Your booking has been cancelled.";
                 } else if (bookingResult?.status === "rescheduled") {
-                  customerReply = bookingResult.message || "Your booking has been rescheduled.";
+                  customerReply = bookingResult.message || ("Your booking has been moved" + slotInWords(envelope.bookingAction) + ".");
                 } else if (bookingResult?.status === "slot_full") {
-                  customerReply = "That slot is already full. Please choose another date or time.";
+                  customerReply = "Sorry, that slot has already been taken" + slotInWords(envelope.bookingAction) + ". Could you choose another date or time?";
                 } else if (bookingResult?.status === "not_found") {
                   customerReply = "I couldn't find a matching active booking. Please check the booking date and details, then try again.";
                 } else if (bookingResult?.status === "refused") {
@@ -3540,6 +3540,26 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
 // original pattern swallowed the filler word but not the space after it and missed
 // those phrasings — left exactly as it was for the blocks that shipped with it, so
 // a live AI Employee keeps booking on the same sentences it always did.
+/**
+ * The slot in words, for the sentences the engine writes itself.
+ *
+ * Those sentences replace whatever the employee was about to say, because only the
+ * engine knows whether the diary actually accepted anything. That is worth keeping --
+ * but "Your booking is confirmed." on its own reads like a receipt printer, and it
+ * drops the one detail the customer wants read back to them. The engine has the date
+ * and the time; it may as well say them.
+ */
+function slotInWords(action) {
+  const date = String(action?.date || "").trim(), time = String(action?.time || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+  let day;
+  try {
+    day = new Date(date + "T00:00:00Z").toLocaleDateString("en-GB",
+      { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  } catch { return ""; }
+  return " for " + day + (time ? " at " + time : "");
+}
+
 /** What to say when the diary refuses a slot, in the customer's terms. */
 function bookingRefusal(result) {
   const open = String(result?.open || ""), close = String(result?.close || "");
