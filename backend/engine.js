@@ -3026,6 +3026,10 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
             hasRecordId: Boolean(envelope?.dataAction?.recordId),
             memoryDelta: Array.isArray(envelope?.memoryDelta) ? envelope.memoryDelta.length : 0,
             sheetsAction: envelope?.googleSheetsAction ? "set" : "null",
+            salesAdd: Array.isArray(envelope?.salesAction?.add) ? envelope.salesAction.add.length : -1,
+            salesRemove: Array.isArray(envelope?.salesAction?.remove) ? envelope.salesAction.remove.length : -1,
+            salesAction: envelope?.salesAction ? "set" : "null",
+            replyChars: typeof envelope?.reply === "string" ? envelope.reply.length : -1,
           });
           if (envelope && typeof envelope.reply === "string") {
             let sheetBookingOwnsBooking = false;
