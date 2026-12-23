@@ -289,9 +289,16 @@ function normalizeForMatch(value) {
 function formatCart(cart, { checkingOut = false, checkoutMessage = "", maxChars = 1400 } = {}) {
   const lines = (Array.isArray(cart) ? cart : []).filter((item) => item && item.name);
   if (!lines.length) {
+    // An empty cart has to be stated, not left unsaid. Saying nothing reads as "no
+    // information about the cart", and the employee then fills the gap from memory --
+    // which, for a returning customer, still describes last week's order. It replies
+    // "you already have that one" to someone whose cart is empty, adds nothing, and
+    // every item they ask for afterwards is lost the same way.
     return checkingOut
-      ? "THEIR CART IS EMPTY. Say so plainly and offer to help them pick something."
-      : "";
+      ? "THEY WANT TO CHECK OUT BUT THEIR CART IS EMPTY. Say so plainly and offer to help them pick something."
+      : "THEIR CART IS EMPTY RIGHT NOW. Anything remembered from an earlier conversation is "
+        + "a past order, not this cart. To put something in it you must use salesAction.add; "
+        + "saying it is added does not add it.";
   }
   const currency = lines[0].currency || "₹";
   const total = lines.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0);

@@ -187,3 +187,13 @@ test("checking out still carries the total and the owner's next-step wording",()
   assert.match(out, /Total: ₹5000\.00/);
   assert.match(out, /The bakery will call to confirm\./);
 });
+
+test("an empty cart says so, instead of saying nothing at all",()=>{
+  const { formatCart } = require("../ai-sales");
+  // Silence used to mean the employee had no stated cart, so it described one from
+  // memory — last week's order — and then added nothing the customer asked for.
+  const idle = formatCart([]);
+  assert.match(idle, /CART IS EMPTY/);
+  assert.match(idle, /salesAction\.add/);
+  assert.match(formatCart([], { checkingOut: true }), /CART IS EMPTY/);
+});
