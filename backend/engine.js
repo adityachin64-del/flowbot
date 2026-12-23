@@ -2950,6 +2950,10 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
         "When calling the booking tool, always set timezone to this exact business IANA timezone: " + businessTimezone + ".\n" +
         "Use this built-in clock for date arithmetic and timezone conversion.\n" +
         "BOOKING POLICY: the PDF/owner instructions decide whether scheduler or human approval is required. If no such requirement is stated, directly confirm the customer's clear appointment/meeting request; do not use the scheduler just because it is enabled.\n" +
+        "BOOKING TOOL SHAPE: bookingAction is null, or "
+        + '{action:"availability"|"create"|"cancel"|"reschedule", date:"YYYY-MM-DD", time:"HH:MM" (24-hour), '
+        + 'customerName, customerPhone, notes, and for reschedule currentDate:"YYYY-MM-DD" and currentTime:"HH:MM" naming the booking being moved}. '
+        + "Both formats are exact. Resolve what the customer actually said -- \"this Friday\", \"28 December\", \"3pm\" -- into those two formats yourself, using the clock above. Any other spelling is rejected by the diary, and the customer is then told their date was not understood although they said it plainly.\n" +
         "This is FlowBot's built-in booking store, not Google Calendar or an external calendar. Never claim external availability."
       };
     }
