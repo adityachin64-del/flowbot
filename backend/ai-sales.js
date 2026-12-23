@@ -286,7 +286,7 @@ function normalizeForMatch(value) {
  * this the two drift apart — a customer was told both shirts were in their bag when
  * only one ever made it there.
  */
-function formatCart(cart, { checkingOut = false, checkoutMessage = "", maxChars = 500 } = {}) {
+function formatCart(cart, { checkingOut = false, checkoutMessage = "", maxChars = 1400 } = {}) {
   const lines = (Array.isArray(cart) ? cart : []).filter((item) => item && item.name);
   if (!lines.length) {
     return checkingOut
@@ -295,16 +295,30 @@ function formatCart(cart, { checkingOut = false, checkoutMessage = "", maxChars 
   }
   const currency = lines[0].currency || "₹";
   const total = lines.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0);
-  const body = lines.slice(0, 20).map((item) =>
+  const body = lines.map((item) =>
     `- ${item.quantity || 1} × ${clip(item.name, 48)} · ${item.currency || currency}${Number(item.price) || 0}`);
   const head = checkingOut
     ? "THEY WANT TO CHECK OUT. This is their cart — confirm the order with exactly this total:"
     : "THEIR CART RIGHT NOW (read it from here; never state a cart from memory):";
-  const out = [head, ...body, `Total: ${currency}${total.toFixed(2)}`];
-  if (checkingOut && String(checkoutMessage || "").trim()) {
-    out.push(`What happens next, in your own words: ${clip(checkoutMessage, 160)}`);
+  const totalLine = `Total: ${currency}${total.toFixed(2)}`;
+  const tail = checkingOut && String(checkoutMessage || "").trim()
+    ? [`What happens next, in your own words: ${clip(checkoutMessage, 160)}`] : [];
+
+  // The cart is the one thing in this prompt the employee is forbidden to recall from
+  // memory, so whatever is cut here it simply does not know. A flat slice of the joined
+  // text used to cut the newest lines off a long cart and then eat the total itself --
+  // at ten items the model was being told to confirm "exactly this total" with the
+  // number missing. Lines go before the total does, and never silently.
+  const fixed = [head, totalLine, ...tail].join("\n").length + 1;
+  const room = Math.max(0, maxChars - fixed);
+  const kept = [];
+  let used = 0, dropped = 0;
+  for (const line of body) {
+    if (used + line.length + 1 <= room) { kept.push(line); used += line.length + 1; }
+    else dropped++;
   }
-  return out.join("\n").slice(0, maxChars);
+  if (dropped) kept.push(`- …and ${dropped} more item${dropped === 1 ? "" : "s"} in the cart — ask before listing them.`);
+  return [head, ...kept, totalLine, ...tail].join("\n");
 }
 
 

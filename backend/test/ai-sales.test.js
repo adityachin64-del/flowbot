@@ -157,3 +157,33 @@ test("the sample spans every catalogue block, not just the first", () => {
   }
   assert.match(context, /…and \d+ more/);
 });
+
+test("a long cart keeps its total, and never loses a line in silence",()=>{
+  const { formatCart } = require("../ai-sales");
+  const cart = (n) => Array.from({ length: n }, (_, i) =>
+    ({ name: "Belgian Chocolate Truffle " + (i + 1), price: 1250, currency: "₹", quantity: 1 }));
+
+  // Ten items used to be the point where a flat slice ate the total itself, while the
+  // checkout header was telling the employee to confirm "exactly this total".
+  for (const n of [1, 9, 10, 20, 30]) {
+    const out = formatCart(cart(n));
+    assert.match(out, /Total: ₹[\d.]+/, `${n} items lost the total`);
+    assert.equal((out.match(/^- \d+ × Belgian/gm) || []).length, n, `${n} items were not all listed`);
+  }
+
+  // Past what fits, lines go — but the employee is told some are missing rather than
+  // being handed a short cart it is forbidden to question.
+  const long = formatCart(cart(60));
+  assert.match(long, /Total: ₹75000\.00/);          // the total counts every line, not the shown ones
+  assert.match(long, /and \d+ more items in the cart/);
+});
+
+test("checking out still carries the total and the owner's next-step wording",()=>{
+  const { formatCart } = require("../ai-sales");
+  const out = formatCart(
+    Array.from({ length: 25 }, (_, i) => ({ name: "Item " + i, price: 100, currency: "₹", quantity: 2 })),
+    { checkingOut: true, checkoutMessage: "The bakery will call to confirm." });
+  assert.match(out, /THEY WANT TO CHECK OUT/);
+  assert.match(out, /Total: ₹5000\.00/);
+  assert.match(out, /The bakery will call to confirm\./);
+});
