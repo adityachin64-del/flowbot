@@ -2949,7 +2949,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
         "Interpret every appointment date/time, availability check, booking, cancellation and reschedule in the BUSINESS timezone above. Never use the customer's device, profile, remembered or inferred timezone for business scheduling.\n" +
         "When calling the booking tool, always set timezone to this exact business IANA timezone: " + businessTimezone + ".\n" +
         "Use this built-in clock for date arithmetic and timezone conversion.\n" +
-        "BOOKING POLICY: the PDF/owner instructions decide whether scheduler or human approval is required. If no such requirement is stated, directly confirm the customer's clear appointment/meeting request; do not use the scheduler just because it is enabled.\n" +
+        "BOOKING POLICY: this block IS the diary, so the diary is not optional. Every appointment you agree to, move or cancel goes through bookingAction, and you confirm nothing until the tool has come back and accepted it. Saying an appointment is booked without that is telling the customer about an appointment that does not exist, and it is also what lets two customers be given the same slot. Check availability before you offer a time.\n" +
         "BOOKING TOOL SHAPE: bookingAction is null, or "
         + '{action:"availability"|"create"|"cancel"|"reschedule", date:"YYYY-MM-DD", time:"HH:MM" (24-hour), '
         + 'customerName, customerPhone, notes, and for reschedule currentDate:"YYYY-MM-DD" and currentTime:"HH:MM" naming the booking being moved}. '
