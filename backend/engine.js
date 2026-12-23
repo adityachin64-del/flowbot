@@ -3434,6 +3434,8 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                 } else if (bookingResult?.status === "rescheduled") {
                   bookingActionSucceeded = true;
                   customerReply = bookingResult.message || ("Your booking has been moved" + slotInWords(envelope.bookingAction) + ".");
+                } else if (bookingResult?.status === "slot_mine") {
+                  customerReply = "You already have that slot" + slotInWords(envelope.bookingAction) + ".";
                 } else if (bookingResult?.status === "slot_full") {
                   customerReply = "Sorry, that slot has already been taken" + slotInWords(envelope.bookingAction) + ". Could you choose another date or time?";
                 } else if (bookingResult?.status === "not_found") {

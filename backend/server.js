@@ -666,10 +666,14 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     const { date, time, timezone, slotKey } = slot;
     const contact = String(from || key);
     if (action.action === "availability") {
+      // Whose booking it is decides what the customer should be told. "That slot is
+      // taken" is true either way, but said to the person who booked it, it reads as
+      // their appointment having vanished.
       const found = await store.pool.query(
-        "SELECT id FROM ai_employee_bookings WHERE bot_id=$1 AND node_id=$2 AND slot_key=$3 AND status='confirmed' LIMIT 1",
+        "SELECT id, contact FROM ai_employee_bookings WHERE bot_id=$1 AND node_id=$2 AND slot_key=$3 AND status='confirmed' LIMIT 1",
         [flow.id, nodeId, slotKey]);
-      return found.rows.length ? { status: "slot_full" } : { status: "available" };
+      if (!found.rows.length) return { status: "available" };
+      return found.rows[0].contact === contact ? { status: "slot_mine" } : { status: "slot_full" };
     }
     if (action.action === "create") {
       const id = require("crypto").randomUUID();
