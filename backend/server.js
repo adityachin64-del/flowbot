@@ -639,7 +639,13 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
         combined.push(
           "NO VERIFIED ANSWER EXISTS for this question, and it has just been escalated to the business owner. " +
           "Tell the customer plainly that you are checking this with the team and will reply here shortly. " +
-          "Never invent prices, availability, policies or timings to fill the gap."
+          "Never invent prices, availability, policies or timings to fill the gap. " +
+          // An escalation is a missing answer, not a missing customer. The very message that
+          // triggers one usually carries the durable facts too -- the package they settled on,
+          // the branch they use -- and this instruction used to take the whole turn with it, so
+          // Pro forgot what Sales remembered and the customer had to say it all again next time.
+          "This does not excuse the rest of this turn: record everything the customer has just told you " +
+          "about themselves and their choices in memoryDelta and dataAction, exactly as on any other turn."
         );
       }
     }

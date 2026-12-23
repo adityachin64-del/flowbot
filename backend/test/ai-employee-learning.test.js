@@ -95,3 +95,18 @@ test("the queue asks whether an answer was found, not whether context was assemb
   assert.ok(answers,"answerItems is no longer a single filtered list");
   assert.equal(/botStructureJson/.test(answers[1]),false,"canvas JSON counts as an answer again");
 });
+
+test("escalating a question does not excuse forgetting the customer",()=>{
+  // The message that triggers an escalation normally carries durable facts as well --
+  // the package they settled on, the branch they use. The escalation instruction used
+  // to take the whole turn, so a Pro block recorded one memoryDelta event where Sales
+  // recorded three, and the customer had to repeat themselves in the next conversation.
+  const fs=require("node:fs"),path=require("node:path");
+  const source=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
+  const escalation=/NO VERIFIED ANSWER EXISTS[\s\S]{0,1400}?\n\s*\);/.exec(source);
+  assert.ok(escalation,"the escalation instruction is no longer recognisable");
+  assert.ok(/memoryDelta/.test(escalation[0]),
+    "the escalation instruction no longer tells the planner to keep recording the customer");
+  assert.ok(/dataAction/.test(escalation[0]),
+    "the escalation instruction no longer tells the planner to keep capturing owner data");
+});
