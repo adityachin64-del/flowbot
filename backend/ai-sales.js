@@ -337,7 +337,12 @@ const SALES_ACTION_RULES =
   + 'remove: [product names], checkout: true}. Use exact names from your catalogue — anything '
   + 'else is dropped. show sends their photographs and an add button, so name products there '
   + 'instead of listing them in reply. add when they say to add one; remove when they drop it; '
-  + 'checkout only when they are ready to order, and never state a total yourself.';
+  + 'checkout only when they are ready to order, and never state a total yourself. '
+  + 'The cart only changes through salesAction. Writing "added" in your reply adds nothing: '
+  + 'the customer is then told an item is in a cart that does not contain it, and it is still '
+  + 'missing when they check out. Every single time they ask for something, that turn carries '
+  + 'an add — including the fifth and the tenth, and including when you have added things for '
+  + 'them already in this same conversation.';
 
 /** The catalogue entry a name refers to, or null. Prices only ever come from here. */
 function resolveProduct(nodes, name) {
