@@ -28,6 +28,30 @@ const pages = {
 </ul>
 <h2>How we use information</h2><p>We use information to create and authenticate accounts, operate and save bot workspaces, deliver requested integrations, display inbox and analytics features, provide support, troubleshoot errors, prevent abuse and maintain platform security.</p>
 <h2>Third-party services</h2><p>When you connect a provider, information may be exchanged with that provider to perform the integration you requested. Providers process information under their own terms and privacy policies. FlowBot does not control their privacy practices.</p>
+<h2>Google user data and Limited Use</h2>
+<p>FlowBot's use and transfer of information received from Google APIs adheres to the
+<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+including the Limited Use requirements. The use of raw or derived user data received from Workspace APIs
+will adhere to the Google User Data Policy, including the Limited Use requirements.</p>
+<p>When you connect a Google account, FlowBot requests the
+<code>spreadsheets</code>, <code>drive.metadata.readonly</code> and <code>userinfo.email</code> scopes.
+Spreadsheet access lets your bot read and write the register you point it at — checking a booking date,
+appending an order, updating a row. Drive metadata access is used only to locate the spreadsheets you
+have given your bot, and never to read the contents of any other file. The email scope identifies which
+Google account is connected so you can see it in your dashboard.</p>
+<p>To decide what belongs in your spreadsheet, FlowBot sends the relevant worksheet names, column
+headers, matching rows and the customer's message to a third-party AI provider for inference:
+<strong>Sarvam AI</strong> (models glm5.3-flash and sarvam-105b) and <strong>Groq</strong>
+(model openai/gpt-oss-120b). These providers return a decision and FlowBot carries it out.
+<strong>Google user data is never used, transferred or sold to create, train, fine-tune or improve any
+foundational or generalised machine learning or artificial intelligence model</strong>, whether ours or a
+third party's, and is not used for advertising. It is processed only to deliver the feature you asked for,
+in the moment you asked for it.</p>
+<p>FlowBot's in-app builder assistant uses Anthropic's Claude. It operates on your flow structure only and
+never receives Google user data.</p>
+<p>You can disconnect your Google account at any time from Integrations inside FlowBot, which deletes the
+stored refresh token, or revoke access from your
+<a href="https://myaccount.google.com/permissions">Google Account permissions page</a>.</p>
 <h2>Storage and security</h2><p>FlowBot uses server-side databases and hosting infrastructure. We apply reasonable safeguards, including password hashing and authenticated sessions. No internet transmission or storage system can be guaranteed completely secure. Keep credentials and integration secrets confidential.</p>
 <h2>Retention</h2><p>If you request account deletion from Settings, your account is deactivated immediately and your bots, flows and chat history become inaccessible. We keep the account and associated data during a 30-day recovery period. Logging in during that period restores the account and cancels the deletion request. After the recovery period, we permanently delete the account and associated data, except information we must retain for legal, security or fraud-prevention purposes.</p>
 <h2>Your choices and deletion requests</h2><p>You can schedule account deletion in Settings inside FlowBot. The account is deactivated immediately and enters a 30-day recovery period; logging in again within that period restores the account and cancels deletion. After 30 days, account data, workspace flows and associated chat history are permanently deleted, subject to legally required retention. You may also email <a href="mailto:adityachin64@gmail.com">adityachin64@gmail.com</a> from your account email for help with a deletion request. For information collected by a bot you use, contact the business operating that bot. See <a href="/data-deletion">Data Deletion Instructions</a>.</p>
