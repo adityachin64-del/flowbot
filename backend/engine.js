@@ -3429,8 +3429,10 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                   bookingActionSucceeded = true;
                   customerReply = bookingResult.message || ("Your booking is confirmed" + slotInWords(envelope.bookingAction) + ".");
                 } else if (bookingResult?.status === "cancelled") {
+                  bookingActionSucceeded = true;
                   customerReply = bookingResult.message || "Your booking has been cancelled.";
                 } else if (bookingResult?.status === "rescheduled") {
+                  bookingActionSucceeded = true;
                   customerReply = bookingResult.message || ("Your booking has been moved" + slotInWords(envelope.bookingAction) + ".");
                 } else if (bookingResult?.status === "slot_full") {
                   customerReply = "Sorry, that slot has already been taken" + slotInWords(envelope.bookingAction) + ". Could you choose another date or time?";
@@ -3453,7 +3455,14 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
             // require a scheduler or human approval. Scheduler-backed actions above still
             // replace the reply with a failure message if a required action fails.
             if (!dryRun && Array.isArray(envelope.memoryDelta) && hooks?.saveAiEmployeeConversationMemory) {
-              try { await hooks.saveAiEmployeeConversationMemory(cur.id, envelope.memoryDelta); }
+              // bookingActionSucceeded has been tracked here all along and never read.
+              // It answers the one question this save needs: did the diary accept it?
+              // Without asking, a refused slot is remembered as confirmed and the
+              // employee spends every later turn believing its own note.
+              const delta = envelope.bookingAction && !bookingActionSucceeded
+                ? require("./ai-employee-memory").downgradeUnbookedConfirmations(envelope.memoryDelta)
+                : envelope.memoryDelta;
+              try { await hooks.saveAiEmployeeConversationMemory(cur.id, delta); }
               catch (error) { logAiDiagnostic("AI_EMPLOYEE_CONVERSATION_MEMORY_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0,40) }); }
             }
             if (cur.type === "ai_sales_employee" && envelope.salesAction) {
