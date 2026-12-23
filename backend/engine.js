@@ -3459,7 +3459,13 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
               // It answers the one question this save needs: did the diary accept it?
               // Without asking, a refused slot is remembered as confirmed and the
               // employee spends every later turn believing its own note.
-              const delta = envelope.bookingAction && !bookingActionSucceeded
+              // Only a turn that tried to put something IN the diary can leave behind a
+              // false confirmation. An availability check claims nothing, and returns
+              // slot_full whenever the customer asks about their own booking — guarding
+              // on that downgraded appointments that were genuinely confirmed.
+              const attemptedToConfirm = ["create", "reschedule"]
+                .includes(String(envelope.bookingAction?.action || "").toLowerCase());
+              const delta = attemptedToConfirm && !bookingActionSucceeded
                 ? require("./ai-employee-memory").downgradeUnbookedConfirmations(envelope.memoryDelta)
                 : envelope.memoryDelta;
               try { await hooks.saveAiEmployeeConversationMemory(cur.id, delta); }
