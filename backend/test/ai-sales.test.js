@@ -197,3 +197,28 @@ test("an empty cart says so, instead of saying nothing at all",()=>{
   assert.match(idle, /salesAction\.add/);
   assert.match(formatCart([], { checkingOut: true }), /CART IS EMPTY/);
 });
+
+test("the engine can add what the customer asked for when the tool stays silent",()=>{
+  const { addsCustomerAskedFor } = require("../ai-sales");
+  const nodes = [{ id: "cat", type: "store_catalog", config: { currency: "₹", products: [
+    { name: "Pistachio Baklava Box (9)", price: 680 },
+    { name: "Lemon Tart", price: 540 },
+    { name: "Butter Croissants (4)", price: 320 },
+  ] } }];
+
+  // How the shop writes a name and how a customer says it are not the same thing.
+  assert.deepEqual(addsCustomerAskedFor(nodes, "Add Pistachio Baklava Box.").map(p => p.name),
+    ["Pistachio Baklava Box (9)"]);
+  assert.deepEqual(addsCustomerAskedFor(nodes, "I'll take the lemon tart").map(p => p.name), ["Lemon Tart"]);
+
+  // Asking about something is not asking for it.
+  assert.deepEqual(addsCustomerAskedFor(nodes, "Do you have a lemon tart?"), []);
+  assert.deepEqual(addsCustomerAskedFor(nodes, "What are your opening hours?"), []);
+
+  // Whatever the tool already handled this turn is left alone — this can never double-add.
+  const tart = addsCustomerAskedFor(nodes, "Add Lemon Tart.")[0];
+  assert.deepEqual(addsCustomerAskedFor(nodes, "Add Lemon Tart.", { already: [tart.key] }), []);
+
+  // A product that is not in the catalogue is not invented.
+  assert.deepEqual(addsCustomerAskedFor(nodes, "Add a chocolate fountain"), []);
+});

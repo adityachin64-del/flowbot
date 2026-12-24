@@ -3482,9 +3482,23 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
               try { await hooks.saveAiEmployeeConversationMemory(cur.id, delta); }
               catch (error) { logAiDiagnostic("AI_EMPLOYEE_CONVERSATION_MEMORY_SAVE_FAILED", { errorCode: String(error?.code || "DB_WRITE_FAILED").slice(0,40) }); }
             }
-            if (cur.type === "ai_sales_employee" && envelope.salesAction) {
+            if (cur.type === "ai_sales_employee") {
               const sales = require("./ai-sales");
-              const done = sales.applySalesAction(flow.nodes || [], readEmployeeCart(session), envelope.salesAction);
+              const done = sales.applySalesAction(flow.nodes || [], readEmployeeCart(session), envelope.salesAction || null);
+
+              // The tool owns the cart and usually fills it. Across a longer conversation
+              // it stops emitting the action while the reply still says "Added, Lemon
+              // Tart", and the customer reaches checkout without it — ten asks, one item.
+              // Anything the tool already added this turn is excluded, so this cannot
+              // double-add; it only covers what the customer plainly asked for and the
+              // tool stayed silent about.
+              const alreadyAdded = done.cart.map((item) => item.key);
+              const missed = sales.addsCustomerAskedFor(flow.nodes || [], employeeText || t || "", {
+                already: readEmployeeCart(session).map((item) => item.key).concat(alreadyAdded),
+              });
+              for (const product of missed) done.cart.push({ ...product, quantity: 1 });
+              if (missed.length) logAiDiagnostic("AI_SALES_ADD_RECOVERED", { count: missed.length });
+
               session.aiEmployeeCart = done.cart;
               // Cards for exactly what it chose to show, in the order it chose.
               if (done.show.length) session.salesActionShow = done.show;

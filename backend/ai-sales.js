@@ -422,6 +422,49 @@ function applySalesAction(nodes, cart, action, { maxShow = 20 } = {}) {
   return result;
 }
 
+/**
+ * The catalogue products a customer plainly asked to add, for when the tool did not.
+ *
+ * salesAction is meant to own the cart, and usually does. But across a long conversation
+ * the planner drops the action while still writing "Added, Lemon Tart" into the reply,
+ * and the customer ends up at checkout without it. The engine can read "add the lemon
+ * tart" against the catalogue perfectly well, so when the tool says nothing about a
+ * product the customer named, the engine says it instead.
+ *
+ * Deliberately narrow: an explicit add phrasing, and a product named well enough for
+ * mentions() to match it. Anything already added by the tool this turn is skipped, so
+ * this can never double-add.
+ */
+const ASKED_TO_ADD = /\b(add|take|buy|order|put|include|i'?ll have|i'?ll take|give me)\b/i;
+function addsCustomerAskedFor(nodes, text, { already = [] } = {}) {
+  const said = String(text || "");
+  if (!ASKED_TO_ADD.test(said)) return [];
+  const skip = new Set(already);
+  const seen = new Set();
+  const found = [];
+  for (const node of Array.isArray(nodes) ? nodes : []) {
+    if (node?.type !== "store_catalog") continue;
+    for (const product of node?.config?.products || []) {
+      const name = String(product?.name || "").trim();
+      if (name) found.push(name);
+    }
+  }
+  // Longest name first, so "Butter Croissants (4)" wins over a shorter overlapping name.
+  // A pack size in brackets is how the shop writes the name, not how a customer says
+  // it: "Pistachio Baklava Box (9)" is asked for as "the pistachio baklava box".
+  const asksFor = (name) => mentions(said, name)
+    || mentions(said, name.replace(/\s*\([^)]*\)\s*/g, " ").trim());
+  return found.sort((a, b) => b.length - a.length)
+    .filter(asksFor)
+    .map((name) => resolveProduct(nodes, name))
+    .filter((product) => {
+      if (!product || product.price == null) return false;
+      if (skip.has(product.key) || seen.has(product.key)) return false;
+      seen.add(product.key);
+      return true;
+    });
+}
+
 /** An order, as a flat record the owner can read in the Data tab. */
 function orderRecord(cart) {
   const lines = (Array.isArray(cart) ? cart : []).filter((item) => item && item.name);
@@ -489,5 +532,5 @@ function buildSalesContext(nodes, { maxChars = 2000, query = "" } = {}) {
   return parts.filter(Boolean).join("\n\n").slice(0, maxChars);
 }
 
-module.exports = { SALES_PLAYBOOK, SALES_IMAGE_TASK, formatCatalog, searchCatalog, productImages, mentions, formatCart, stripImageLinks, buildSalesContext,
+module.exports = { SALES_PLAYBOOK, addsCustomerAskedFor, SALES_IMAGE_TASK, formatCatalog, searchCatalog, productImages, mentions, formatCart, stripImageLinks, buildSalesContext,
   SALES_ACTION_RULES, resolveProduct, applySalesAction, orderRecord };
