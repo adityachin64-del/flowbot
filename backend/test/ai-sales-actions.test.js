@@ -197,3 +197,63 @@ test("a tapped button is still the engine's to read", async () => {
   assert.equal(session.aiEmployeeCart[0].name, "Quilted Gilet — Olive");
   assert.equal(session.aiEmployeeCart[0].quantity, 1);
 });
+
+/** One turn where the model answers with whatever `content` says, envelope or not. */
+async function rawTurn(session, text, content, { status = 200 } = {}) {
+  const realFetch = global.fetch;
+  const realKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = "test-key";
+  const bodies = [];
+  global.fetch = async (url, options) => {
+    bodies.push(JSON.parse(options.body));
+    const failFirst = status !== 200 && bodies.length === 1;
+    return {
+      ok: !failFirst,
+      status: failFirst ? status : 200,
+      text: async () => "rejected",
+      json: async () => ({ choices: [{ message: { content } }] }),
+    };
+  };
+  try {
+    const replies = await handleMessage(flow(), text, session, null, false, hooksWith([]));
+    return { replies, bodies };
+  } finally {
+    global.fetch = realFetch;
+    if (realKey === undefined) delete process.env.SARVAM_API_KEY; else process.env.SARVAM_API_KEY = realKey;
+  }
+}
+
+// Several turns into a conversation the model stopped returning the envelope and
+// answered in prose. Prose parses as nothing, so the cart, the capture and the
+// memory behind the reply were all dropped — while the reply itself still read
+// "added, it is in your cart". Asking the decoder for JSON is what prevents it.
+test("a selling turn asks the decoder for valid JSON, not just the prompt", async () => {
+  const session = { state: "sales", vars: {} };
+  const { bodies } = await rawTurn(session, "Add the Tartan Wool Scarf — Red.",
+    JSON.stringify({ reply: "Added.", salesAction: { add: [{ name: "Tartan Wool Scarf — Red", quantity: 1 }] } }));
+  assert.equal(bodies[0].response_format?.type, "json_object");
+});
+
+test("a turn that comes back as prose still adds what the customer asked for", async () => {
+  const session = { state: "sales", vars: {} };
+  await turn(session, "Add the Fair Isle Crew Sweater.",
+    { reply: "Added.", salesAction: { add: [{ name: "Fair Isle Crew Sweater", quantity: 1 }] } });
+  assert.equal(session.aiEmployeeCart.length, 1);
+
+  // the model drops the envelope mid-conversation and answers like a person
+  await rawTurn(session, "Add the Tartan Wool Scarf — Red.",
+    "Added, the Tartan Wool Scarf is in your cart with the sweater. Ready to check out?");
+  assert.deepEqual(session.aiEmployeeCart.map((item) => item.name).sort(),
+    ["Fair Isle Crew Sweater", "Tartan Wool Scarf — Red"]);
+});
+
+test("a provider that refuses response_format still answers the customer", async () => {
+  const session = { state: "sales", vars: {} };
+  const { replies, bodies } = await rawTurn(session, "Add the Quilted Gilet — Olive.",
+    JSON.stringify({ reply: "Added the gilet.", salesAction: { add: [{ name: "Quilted Gilet — Olive", quantity: 1 }] } }),
+    { status: 400 });
+  assert.equal(bodies.length, 2, "retried once");
+  assert.equal(bodies[1].response_format, undefined, "retry drops the enforcement");
+  assert.ok(replies.some((reply) => /gilet/i.test(reply)), `answered: ${JSON.stringify(replies)}`);
+  assert.equal(session.aiEmployeeCart.length, 1);
+});

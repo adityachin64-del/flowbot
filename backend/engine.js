@@ -412,6 +412,14 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
         type: "json_schema",
         json_schema: { name: requestOptions.responseSchemaName || "response", strict: true, schema: requestOptions.responseSchema },
       },
+    } : requestOptions.responseJsonObject ? {
+      // Where the shape cannot be a strict schema — the owner's own capture fields
+      // are different for every business, so the payload is genuinely free-form —
+      // the decoder can still be held to valid JSON. That is the part that was
+      // failing: a few turns into a conversation the model abandoned the envelope
+      // and answered in prose, which parses as nothing, so every action behind the
+      // reply was dropped while the reply itself still read perfectly.
+      response_format: { type: "json_object" },
     } : {}),
     temperature: 0.6,
   };
@@ -452,6 +460,15 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
   const timer = setTimeout(() => ctrl.abort(), 50000);
   try {
     let res = await fetch(url, { method: "POST", headers, body: payload, signal: ctrl.signal });
+    // A provider that does not accept response_format rejects the whole request, which
+    // would take every AI reply down with it rather than just the enforcement. Asking
+    // for valid JSON is an improvement, never a dependency: if it is refused, the same
+    // turn goes out again without it and the prompt's own instruction carries the shape.
+    if (!res.ok && res.status >= 400 && res.status < 500 && body.response_format) {
+      logAiDiagnostic("AI_RESPONSE_FORMAT_REFUSED", { provider, httpStatus: res.status, format: String(body.response_format.type || "") });
+      const { response_format, ...plain } = body;
+      res = await fetch(url, { method: "POST", headers, body: JSON.stringify(plain), signal: ctrl.signal });
+    }
     if (!res.ok) {
       const errorCode = classifyAiHttpError(res.status, provider);
       logAiDiagnostic("AI_PROVIDER_REQUEST_FAILED", {
@@ -3030,7 +3047,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
     const r = dryRun ? { ok: true, text: "[dry-run: AI reply skipped]" } : await aiReply(
       employeeConfig, hist, employeeText, session.vars, hooks?.consumeAiQuota, employeeProvider,
       isAiEmployee(cur.type)
-        ? { historyMessages: 8, historyChars: 900, userChars: 2000, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 1200 : 1100, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 24000, enforceOutputLimit: true }
+        ? { historyMessages: 8, historyChars: 900, userChars: 2000, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 1200 : 1100, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 24000, enforceOutputLimit: true, responseJsonObject: Boolean(employeeMemory) }
         : {}
     );
     markTurn(session, r.ok ? "ai-ok" : "ai-failed");
@@ -3550,6 +3567,20 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
           }
         } catch {
           markTurn(session, "envelope-threw");
+          // Enforced JSON should stop this happening at all, but a turn that still
+          // comes back as prose carries a real instruction from the customer, and
+          // dropping it told them "added" while the cart stayed where it was. What
+          // they plainly asked for is recovered here; anything already in the cart
+          // is excluded, so this cannot double-add.
+          if (cur.type === "ai_sales_employee") {
+            const sales = require("./ai-sales");
+            const cart = readEmployeeCart(session);
+            const missed = sales.addsCustomerAskedFor(flow.nodes || [], t || "", {
+              already: cart.map((item) => item.key),
+            });
+            if (missed.length) session.aiEmployeeCart = [...cart, ...missed.map((product) => ({ ...product, quantity: 1 }))];
+            logAiDiagnostic("AI_SALES_ENVELOPE_LOST", { cartBefore: cart.length, recovered: missed.length });
+          }
           if (/^\s*\{/.test(String(r.text || "")) || /"memoryDelta"|"dataAction"|"reply"\s*:/.test(String(r.text || ""))) {
             customerReply = "I could not safely process that update. Could you confirm the details once more?";
             // The bare event name said only that something went wrong, which cost a
