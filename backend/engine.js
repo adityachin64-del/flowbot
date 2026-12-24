@@ -196,6 +196,9 @@ const canonicalSheetsAction = (name) => {
  * and on anything the model adds after it. Slicing from the first brace to the
  * last recovers all three, and costs nothing when the reply was already clean.
  */
+function markTurn(session, label) { // TEMPORARY: see the temporary commit on the selling-turn trace
+  if (session) session.__turnTrace = [...(session.__turnTrace || []).slice(-8), label];
+}
 function parseModelJson(text) {
   const cleaned = String(text || "").replace(/\x60\x60\x60json|\x60\x60\x60/gi, "").trim();
   try {
@@ -2796,6 +2799,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     if (Array.isArray(session.salesPhotoQueue) && session.salesPhotoQueue.length) {
       // Answering "yes, show me" costs nothing: the photographs are already chosen.
       if (wantsMorePhotos(t)) {
+        markTurn(session, "photo-early-return");
         pushSalesPhotos(out, session, session.salesPhotoQueue, sys, hooks?.simulator);
         return out;
       }
@@ -3029,11 +3033,14 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
         ? { historyMessages: 8, historyChars: 900, userChars: 2000, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 1200 : 1100, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 24000, enforceOutputLimit: true }
         : {}
     );
+    markTurn(session, r.ok ? "ai-ok" : "ai-failed");
     if (r.ok) {
       let customerReply = r.text;
+      markTurn(session, employeeMemory ? "envelope-path" : "plain-path");
       if (employeeMemory) {
         try {
           const envelope = parseModelJson(r.text);
+          markTurn(session, envelope && typeof envelope.reply === "string" ? "parsed" : "parsed-no-reply");
           // Shape only, never values: what the planner decided to do is the one thing
           // this path never recorded, so a turn that captured nothing was impossible to
           // tell apart from a turn that was never asked to. Customer text stays out.
@@ -3542,6 +3549,7 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
             }
           }
         } catch {
+          markTurn(session, "envelope-threw");
           if (/^\s*\{/.test(String(r.text || "")) || /"memoryDelta"|"dataAction"|"reply"\s*:/.test(String(r.text || ""))) {
             customerReply = "I could not safely process that update. Could you confirm the details once more?";
             // The bare event name said only that something went wrong, which cost a

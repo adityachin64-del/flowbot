@@ -140,8 +140,8 @@ nav.top a.cta{margin-left:10px;padding:10px 18px}
    paints -- a staff message arriving, the employee asking for the one detail it
    was not given, and the row landing in the register. CSS only, no script. */
 .hdemo{background:#fff;border:1px solid #d9e5dd;border-radius:14px;box-shadow:0 1px 2px rgba(11,40,24,.05),0 18px 44px -28px rgba(11,40,24,.45);overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.14fr)}
-.hdemo .chat{background:#e9e3d9;background-image:radial-gradient(rgba(11,40,24,.07) .7px,transparent .7px);background-size:14px 14px;padding:12px 11px;display:flex;flex-direction:column;gap:8px;min-height:352px;justify-content:flex-start}
-.hdemo .who{display:flex;align-items:center;gap:7px;font-size:11px;color:#3c5848;font-weight:700;margin-bottom:2px}
+.hdemo .chat{background:#e9e3d9;background-image:radial-gradient(rgba(11,40,24,.07) .7px,transparent .7px);background-size:14px 14px;padding:12px 11px;display:flex;flex-direction:column;gap:8px;min-height:352px;justify-content:flex-end}
+.hdemo .who{display:flex;align-items:center;gap:7px;font-size:11px;color:#3c5848;font-weight:700;margin:0 0 auto}
 .hdemo .who i{width:7px;height:7px;border-radius:50%;background:#1fa463;font-style:normal}
 .hdemo .m{max-width:93%;font-size:12.5px;line-height:1.5;padding:7px 10px;border-radius:9px;background:#fff;color:#17301f;box-shadow:0 1px 1px rgba(11,40,24,.1);opacity:0}
 .hdemo .m.out{align-self:flex-end;background:#d7f3c9;border-top-right-radius:2px}
