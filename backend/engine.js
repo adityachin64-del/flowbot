@@ -3497,6 +3497,14 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                 already: readEmployeeCart(session).map((item) => item.key).concat(alreadyAdded),
               });
               for (const product of missed) done.cart.push({ ...product, quantity: 1 });
+              // TEMPORARY: Vercel log retrieval samples, so the same trace goes in the
+              // session where it can be read back from the database with certainty.
+              session.__salesTrace = [...(session.__salesTrace || []).slice(-4), {
+                hadAction: Boolean(envelope.salesAction),
+                before: readEmployeeCart(session).length,
+                after: done.cart.length,
+                recovered: missed.length,
+              }];
               logAiDiagnostic("AI_SALES_TURN", {
                 hadAction: Boolean(envelope.salesAction),
                 cartBefore: readEmployeeCart(session).length,
