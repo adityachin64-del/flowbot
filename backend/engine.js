@@ -196,9 +196,6 @@ const canonicalSheetsAction = (name) => {
  * and on anything the model adds after it. Slicing from the first brace to the
  * last recovers all three, and costs nothing when the reply was already clean.
  */
-function markTurn(session, label) { // TEMPORARY: see the temporary commit on the selling-turn trace
-  if (session) session.__turnTrace = [...(session.__turnTrace || []).slice(-8), label];
-}
 function parseModelJson(text) {
   const cleaned = String(text || "").replace(/\x60\x60\x60json|\x60\x60\x60/gi, "").trim();
   try {
@@ -2816,7 +2813,6 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     if (Array.isArray(session.salesPhotoQueue) && session.salesPhotoQueue.length) {
       // Answering "yes, show me" costs nothing: the photographs are already chosen.
       if (wantsMorePhotos(t)) {
-        markTurn(session, "photo-early-return");
         pushSalesPhotos(out, session, session.salesPhotoQueue, sys, hooks?.simulator);
         return out;
       }
@@ -3050,14 +3046,11 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
         ? { historyMessages: 8, historyChars: 900, userChars: 2000, maxTokens: /\b(all|every|complete|full|entire|list|catalog|menu)\b/i.test(t) && /\b(treatment|treatments|service|services|procedure|procedures|offer|offers)\b/i.test(t) ? 1200 : 1100, retryMaxTokens: 1200, autoExpandOnLength: true, maxSystemChars: 24000, enforceOutputLimit: true, responseJsonObject: Boolean(employeeMemory) }
         : {}
     );
-    markTurn(session, r.ok ? "ai-ok" : "ai-failed");
     if (r.ok) {
       let customerReply = r.text;
-      markTurn(session, employeeMemory ? "envelope-path" : "plain-path");
       if (employeeMemory) {
         try {
           const envelope = parseModelJson(r.text);
-          markTurn(session, envelope && typeof envelope.reply === "string" ? "parsed" : "parsed-no-reply");
           // Shape only, never values: what the planner decided to do is the one thing
           // this path never recorded, so a turn that captured nothing was impossible to
           // tell apart from a turn that was never asked to. Customer text stays out.
@@ -3521,14 +3514,6 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                 already: readEmployeeCart(session).map((item) => item.key).concat(alreadyAdded),
               });
               for (const product of missed) done.cart.push({ ...product, quantity: 1 });
-              // TEMPORARY: Vercel log retrieval samples, so the same trace goes in the
-              // session where it can be read back from the database with certainty.
-              session.__salesTrace = [...(session.__salesTrace || []).slice(-4), {
-                hadAction: Boolean(envelope.salesAction),
-                before: readEmployeeCart(session).length,
-                after: done.cart.length,
-                recovered: missed.length,
-              }];
               logAiDiagnostic("AI_SALES_TURN", {
                 hadAction: Boolean(envelope.salesAction),
                 cartBefore: readEmployeeCart(session).length,
@@ -3566,7 +3551,6 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
             }
           }
         } catch {
-          markTurn(session, "envelope-threw");
           // Enforced JSON should stop this happening at all, but a turn that still
           // comes back as prose carries a real instruction from the customer, and
           // dropping it told them "added" while the cart stayed where it was. What
