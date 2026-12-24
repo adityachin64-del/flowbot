@@ -3497,7 +3497,13 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
                 already: readEmployeeCart(session).map((item) => item.key).concat(alreadyAdded),
               });
               for (const product of missed) done.cart.push({ ...product, quantity: 1 });
-              if (missed.length) logAiDiagnostic("AI_SALES_ADD_RECOVERED", { count: missed.length });
+              logAiDiagnostic("AI_SALES_TURN", {
+                hadAction: Boolean(envelope.salesAction),
+                cartBefore: readEmployeeCart(session).length,
+                cartAfter: done.cart.length,
+                recovered: missed.length,
+                textChars: String(employeeText || t || "").length,
+              });
 
               session.aiEmployeeCart = done.cart;
               // Cards for exactly what it chose to show, in the order it chose.
