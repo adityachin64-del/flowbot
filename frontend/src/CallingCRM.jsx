@@ -704,13 +704,24 @@ export default function CallingCRM() {
     } finally { setBusy(""); }
   };
 
-  // A phone pairs with a code rather than the owner's password: the agent holding
-  // the handset should never need the login to the whole workspace.
-  const pairPhone = async () => {
+  // One action does the whole join: start the app download, and mint the code the
+  // phone pairs with. A phone pairs with a code, never the owner's password — the
+  // agent holding the handset should not hold the login to the whole workspace.
+  const connectDevice = async () => {
     setBusy("pair");
     setError("");
     try {
-      setPairing(await api.callingCrmPairCode());
+      const code = await api.callingCrmPairCode();
+      setPairing(code);
+      // Kick the download off in the same click, so "connect" is one step from here.
+      // A link the browser follows, not a script-driven save — the viewer's browser
+      // handles the .apk the way it handles any download.
+      const a = document.createElement("a");
+      a.href = ANDROID_APK_URL;
+      a.setAttribute("download", "flowbot-calling.apk");
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     } catch (e) { setError(e.message); }
     finally { setBusy(""); }
   };
@@ -774,17 +785,26 @@ export default function CallingCRM() {
         </small>
       </div>
       <div className="fbc-phone-actions">
-        <a className="fbw-primary" href={ANDROID_APK_URL} target="_blank" rel="noreferrer">↓ Download the Android app</a>
-        <button className="fbw-secondary" disabled={busy === "pair"} onClick={pairPhone}>
-          {busy === "pair" ? "Making a code…" : "Pair a phone"}
+        <button className="fbw-primary" disabled={busy === "pair"} onClick={connectDevice}>
+          {busy === "pair" ? "Starting…" : "📱 Connect a device"}
         </button>
       </div>
       {pairing && <div className="fbc-pair">
-        <span className="fbc-pair-code">{pairing.code.replace(/(\d{3})(\d{3})/, "$1 $2")}</span>
-        <span>
-          Type this into the app on the phone. It works once and expires in {pairing.expiresInMinutes} minutes,
-          so nobody can reuse it off a sticky note.
-        </span>
+        <ol className="fbc-steps">
+          <li>
+            <b>The app is downloading.</b> If nothing started, <a href={ANDROID_APK_URL} download="flowbot-calling.apk">tap here</a>.
+            Open the downloaded file on the phone and allow “install unknown apps” when asked.
+          </li>
+          <li>
+            <b>Open the app and allow <u>Call logs</u> and <u>Phone</u> when it asks.</b> Android shows its own
+            permission box — call-log access is how the app can tell whether a call was answered; nothing is read until you allow it.
+          </li>
+          <li>
+            <b>Enter this code in the app:</b>
+            <span className="fbc-pair-code">{pairing.code.replace(/(\d{3})(\d{3})/, "$1 $2")}</span>
+            <span className="fbc-pair-note">Works once · expires in {pairing.expiresInMinutes} minutes · no password goes on the phone.</span>
+          </li>
+        </ol>
         <button className="fbw-secondary" onClick={() => setPairing(null)}>Done</button>
       </div>}
     </div>
@@ -1216,9 +1236,14 @@ const PAGE_CSS = `
 .fbc .fbc-phone-copy small{display:block;font-size:11px;color:#78877d;line-height:1.65;margin-top:5px}
 .fbc .fbc-phone-actions{display:flex;gap:8px;flex-wrap:wrap}
 .fbc .fbc-phone-actions a{text-decoration:none;display:inline-flex;align-items:center}
-.fbc .fbc-pair{flex-basis:100%;display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:4px;padding:13px 15px;border-radius:11px;background:#eef6f0;border:1px solid #dceade}
-.fbc .fbc-pair-code{font-size:27px;font-weight:850;letter-spacing:5px;color:#0b6e4a;font-variant-numeric:tabular-nums}
-.fbc .fbc-pair span:nth-child(2){flex:1 1 260px;font-size:11px;color:#3f6b52;line-height:1.6}
+.fbc .fbc-pair{flex-basis:100%;margin-top:4px;padding:15px 17px;border-radius:11px;background:#eef6f0;border:1px solid #dceade}
+.fbc .fbc-steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:11px}
+.fbc .fbc-steps li{font-size:11.5px;color:#3f6b52;line-height:1.6}
+.fbc .fbc-steps b{color:#1c4c34}
+.fbc .fbc-steps a{color:#0b6e4a;font-weight:700}
+.fbc .fbc-pair-code{display:inline-block;margin-left:8px;font-size:24px;font-weight:850;letter-spacing:5px;color:#0b6e4a;font-variant-numeric:tabular-nums;vertical-align:middle}
+.fbc .fbc-pair-note{display:block;margin-top:3px;font-size:10px;color:#6a8575}
+.fbc .fbc-pair>button{margin-top:13px}
 .fbc .fbc-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
 .fbc .fbc-form label{min-width:0}
 .fbc .fbc-form label>span{display:block;font-size:11px;font-weight:750;margin-bottom:6px}
