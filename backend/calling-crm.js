@@ -15,6 +15,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const metaApi = require("./meta");
+const plivo = require("./plivo-voice");
 const { readSheet } = require("./sheet-read");
 
 const MAX_IMPORT_ROWS = 20000;
@@ -29,6 +30,11 @@ const DEFAULT_TEMPLATE =
 // owner can also set by hand from the table.
 const CONTACT_STATUSES = ["new", "answered", "no_answer", "callback", "not_interested", "wrong_number", "won"];
 const CALL_OUTCOMES = ["answered", "no_answer", "cancelled"];
+// How the call is placed. "browser" hands the number to the machine's own dialler
+// with a tel: link — free, and on a phone that is a real cellular call. "plivo"
+// places it from the page over WebRTC, which costs per minute but reports back
+// whether the lead actually picked up.
+const DIALERS = ["browser", "plivo"];
 
 const id = () => crypto.randomUUID();
 const norm = (value, max = 300) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -204,6 +210,22 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
     `);
+    // Added after the first release, so an installed copy grows into them.
+    await store.pool.query(`
+      ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS dialer TEXT NOT NULL DEFAULT 'browser';
+      ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS plivo_auth_id TEXT NOT NULL DEFAULT '';
+      ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS plivo_auth_token TEXT NOT NULL DEFAULT '';
+      ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS plivo_app_id TEXT NOT NULL DEFAULT '';
+      ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS plivo_endpoint TEXT NOT NULL DEFAULT '';
+      ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS plivo_caller_id TEXT NOT NULL DEFAULT '';
+      ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS ring_seconds INTEGER NOT NULL DEFAULT 30;
+      -- Which dialler placed the attempt, and the unguessable token the provider's
+      -- public callbacks name it by.
+      ALTER TABLE calling_crm_calls ADD COLUMN IF NOT EXISTS dialer TEXT NOT NULL DEFAULT 'browser';
+      ALTER TABLE calling_crm_calls ADD COLUMN IF NOT EXISTS public_token TEXT;
+      ALTER TABLE calling_crm_calls ADD COLUMN IF NOT EXISTS provider_status TEXT NOT NULL DEFAULT '';
+      CREATE UNIQUE INDEX IF NOT EXISTS calling_crm_calls_token_idx ON calling_crm_calls(public_token) WHERE public_token IS NOT NULL;
+    `);
   }
 
   /* ------------------------------ settings ------------------------------ */
@@ -219,6 +241,30 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
       defaultCountryCode: row.default_country_code || "+91",
       metaTemplateName: row.meta_template_name || "",
       metaTemplateLanguage: row.meta_template_language || "en",
+      dialer: DIALERS.includes(row.dialer) ? row.dialer : "browser",
+      ringSeconds: Number(row.ring_seconds) || 30,
+      plivoAuthId: row.plivo_auth_id || "",
+      plivoAppId: row.plivo_app_id || "",
+      plivoEndpoint: row.plivo_endpoint || "",
+      plivoCallerId: row.plivo_caller_id || "",
+      // The auth token is a secret: the page is told whether one is saved, never what it is.
+      plivoAuthTokenSet: !!row.plivo_auth_token,
+    };
+  }
+
+  /** The same row, with the secret, for server-side use only. */
+  async function plivoCredentials(userId) {
+    const { rows } = await store.pool.query(
+      "SELECT plivo_auth_id, plivo_auth_token, plivo_app_id, plivo_endpoint, plivo_caller_id FROM calling_crm_settings WHERE user_id=$1",
+      [userId]
+    );
+    const row = rows[0] || {};
+    return {
+      authId: row.plivo_auth_id || "",
+      authToken: row.plivo_auth_token || "",
+      appId: row.plivo_app_id || "",
+      endpoint: row.plivo_endpoint || "",
+      callerId: row.plivo_caller_id || "",
     };
   }
 
@@ -363,9 +409,101 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
 
   /* ------------------------------- routes -------------------------------- */
 
-  router.use(auth.requireAuth);
-
   const wrap = (handler) => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
+
+  // ---------------------------------------------------------------------
+  // Provider callbacks. Plivo calls these, not the owner's browser, so they sit
+  // above the auth gate and are guarded instead by an unguessable per-call token
+  // and the provider's own request signature. Acting on one of these sends a
+  // WhatsApp message to a customer, which is why both guards are here.
+  // ---------------------------------------------------------------------
+  async function callByToken(token) {
+    const { rows } = await store.pool.query(
+      "SELECT * FROM calling_crm_calls WHERE public_token=$1", [String(token || "")]);
+    return rows[0] || null;
+  }
+
+  const publicUrlOf = (req) => {
+    const base = String(process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
+    if (base) return base + req.originalUrl;
+    const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
+    return `${proto}://${req.get("host")}${req.originalUrl}`;
+  };
+
+  async function signedByPlivo(req, call) {
+    const creds = await plivoCredentials(call.user_id);
+    if (!creds.authToken) return false;
+    return plivo.verifySignature({
+      url: publicUrlOf(req),
+      nonce: req.get("x-plivo-signature-v3-nonce"),
+      signature: req.get("x-plivo-signature-v3"),
+      authToken: creds.authToken,
+    });
+  }
+
+  // Plivo asks this what to do with the leg the browser just opened; the answer is
+  // "ring the lead, and tell me how it went".
+  //
+  // One fixed URL, because a Plivo Application carries a single Answer URL for every
+  // call it places. Which attempt this is arrives instead as a custom SIP header the
+  // page set when it dialled — Plivo forwards anything prefixed X-PH- to here.
+  router.post("/voice/answer", wrap(async (req, res) => {
+    await ready();
+    const hangup = (code) => res.status(code).type("text/xml").send("<Response><Hangup/></Response>");
+    const body = req.body || {};
+    const token = body["X-PH-Token"] || body["X-PH-token"] || body.XPHToken || req.query.token;
+    const call = await callByToken(token);
+    if (!call) return hangup(404);
+    if (!(await signedByPlivo(req, call))) {
+      console.error("calling-crm: rejected an unsigned Plivo answer callback");
+      return hangup(403);
+    }
+    const creds = await plivoCredentials(call.user_id);
+    const settings = await loadSettings(call.user_id);
+    // The action URL is mine to build, so the token rides in its path and the status
+    // callback needs no header to know which attempt it is closing.
+    const base = String(process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "")
+      || `${String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim()}://${req.get("host")}`;
+    res.type("text/xml").send(plivo.dialXml({
+      to: call.phone,
+      callerId: creds.callerId,
+      actionUrl: `${base}/api/calling-crm/voice/status/${encodeURIComponent(call.public_token)}`,
+      timeout: settings.ringSeconds,
+    }));
+  }));
+
+  // And this is the verdict: the one thing a tel: link can never report.
+  router.post("/voice/status/:token", wrap(async (req, res) => {
+    await ready();
+    const call = await callByToken(req.params.token);
+    if (!call) return res.status(404).json({ error: "unknown call" });
+    if (!(await signedByPlivo(req, call))) {
+      console.error("calling-crm: rejected an unsigned Plivo status callback");
+      return res.status(403).json({ error: "bad signature" });
+    }
+    const body = req.body || {};
+    const { outcome, seconds } = plivo.outcomeFromDial({
+      dialStatus: body.DialStatus, duration: body.DialBLegDuration,
+    });
+    await store.pool.query(
+      "UPDATE calling_crm_calls SET provider_status=$2 WHERE id=$1",
+      [call.id, String(body.DialStatus || "").slice(0, 40)]);
+    // Claim it the same way the agent's tap and the sweep do, so whichever of the
+    // three arrives first is the only one that sends a message.
+    const claimed = await store.pool.query(
+      "UPDATE calling_crm_calls SET outcome='resolving' WHERE id=$1 AND outcome='pending' RETURNING *",
+      [call.id]);
+    if (!claimed.rowCount) return res.json({ ok: true, alreadyResolved: true });
+    try {
+      await resolveCall(claimed.rows[0], outcome, "provider", seconds);
+    } catch (error) {
+      await store.pool.query("UPDATE calling_crm_calls SET outcome='pending' WHERE id=$1", [call.id]).catch(() => {});
+      throw error;
+    }
+    res.json({ ok: true, outcome });
+  }));
+
+  router.use(auth.requireAuth);
 
   async function getContact(userId, contactId) {
     const { rows } = await store.pool.query(
@@ -397,18 +535,55 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
     const template = String(body.messageTemplate ?? "").trim().slice(0, 1200) || DEFAULT_TEMPLATE;
     const minutes = Math.max(0, Math.min(120, Math.round(Number(body.autoNoAnswerMinutes) || 0)));
     const countryCode = "+" + (digitsOf(body.defaultCountryCode).slice(0, 4) || "91");
+    const dialer = DIALERS.includes(String(body.dialer)) ? String(body.dialer) : "browser";
+    const ringSeconds = Math.max(10, Math.min(120, Math.round(Number(body.ringSeconds) || 30)));
+    // An empty auth token means "leave the saved one alone" — the page never receives
+    // it, so it cannot send it back, and blanking the field would otherwise wipe it.
+    const existing = await plivoCredentials(req.user.id);
+    const plivoAuthToken = norm(body.plivoAuthToken, 160) || existing.authToken;
+    if (dialer === "plivo") {
+      const missing = [
+        [norm(body.plivoAuthId, 80), "Auth ID"],
+        [plivoAuthToken, "Auth Token"],
+        [norm(body.plivoEndpoint, 80), "endpoint username"],
+        [digitsOf(body.plivoCallerId), "caller ID number"],
+      ].filter(([value]) => !value).map(([, label]) => label);
+      if (missing.length) {
+        return res.status(400).json({ error: `Browser calling needs your Plivo ${missing.join(", ")}.` });
+      }
+    }
     await store.pool.query(
       `INSERT INTO calling_crm_settings
          (user_id, bot_id, message_template, auto_no_answer_minutes, follow_up_enabled,
-          default_country_code, meta_template_name, meta_template_language)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+          default_country_code, meta_template_name, meta_template_language,
+          dialer, ring_seconds, plivo_auth_id, plivo_auth_token, plivo_app_id,
+          plivo_endpoint, plivo_caller_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
        ON CONFLICT (user_id) DO UPDATE SET
          bot_id=$2, message_template=$3, auto_no_answer_minutes=$4, follow_up_enabled=$5,
-         default_country_code=$6, meta_template_name=$7, meta_template_language=$8, updated_at=now()`,
+         default_country_code=$6, meta_template_name=$7, meta_template_language=$8,
+         dialer=$9, ring_seconds=$10, plivo_auth_id=$11, plivo_auth_token=$12,
+         plivo_app_id=$13, plivo_endpoint=$14, plivo_caller_id=$15, updated_at=now()`,
       [req.user.id, botId, template, minutes, body.followUpEnabled !== false, countryCode,
-       norm(body.metaTemplateName, 120), norm(body.metaTemplateLanguage, 12) || "en"]
+       norm(body.metaTemplateName, 120), norm(body.metaTemplateLanguage, 12) || "en",
+       dialer, ringSeconds, norm(body.plivoAuthId, 80), plivoAuthToken, norm(body.plivoAppId, 80),
+       norm(body.plivoEndpoint, 80), digitsOf(body.plivoCallerId).slice(0, 20)]
     );
     res.json({ settings: await loadSettings(req.user.id) });
+  }));
+
+  // The page logs into Plivo with this, never with the account credentials.
+  router.post("/voice/token", wrap(async (req, res) => {
+    await ready();
+    const settings = await loadSettings(req.user.id);
+    if (settings.dialer !== "plivo") return res.status(400).json({ error: "Browser calling is switched off." });
+    try {
+      const creds = await plivoCredentials(req.user.id);
+      const { token, expiresAt } = await plivo.mintAccessToken(creds);
+      res.json({ token, expiresAt, callerId: creds.callerId, endpoint: creds.endpoint });
+    } catch (error) {
+      res.status(502).json({ error: String(error.message || error).slice(0, 300) });
+    }
   }));
 
   router.get("/contacts", wrap(async (req, res) => {
@@ -532,8 +707,9 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
 
   /* --------------------------- the call itself --------------------------- */
 
-  // Opening the dialler is the browser's job — this only opens the attempt that the
-  // outcome will be recorded against, and hands back the tel: target to dial.
+  // Opening the attempt the outcome will be recorded against. How it is actually
+  // dialled depends on the dialler: a tel: link the browser hands to the machine, or
+  // a WebRTC leg the page places itself and the provider reports back on.
   router.post("/contacts/:id/dial", wrap(async (req, res) => {
     await ready();
     const contact = await getContact(req.user.id, req.params.id);
@@ -547,9 +723,12 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
       [contact.id]
     );
     const callId = id();
+    // Only a provider call needs a public token, and it is the only thing naming the
+    // call on a URL the whole internet can reach, so it is a fresh random each time.
+    const publicToken = settings.dialer === "plivo" ? crypto.randomBytes(24).toString("base64url") : null;
     await store.pool.query(
-      "INSERT INTO calling_crm_calls (id, user_id, contact_id, phone) VALUES ($1,$2,$3,$4)",
-      [callId, req.user.id, contact.id, contact.phone]
+      "INSERT INTO calling_crm_calls (id, user_id, contact_id, phone, dialer, public_token) VALUES ($1,$2,$3,$4,$5,$6)",
+      [callId, req.user.id, contact.id, contact.phone, settings.dialer, publicToken]
     );
     await store.pool.query(
       "UPDATE calling_crm_contacts SET attempts=attempts+1, last_called_at=now(), updated_at=now() WHERE id=$1",
@@ -557,10 +736,34 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
     );
     res.status(201).json({
       call: { id: callId, dialedAt: new Date().toISOString() },
+      dialer: settings.dialer,
+      // Always sent: if the provider leg will not start, the agent still has a number
+      // to ring, and on a phone this is the whole feature.
       dialHref: `tel:+${digitsOf(contact.phone)}`,
+      // What the browser SDK dials, and the header that tells the Answer URL which
+      // attempt it belongs to.
+      plivo: settings.dialer === "plivo" ? {
+        to: digitsOf(contact.phone),
+        extraHeaders: { "X-PH-Token": publicToken },
+        ringSeconds: settings.ringSeconds,
+      } : null,
       autoNoAnswerMinutes: settings.autoNoAnswerMinutes,
       followUpEnabled: settings.followUpEnabled && !!settings.botId,
     });
+  }));
+
+  // What the page polls while a provider call is in flight: the provider, not the
+  // agent, decides how this one ends.
+  router.get("/calls/:id", wrap(async (req, res) => {
+    await ready();
+    const { rows } = await store.pool.query(
+      `SELECT id, contact_id, outcome, resolved_by, provider_status, duration_seconds,
+              follow_up_status, follow_up_error, follow_up_text, dialed_at, resolved_at
+         FROM calling_crm_calls WHERE id=$1 AND user_id=$2`,
+      [String(req.params.id), req.user.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: "Call not found." });
+    res.json({ call: rows[0] });
   }));
 
   router.post("/calls/:id/outcome", wrap(async (req, res) => {

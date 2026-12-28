@@ -1,15 +1,24 @@
 import React from "react";
 import { api } from "./api.js";
+import { createPlivoDialer } from "./plivo-dialer.js";
 
 // ============================================================
 // Calling CRM — the dialling list.
 //
-// The Call control is a real <a href="tel:…">, so the browser hands the number to
-// whatever dialler the machine has, exactly as tapping a number on a web page does.
-// Nothing on the web reports whether a call was picked up, so the row then asks:
-// Picked up, or No answer. "No answer" sends the missed-call WhatsApp immediately,
-// and a row left unmarked is read the same way by the server once the owner's wait
-// runs out — so a list dialled straight through still follows itself up.
+// Two ways to place the call, because the right answer depends on the machine.
+//
+// On a phone, a tel: link is the whole answer: it hands the number to the handset's
+// own dialler and a real cellular call goes out, for nothing. That is what Call Mode
+// is built around — one lead filling the screen, thumb-sized buttons, auto-advance.
+//
+// On a laptop, tel: is a coin toss: the operating system decides which app takes it,
+// and often there is no app, or the wrong one. So browser calling places the call
+// from the page over WebRTC instead. That costs per minute, and pays for itself by
+// reporting whether the lead actually picked up — which no tel: link can.
+//
+// Either way "no answer" is what triggers the WhatsApp follow-up. With tel: the
+// outcome comes from one tap, or from the server's timer if nobody taps. With
+// browser calling the provider's own callback decides, and nobody taps anything.
 // ============================================================
 
 const STATUS_LABELS = {
@@ -30,6 +39,8 @@ const STATUS_TONES = {
   wrong_number: ["#fdeeec", "#a63227"],
   won: ["#e3f5ff", "#0f5f85"],
 };
+// Who still deserves a call, in the order Call Mode should work through them.
+const WORTH_CALLING = ["new", "callback", "no_answer"];
 
 const card = { background: "#fff", border: "1px solid #e5ebe6", borderRadius: 14, padding: 18 };
 const field = {
@@ -37,13 +48,142 @@ const field = {
   padding: "10px 12px", font: "12px/1.5 inherit", color: "#24382b", background: "#fff",
 };
 const prettyPhone = (digits) => "+" + String(digits || "").replace(/\D/g, "");
-const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.max(0, seconds) % 60).padStart(2, "0")}`;
+const clock = (seconds) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.max(0, seconds) % 60).padStart(2, "0")}`;
 const whenever = (value) => {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—"
     : date.toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 };
+const outcomeLabel = (outcome) =>
+  ({ answered: "Picked up", no_answer: "No answer", cancelled: "Discarded", pending: "Waiting for an outcome" })[outcome] || outcome;
+const resolverLabel = (by) =>
+  ({ auto: "marked automatically", provider: "reported by the phone network", redial: "superseded by a redial", agent: "marked by you" })[by] || "";
+
+/** Narrow screens get cards and Call Mode rather than a nine-column table. */
+function useNarrow(query = "(max-width: 760px)") {
+  const [narrow, setNarrow] = React.useState(() =>
+    typeof window !== "undefined" && window.matchMedia ? window.matchMedia(query).matches : false);
+  React.useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return undefined;
+    const list = window.matchMedia(query);
+    const update = (event) => setNarrow(event.matches);
+    list.addEventListener("change", update);
+    setNarrow(list.matches);
+    return () => list.removeEventListener("change", update);
+  }, [query]);
+  return narrow;
+}
+
+/* ------------------------- the live call controls ------------------------- */
+
+/**
+ * What a row (or Call Mode) shows while an attempt is open.
+ *
+ * With browser calling the provider decides the outcome, so there is nothing to tap —
+ * until the call ends and the verdict has not arrived, at which point the manual
+ * buttons appear rather than leaving the agent staring at a spinner.
+ */
+function LiveCall({ open, elapsed, autoIn, busy, big, onMark, onDiscard, onHangUp }) {
+  const viaProvider = open.dialer === "plivo";
+  const phaseText = !viaProvider ? `Calling… ${clock(elapsed)}`
+    : open.phase === "connecting" ? "Connecting…"
+    : open.phase === "ringing" ? `Ringing… ${clock(elapsed)}`
+    : open.phase === "answered" ? `On call · ${clock(elapsed)}`
+    : open.phase === "ended" ? "Call ended — waiting for the network's verdict…"
+    : `Calling… ${clock(elapsed)}`;
+  // Manual fallback: the webhook should have landed by now, so let the agent say.
+  const stranded = viaProvider && open.phase === "ended" && elapsed - (open.endedAt || 0) > 15;
+  const manual = !viaProvider || stranded;
+
+  return <div className={"fbc-live" + (big ? " fbc-live-big" : "")}>
+    <div className="fbc-live-time"><span className="fbc-dot"/> {phaseText}</div>
+    {stranded && <div className="fbc-auto">The phone network has not reported back. Mark it yourself:</div>}
+    <div className="fbc-live-actions">
+      {manual && <>
+        <button className="fbc-yes" disabled={busy} onClick={() => onMark("answered")}>Picked up</button>
+        <button className="fbc-no" disabled={busy} onClick={() => onMark("no_answer")}>No answer</button>
+      </>}
+      {viaProvider && !stranded && open.phase !== "ended" &&
+        <button className="fbc-no" disabled={busy} onClick={onHangUp}>Hang up</button>}
+      <button className="fbc-drop" disabled={busy} title="Discard this attempt — no follow-up" onClick={onDiscard}>✕</button>
+    </div>
+    {manual && autoIn !== null && <div className="fbc-auto">
+      {autoIn > 0
+        ? `Unmarked, this becomes "no answer" in ${clock(autoIn)} and the WhatsApp goes out.`
+        : "Being marked as no answer…"}
+    </div>}
+    {viaProvider && !manual && <div className="fbc-auto">
+      The outcome comes from the phone network — no tap needed.
+    </div>}
+  </div>;
+}
+
+/* ------------------------------- Call Mode ------------------------------- */
+
+/**
+ * One lead, the whole screen, a button you cannot miss with a thumb.
+ *
+ * This is the phone answer. An agent working a list of two hundred numbers is not
+ * reading a table on a 6-inch screen; they want the next number, a big Call, and
+ * two big buttons afterwards — then the next number, automatically.
+ */
+function CallMode({ queue, index, contact, live, now, busy, dialer, settings, onDial, onMark, onDiscard, onHangUp, onMove, onExit, error }) {
+  const open = contact ? live[contact.id] : null;
+  const elapsed = open ? Math.max(0, Math.round((now - open.startedAt) / 1000)) : 0;
+  const autoMinutes = settings?.autoNoAnswerMinutes ?? 3;
+  const autoIn = open && autoMinutes > 0 && open.dialer !== "plivo" ? autoMinutes * 60 - elapsed : null;
+  const done = !contact;
+
+  return <div className="fbc-mode">
+    <div className="fbc-mode-bar">
+      <button className="fbc-mode-back" onClick={onExit}>← List</button>
+      <span className="fbc-mode-count">{done ? `${queue.length} done` : `${index + 1} of ${queue.length}`}</span>
+    </div>
+    <div className="fbc-mode-progress"><span style={{ width: `${queue.length ? (index / queue.length) * 100 : 100}%` }}/></div>
+
+    {error && <div className="fbc-error" style={{ margin: "14px 0 0" }}>{error}</div>}
+
+    {done && <div className="fbc-mode-done">
+      <div className="fbc-mode-tick">✓</div>
+      <h3>That's the whole list.</h3>
+      <p>Every number here has been called. Import more, or go back to see how they went.</p>
+      <button className="fbw-primary" onClick={onExit}>Back to the list</button>
+    </div>}
+
+    {!done && <div className="fbc-mode-card">
+      <div className="fbc-mode-name">{contact.name || "No name"}</div>
+      <div className="fbc-mode-sub">
+        {[contact.company, contact.city].filter(Boolean).join(" · ") || "No company on file"}
+      </div>
+      <a className="fbc-mode-number" href={`tel:${prettyPhone(contact.phone)}`}>{prettyPhone(contact.phone)}</a>
+      {contact.notes && <div className="fbc-mode-note">{contact.notes}</div>}
+      {!!contact.attempts && <div className="fbc-mode-tries">
+        Tried {contact.attempts} {contact.attempts === 1 ? "time" : "times"} · last {whenever(contact.last_called_at)}
+      </div>}
+
+      {!open && <>
+        {dialer === "plivo"
+          ? <button className="fbc-mode-call" onClick={() => onDial(contact)}><span aria-hidden>📞</span> Call</button>
+          : <a className="fbc-mode-call" href={`tel:${prettyPhone(contact.phone)}`} onClick={() => onDial(contact)}>
+              <span aria-hidden>📞</span> Call
+            </a>}
+        <div className="fbc-mode-skip">
+          <button onClick={() => onMove(-1)} disabled={index <= 0}>← Previous</button>
+          <button onClick={() => onMove(1)}>Skip →</button>
+        </div>
+      </>}
+
+      {open && <LiveCall
+        open={open} elapsed={elapsed} autoIn={autoIn} busy={busy === contact.id} big
+        onMark={(outcome) => onMark(contact, outcome, { advance: true })}
+        onDiscard={() => onDiscard(contact)}
+        onHangUp={onHangUp}/>}
+    </div>}
+  </div>;
+}
+
+/* ------------------------------ the page ------------------------------ */
 
 export default function CallingCRM() {
   const [data, setData] = React.useState(null);
@@ -67,31 +207,46 @@ export default function CallingCRM() {
   // contactId -> the attempt waiting on an outcome
   const [live, setLive] = React.useState({});
   const [now, setNow] = React.useState(Date.now());
+  const [modeOn, setModeOn] = React.useState(false);
+  const [modeIndex, setModeIndex] = React.useState(0);
   const fileInput = React.useRef(null);
+  const plivoRef = React.useRef(null);
+  const pollers = React.useRef({});
+  const narrow = useNarrow();
 
   const contacts = data?.contacts || [];
   const counts = data?.counts || {};
   const total = data?.total || 0;
   const pageSize = data?.pageSize || 100;
   const autoMinutes = settings?.autoNoAnswerMinutes ?? 3;
+  const dialer = settings?.dialer || "browser";
   const sendingBot = bots.find((bot) => bot.id === settings?.botId) || null;
   const followUpReady = !!settings?.followUpEnabled && !!sendingBot?.active;
+  const queue = React.useMemo(() => contacts.filter((c) => WORTH_CALLING.includes(c.status)), [contacts]);
+
+  /* --------------------------- loading --------------------------- */
+
+  const resume = (rows) => setLive((current) => {
+    const next = { ...current };
+    for (const contact of rows || []) {
+      if (contact.pending_call_id) {
+        if (next[contact.id]?.callId !== contact.pending_call_id) {
+          next[contact.id] = {
+            callId: contact.pending_call_id,
+            startedAt: new Date(contact.pending_dialed_at).getTime(),
+            dialer: "browser",     // a resumed attempt is only ever waiting on a tap
+            phase: "dialing",
+          };
+        }
+      } else delete next[contact.id];
+    }
+    return next;
+  });
 
   const load = React.useCallback(async (nextPage = page) => {
     const result = await api.callingCrmContacts({ page: nextPage, status, q: search });
     setData(result);
-    // Resume any attempt still open — a refresh, or another tab, must not lose it.
-    setLive((current) => {
-      const resumed = { ...current };
-      for (const contact of result.contacts || []) {
-        if (contact.pending_call_id) {
-          resumed[contact.id] = resumed[contact.id]?.callId === contact.pending_call_id
-            ? resumed[contact.id]
-            : { callId: contact.pending_call_id, startedAt: new Date(contact.pending_dialed_at).getTime() };
-        } else delete resumed[contact.id];
-      }
-      return resumed;
-    });
+    resume(result.contacts);
     return result;
   }, [page, status, search]);
 
@@ -105,8 +260,7 @@ export default function CallingCRM() {
         setBots(config.bots || []);
         setDraftSettings((draft) => draft || config.settings);
         setData(list);
-        setLive(Object.fromEntries((list.contacts || []).filter((c) => c.pending_call_id)
-          .map((c) => [c.id, { callId: c.pending_call_id, startedAt: new Date(c.pending_dialed_at).getTime() }])));
+        resume(list.contacts);
         setError("");
       })
       .catch((e) => { if (active) setError(e.message); })
@@ -122,13 +276,90 @@ export default function CallingCRM() {
     return () => clearInterval(timer);
   }, [hasLive]);
 
+  // The softphone is only built when browser calling is on, and torn down with the page.
+  React.useEffect(() => {
+    if (dialer !== "plivo") return undefined;
+    const dialerClient = createPlivoDialer({
+      getToken: () => api.callingCrmVoiceToken(),
+      onState: ({ phase, detail }) => {
+        if (phase === "failed" && detail) setError(detail);
+        setLive((current) => {
+          const id = Object.keys(current).find((key) => current[key].dialer === "plivo");
+          if (!id) return current;
+          const at = Math.round((Date.now() - current[id].startedAt) / 1000);
+          return { ...current, [id]: { ...current[id], phase, endedAt: phase === "ended" ? at : current[id].endedAt } };
+        });
+      },
+    });
+    plivoRef.current = dialerClient;
+    return () => { dialerClient.destroy(); plivoRef.current = null; };
+  }, [dialer]);
+
+  React.useEffect(() => () => {
+    for (const timer of Object.values(pollers.current)) clearInterval(timer);
+    pollers.current = {};
+  }, []);
+
+  /* --------------------------- the call --------------------------- */
+
   const flash = (message) => { setNotice(message); setError(""); };
 
-  const dial = async (contact) => {
+  const clearLive = (contactId) => setLive((current) => {
+    const next = { ...current };
+    delete next[contactId];
+    return next;
+  });
+
+  const stopPolling = (contactId) => {
+    if (pollers.current[contactId]) {
+      clearInterval(pollers.current[contactId]);
+      delete pollers.current[contactId];
+    }
+  };
+
+  const reportFollowUp = (followUp, contact) => {
+    if (followUp?.status === "sent") flash(`No answer. WhatsApp follow-up sent to ${prettyPhone(contact.phone)}.`);
+    else if (followUp?.status === "skipped") flash("No answer recorded. Follow-up messages are switched off.");
+    else if (followUp?.status === "failed") setError(`No answer recorded, but the WhatsApp follow-up failed: ${followUp.error}`);
+  };
+
+  // Browser calling hands the verdict to the phone network, so the page watches the
+  // call row until the provider's callback has settled it.
+  const watchCall = (contact, callId, { advance = false } = {}) => {
+    stopPolling(contact.id);
+    let ticks = 0;
+    pollers.current[contact.id] = setInterval(async () => {
+      ticks++;
+      try {
+        const { call } = await api.callingCrmCall(callId);
+        if (["pending", "resolving", "sweeping"].includes(call.outcome)) {
+          if (ticks > 80) stopPolling(contact.id);   // ~4 minutes, then leave it to the sweep
+          return;
+        }
+        stopPolling(contact.id);
+        clearLive(contact.id);
+        if (call.outcome === "no_answer") {
+          reportFollowUp({ status: call.follow_up_status, error: call.follow_up_error }, contact);
+        } else if (call.outcome === "answered") {
+          flash(`${prettyPhone(contact.phone)} picked up · ${clock(call.duration_seconds)}.`);
+        }
+        await load();
+        if (advance) setModeIndex((at) => at + 1);
+      } catch { /* a dropped poll is harmless; the next tick tries again */ }
+    }, 2500);
+  };
+
+  const dial = async (contact, options = {}) => {
     setError("");
     try {
       const result = await api.dialCallingCrmContact(contact.id);
-      setLive((current) => ({ ...current, [contact.id]: { callId: result.call.id, startedAt: Date.now() } }));
+      setLive((current) => ({
+        ...current,
+        [contact.id]: {
+          callId: result.call.id, startedAt: Date.now(),
+          dialer: result.dialer, phase: result.dialer === "plivo" ? "connecting" : "dialing",
+        },
+      }));
       setNow(Date.now());
       setData((current) => current && {
         ...current,
@@ -136,27 +367,35 @@ export default function CallingCRM() {
           ? { ...row, attempts: Number(row.attempts || 0) + 1, last_called_at: new Date().toISOString() }
           : row),
       });
+      if (result.dialer === "plivo" && result.plivo) {
+        watchCall(contact, result.call.id, options);
+        try {
+          await plivoRef.current?.call(result.plivo.to, result.plivo.extraHeaders);
+        } catch (e) {
+          setError(`Browser call failed: ${e.message}`);
+          setLive((current) => ({ ...current, [contact.id]: { ...current[contact.id], phase: "ended", endedAt: 0 } }));
+        }
+      }
     } catch (e) {
       setError(`Could not start tracking this call: ${e.message}`);
     }
   };
 
-  const mark = async (contact, outcome) => {
+  const mark = async (contact, outcome, { advance = false } = {}) => {
     const open = live[contact.id];
     if (!open) return;
     setBusy(contact.id);
     setError("");
+    stopPolling(contact.id);
+    if (open.dialer === "plivo") plivoRef.current?.hangup();
     try {
       const seconds = Math.round((Date.now() - open.startedAt) / 1000);
       const result = await api.markCallingCrmOutcome(open.callId, outcome, seconds);
-      setLive((current) => { const next = { ...current }; delete next[contact.id]; return next; });
-      if (outcome === "no_answer") {
-        const followUp = result.followUp || {};
-        if (followUp.status === "sent") flash(`No answer recorded. WhatsApp follow-up sent to ${prettyPhone(contact.phone)}.`);
-        else if (followUp.status === "skipped") flash("No answer recorded. Follow-up messages are switched off.");
-        else setError(`No answer recorded, but the WhatsApp follow-up failed: ${followUp.error}`);
-      } else flash(`${prettyPhone(contact.phone)} marked as picked up.`);
+      clearLive(contact.id);
+      if (outcome === "no_answer") reportFollowUp(result.followUp, contact);
+      else flash(`${prettyPhone(contact.phone)} marked as picked up.`);
       await load();
+      if (advance) setModeIndex((at) => at + 1);
       if (expanded === contact.id) openHistory(contact.id, true);
     } catch (e) {
       setError(e.message);
@@ -170,14 +409,20 @@ export default function CallingCRM() {
     const open = live[contact.id];
     if (!open) return;
     setBusy(contact.id);
+    stopPolling(contact.id);
+    if (open.dialer === "plivo") plivoRef.current?.hangup();
     try {
       await api.markCallingCrmOutcome(open.callId, "cancelled", 0);
-      setLive((current) => { const next = { ...current }; delete next[contact.id]; return next; });
+      clearLive(contact.id);
       flash("Attempt discarded. No follow-up will be sent.");
       await load();
     } catch (e) { setError(e.message); }
     finally { setBusy(""); }
   };
+
+  const hangUp = () => plivoRef.current?.hangup();
+
+  /* --------------------------- the list --------------------------- */
 
   const setContactStatus = async (contact, nextStatus) => {
     try {
@@ -245,13 +490,50 @@ export default function CallingCRM() {
       const result = await api.saveCallingCrmSettings(draftSettings);
       setSettings(result.settings);
       setDraftSettings(result.settings);
-      flash("Follow-up settings saved.");
+      flash("Settings saved.");
     } catch (e) { setError(e.message); }
     finally { setBusy(""); }
   };
 
   const editDraft = (patch) => setDraftSettings((current) => ({ ...current, ...patch }));
   const pages = Math.max(1, Math.ceil(total / pageSize));
+
+  const startCallMode = () => {
+    const first = queue.findIndex((c) => c.status === "new");
+    setModeIndex(first >= 0 ? first : 0);
+    setModeOn(true);
+  };
+
+  /* ------------------------------ render ------------------------------ */
+
+  if (modeOn) return <div className="fbw-page fbc">
+    <CallMode
+      queue={queue} index={modeIndex} contact={queue[modeIndex] || null}
+      live={live} now={now} busy={busy} dialer={dialer} settings={settings} error={error}
+      onDial={dial} onMark={mark} onDiscard={discard} onHangUp={hangUp}
+      onMove={(step) => setModeIndex((at) => Math.max(0, at + step))}
+      onExit={() => { setModeOn(false); load().catch(() => {}); }}/>
+    <style>{PAGE_CSS}</style>
+  </div>;
+
+  const liveFor = (contact) => {
+    const open = live[contact.id];
+    if (!open) return null;
+    const elapsed = Math.max(0, Math.round((now - open.startedAt) / 1000));
+    return <LiveCall
+      open={open} elapsed={elapsed}
+      autoIn={autoMinutes > 0 && open.dialer !== "plivo" ? autoMinutes * 60 - elapsed : null}
+      busy={busy === contact.id}
+      onMark={(outcome) => mark(contact, outcome)}
+      onDiscard={() => discard(contact)}
+      onHangUp={hangUp}/>;
+  };
+
+  const callButton = (contact) => dialer === "plivo"
+    ? <button className="fbc-call" onClick={() => dial(contact)}><span aria-hidden>📞</span> Call</button>
+    : <a className="fbc-call" href={`tel:${prettyPhone(contact.phone)}`} onClick={() => dial(contact)}>
+        <span aria-hidden>📞</span> Call
+      </a>;
 
   return <div className="fbw-page fbc">
     <div className="fbc-stats">
@@ -261,6 +543,15 @@ export default function CallingCRM() {
         ["No answer", counts.no_answer || 0]].map(([label, value]) =>
         <div className="fbc-stat" key={label}><b>{value}</b><span>{label}</span></div>)}
     </div>
+
+    {!!queue.length && <button className="fbc-start" onClick={startCallMode}>
+      <span className="fbc-start-icon" aria-hidden>📞</span>
+      <span className="fbc-start-copy">
+        <b>Start calling</b>
+        <small>{queue.length} {queue.length === 1 ? "number" : "numbers"} to work through, one at a time</small>
+      </span>
+      <span aria-hidden>→</span>
+    </button>}
 
     <div className="fbc-bar">
       <input
@@ -280,7 +571,7 @@ export default function CallingCRM() {
         {busy === "import" ? "Reading file…" : "↥ Import Excel"}
       </button>
       <button className="fbw-primary" onClick={() => setSettingsOpen((open) => !open)}>
-        {settingsOpen ? "Hide follow-up settings" : "⚙ Follow-up settings"}
+        {settingsOpen ? "Hide settings" : "⚙ Settings"}
       </button>
       <input ref={fileInput} type="file" accept=".xlsx,.csv,text/csv" style={{ display: "none" }}
         onChange={(e) => importFile(e.target.files?.[0])}/>
@@ -289,9 +580,9 @@ export default function CallingCRM() {
     {!loading && !followUpReady && <div className="fbc-warn">
       <b>Missed-call follow-ups are not being sent yet.</b>
       <span>{!settings?.followUpEnabled
-        ? "Follow-up messages are switched off in Follow-up settings."
+        ? "Follow-up messages are switched off in Settings."
         : !settings?.botId
-          ? "Pick which of your WhatsApp bots should send them in Follow-up settings."
+          ? "Pick which of your WhatsApp bots should send them in Settings."
           : `Activate "${sendingBot?.name || "the selected bot"}" on a WhatsApp provider — an inactive bot cannot send.`}</span>
       <button className="fbw-secondary" onClick={() => setSettingsOpen(true)}>Open settings →</button>
     </div>}
@@ -316,7 +607,7 @@ export default function CallingCRM() {
     {addOpen && <section style={{ ...card, marginBottom: 14 }}>
       <div style={{ fontSize: 13, fontWeight: 850, marginBottom: 12 }}>Add one number</div>
       <div className="fbc-form">
-        {[["phone", "Phone number", `e.g. 98765 43210 or +1 415 555 0123`],
+        {[["phone", "Phone number", "e.g. 98765 43210 or +1 415 555 0123"],
           ["name", "Name", "Ravi Sharma"],
           ["company", "Company", "Ravi Traders"],
           ["city", "City", "Pune"],
@@ -337,13 +628,71 @@ export default function CallingCRM() {
         <button className="fbw-secondary" onClick={() => setAddOpen(false)}>Cancel</button>
       </div>
       <p style={{ fontSize: 10.5, color: "#87938a", margin: "11px 0 0", lineHeight: 1.6 }}>
-        A number without a country code is dialled with {settings?.defaultCountryCode || "+91"}, which you can change in Follow-up settings.
+        A number without a country code is dialled with {settings?.defaultCountryCode || "+91"}, which you can change in Settings.
       </p>
     </section>}
 
     {settingsOpen && draftSettings && <section style={{ ...card, marginBottom: 14 }}>
-      <div style={{ fontSize: 13, fontWeight: 850 }}>Follow-up settings</div>
-      <p style={{ fontSize: 11, color: "#78877d", lineHeight: 1.7, margin: "6px 0 15px" }}>
+      <div style={{ fontSize: 13, fontWeight: 850 }}>How calls are placed</div>
+      <p style={{ fontSize: 11, color: "#78877d", lineHeight: 1.7, margin: "6px 0 14px" }}>
+        On a phone, a tel: link is already a real cellular call and costs nothing. On a laptop the operating
+        system decides which app takes a tel: link — often the wrong one, or none — so browser calling places
+        the call from this page instead.
+      </p>
+
+      <div className="fbc-choice">
+        {[["browser", "Phone dialler (tel:)", "Free. On a phone this opens the handset dialler and places a real cellular call. On a laptop it depends on what the machine has installed. You mark Picked up / No answer yourself, and anything left unmarked becomes \"no answer\" on its own."],
+          ["plivo", "Browser calling via Plivo", "₹0.25/min on Plivo's browser rate. Places the call from this page, works the same on a laptop as on a phone, and the phone network reports whether the lead picked up — so the follow-up needs no tap at all."]].map(([key, title, blurb]) =>
+          <label key={key} className={"fbc-choice-card" + (draftSettings.dialer === key ? " on" : "")}>
+            <input type="radio" name="fbc-dialer" checked={draftSettings.dialer === key}
+              onChange={() => editDraft({ dialer: key })}/>
+            <span><b>{title}</b><small>{blurb}</small></span>
+          </label>)}
+      </div>
+
+      {draftSettings.dialer === "plivo" && <div className="fbc-warn" style={{ marginTop: 14 }}>
+        <b>Plivo needs an India-region account with approved KYC and a rented Indian number.</b>
+        <span>
+          Only a business registered in India can place domestic calls, both legs must start and end in India,
+          and the caller ID has to be a number you rent from Plivo (about ₹200/month). Create an application in
+          the Plivo console whose <b>Answer URL</b> is <code>{typeof window !== "undefined" ? window.location.origin : ""}/api/calling-crm/voice/answer</code> (POST),
+          then paste its App ID and your endpoint below.
+        </span>
+      </div>}
+
+      {draftSettings.dialer === "plivo" && <div className="fbc-form" style={{ marginTop: 14 }}>
+        <label><span>Plivo Auth ID</span>
+          <input value={draftSettings.plivoAuthId} onChange={(e) => editDraft({ plivoAuthId: e.target.value })}
+            placeholder="MAXXXXXXXXXXXXXXXXXX" style={field}/>
+        </label>
+        <label><span>Plivo Auth Token</span>
+          <input type="password" autoComplete="new-password" value={draftSettings.plivoAuthToken || ""}
+            onChange={(e) => editDraft({ plivoAuthToken: e.target.value })}
+            placeholder={draftSettings.plivoAuthTokenSet ? "•••••••• saved — type to replace" : "Your Plivo auth token"} style={field}/>
+        </label>
+        <label><span>Application ID</span>
+          <input value={draftSettings.plivoAppId} onChange={(e) => editDraft({ plivoAppId: e.target.value })}
+            placeholder="The app whose Answer URL points here" style={field}/>
+        </label>
+        <label><span>Endpoint username</span>
+          <input value={draftSettings.plivoEndpoint} onChange={(e) => editDraft({ plivoEndpoint: e.target.value })}
+            placeholder="e.g. desk1" style={field}/>
+        </label>
+        <label><span>Caller ID (your Plivo number)</span>
+          <input value={draftSettings.plivoCallerId} onChange={(e) => editDraft({ plivoCallerId: e.target.value })}
+            placeholder="912248971234" style={field}/>
+        </label>
+        <label><span>Ring for</span>
+          <select value={draftSettings.ringSeconds} onChange={(e) => editDraft({ ringSeconds: Number(e.target.value) })} style={field}>
+            {[15, 20, 25, 30, 40, 60].map((s) => <option key={s} value={s}>{s} seconds</option>)}
+          </select>
+        </label>
+      </div>}
+
+      <hr style={{ border: 0, borderTop: "1px solid #eef2ef", margin: "20px 0 16px" }}/>
+
+      <div style={{ fontSize: 13, fontWeight: 850 }}>Missed-call follow-up</div>
+      <p style={{ fontSize: 11, color: "#78877d", lineHeight: 1.7, margin: "6px 0 14px" }}>
         When a call goes unanswered, this is the message that reaches the number — sent from one of your own
         WhatsApp bots, so the reply arrives in your Inbox like any other conversation.
       </p>
@@ -363,12 +712,12 @@ export default function CallingCRM() {
             </option>)}
           </select>
         </label>
-        <label><span>Mark unanswered after</span>
+        {draftSettings.dialer !== "plivo" && <label><span>Mark unanswered after</span>
           <select value={draftSettings.autoNoAnswerMinutes} onChange={(e) => editDraft({ autoNoAnswerMinutes: Number(e.target.value) })} style={field}>
             {[1, 2, 3, 5, 10, 15, 30].map((minutes) => <option key={minutes} value={minutes}>{minutes} minute{minutes === 1 ? "" : "s"}</option>)}
             <option value={0}>Never — I will always mark it myself</option>
           </select>
-        </label>
+        </label>}
         <label><span>Default country code</span>
           <input value={draftSettings.defaultCountryCode}
             onChange={(e) => editDraft({ defaultCountryCode: e.target.value })} placeholder="+91" style={field}/>
@@ -413,7 +762,41 @@ export default function CallingCRM() {
       </div>
     </section>}
 
-    <div className="fbc-table-wrap">
+    {/* Narrow screens get cards; a nine-column table is unreadable on a phone. */}
+    {narrow ? <div className="fbc-cards">
+      {loading && <div className="fbw-empty">Loading your calling list…</div>}
+      {!loading && !contacts.length && <div className="fbw-empty">
+        {search || status ? "No numbers match this filter."
+          : "No numbers yet. Import an Excel sheet with a Phone column, or add one number by hand."}
+      </div>}
+      {contacts.map((contact) => <div className={"fbc-card" + (live[contact.id] ? " on" : "")} key={contact.id}>
+        <div className="fbc-card-head">
+          <div>
+            <b>{contact.name || "No name"}</b>
+            <small>{prettyPhone(contact.phone)}</small>
+          </div>
+          <select className="fbc-status-select" value={contact.status}
+            onChange={(e) => setContactStatus(contact, e.target.value)} aria-label="Change status"
+            style={{ background: (STATUS_TONES[contact.status] || STATUS_TONES.new)[0],
+                     color: (STATUS_TONES[contact.status] || STATUS_TONES.new)[1] }}>
+            {(data?.statuses || Object.keys(STATUS_LABELS)).map((key) =>
+              <option key={key} value={key}>{STATUS_LABELS[key] || key}</option>)}
+          </select>
+        </div>
+        {(contact.company || contact.city) && <div className="fbc-card-sub">
+          {[contact.company, contact.city].filter(Boolean).join(" · ")}
+        </div>}
+        <div className="fbc-card-meta">
+          {contact.attempts || 0} {contact.attempts === 1 ? "try" : "tries"} · last {whenever(contact.last_called_at)}
+          {contact.follow_up_status === "sent" && <span className="fbc-follow fbc-follow-sent">WhatsApp sent</span>}
+          {contact.follow_up_status === "failed" && <span className="fbc-follow fbc-follow-failed">WhatsApp failed</span>}
+        </div>
+        <div className="fbc-card-actions">
+          {live[contact.id] ? liveFor(contact) : callButton(contact)}
+          <button className="fbc-trash" disabled={busy === contact.id} title="Remove from list" onClick={() => remove(contact)}>🗑</button>
+        </div>
+      </div>)}
+    </div> : <div className="fbc-table-wrap">
       <table className="fbc-table">
         <thead><tr>
           <th>Name</th><th>Number</th><th>Company</th><th>City</th>
@@ -428,83 +811,58 @@ export default function CallingCRM() {
                 : "No numbers yet. Import an Excel sheet with a Phone column, or add one number by hand."}
             </div>
           </td></tr>}
-          {contacts.map((contact) => {
-            const open = live[contact.id];
-            const elapsed = open ? Math.max(0, Math.round((now - open.startedAt) / 1000)) : 0;
-            const autoIn = open && autoMinutes > 0 ? autoMinutes * 60 - elapsed : null;
-            const working = busy === contact.id;
-            return <React.Fragment key={contact.id}>
-              <tr className={open ? "fbc-row fbc-row-live" : "fbc-row"}>
-                <td><button className="fbc-link" onClick={() => openHistory(contact.id)} title="Show call history">
-                  {contact.name || <span style={{ color: "#9aa59d" }}>No name</span>}
-                </button></td>
-                <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{prettyPhone(contact.phone)}</td>
-                <td>{contact.company || "—"}</td>
-                <td>{contact.city || "—"}</td>
-                <td>
-                  <select className="fbc-status-select" value={contact.status}
-                    onChange={(e) => setContactStatus(contact, e.target.value)} aria-label="Change status"
-                    style={{ background: (STATUS_TONES[contact.status] || STATUS_TONES.new)[0],
-                             color: (STATUS_TONES[contact.status] || STATUS_TONES.new)[1] }}>
-                    {(data?.statuses || Object.keys(STATUS_LABELS)).map((key) =>
-                      <option key={key} value={key}>{STATUS_LABELS[key] || key}</option>)}
-                  </select>
-                </td>
-                <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{contact.attempts || 0}</td>
-                <td style={{ whiteSpace: "nowrap", color: "#78867d" }}>{whenever(contact.last_called_at)}</td>
-                <td>
-                  {!open && <a className="fbc-call" href={`tel:${prettyPhone(contact.phone)}`} onClick={() => dial(contact)}>
-                    <span aria-hidden>📞</span> Call
-                  </a>}
-                  {open && <div className="fbc-live">
-                    <div className="fbc-live-time"><span className="fbc-dot"/> Calling… {clock(elapsed)}</div>
-                    <div className="fbc-live-actions">
-                      <button className="fbc-yes" disabled={working} onClick={() => mark(contact, "answered")}>Picked up</button>
-                      <button className="fbc-no" disabled={working} onClick={() => mark(contact, "no_answer")}>No answer</button>
-                      <button className="fbc-drop" disabled={working} title="Discard this attempt — no follow-up" onClick={() => discard(contact)}>✕</button>
-                    </div>
-                    {autoIn !== null && <div className="fbc-auto">
-                      {autoIn > 0
-                        ? `Unmarked, this becomes "no answer" in ${clock(autoIn)} and the WhatsApp goes out.`
-                        : "Being marked as no answer…"}
-                    </div>}
-                  </div>}
-                </td>
-                <td>
-                  <button className="fbc-trash" disabled={working} title="Remove from list" onClick={() => remove(contact)}>🗑</button>
-                </td>
-              </tr>
-              {expanded === contact.id && <tr className="fbc-detail"><td colSpan={9}>
-                <div className="fbc-detail-grid">
-                  <div>
-                    <b>Call history</b>
-                    {!(history[contact.id] || []).length && <p>No completed calls yet.</p>}
-                    {(history[contact.id] || []).map((call) => <div className="fbc-history-row" key={call.id}>
-                      <span className="fbc-history-when">{whenever(call.dialed_at)}</span>
-                      <span>{{ answered: "Picked up", no_answer: "No answer", cancelled: "Discarded", pending: "Waiting for an outcome" }[call.outcome] || call.outcome}</span>
-                      <span style={{ color: "#89958d" }}>
-                        {call.resolved_by === "auto" ? "marked automatically" : call.resolved_by === "redial" ? "superseded by a redial" : call.resolved_by ? "marked by you" : ""}
-                      </span>
-                      <span className={"fbc-follow fbc-follow-" + call.follow_up_status}>
-                        {{ sent: "WhatsApp sent", failed: "WhatsApp failed", skipped: "Follow-up off", none: "" }[call.follow_up_status] || ""}
-                      </span>
-                      {call.follow_up_error && <span className="fbc-history-error">{call.follow_up_error}</span>}
-                      {call.follow_up_text && <span className="fbc-history-text">“{call.follow_up_text}”</span>}
-                    </div>)}
-                  </div>
-                  <div>
-                    <b>Notes</b>
-                    <p>{contact.notes || "—"}</p>
-                    <b style={{ marginTop: 12, display: "block" }}>Email</b>
-                    <p>{contact.email || "—"}</p>
-                  </div>
+          {contacts.map((contact) => <React.Fragment key={contact.id}>
+            <tr className={live[contact.id] ? "fbc-row fbc-row-live" : "fbc-row"}>
+              <td><button className="fbc-link" onClick={() => openHistory(contact.id)} title="Show call history">
+                {contact.name || <span style={{ color: "#9aa59d" }}>No name</span>}
+              </button></td>
+              <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{prettyPhone(contact.phone)}</td>
+              <td>{contact.company || "—"}</td>
+              <td>{contact.city || "—"}</td>
+              <td>
+                <select className="fbc-status-select" value={contact.status}
+                  onChange={(e) => setContactStatus(contact, e.target.value)} aria-label="Change status"
+                  style={{ background: (STATUS_TONES[contact.status] || STATUS_TONES.new)[0],
+                           color: (STATUS_TONES[contact.status] || STATUS_TONES.new)[1] }}>
+                  {(data?.statuses || Object.keys(STATUS_LABELS)).map((key) =>
+                    <option key={key} value={key}>{STATUS_LABELS[key] || key}</option>)}
+                </select>
+              </td>
+              <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{contact.attempts || 0}</td>
+              <td style={{ whiteSpace: "nowrap", color: "#78867d" }}>{whenever(contact.last_called_at)}</td>
+              <td>{live[contact.id] ? liveFor(contact) : callButton(contact)}</td>
+              <td>
+                <button className="fbc-trash" disabled={busy === contact.id} title="Remove from list" onClick={() => remove(contact)}>🗑</button>
+              </td>
+            </tr>
+            {expanded === contact.id && <tr className="fbc-detail"><td colSpan={9}>
+              <div className="fbc-detail-grid">
+                <div>
+                  <b>Call history</b>
+                  {!(history[contact.id] || []).length && <p>No completed calls yet.</p>}
+                  {(history[contact.id] || []).map((call) => <div className="fbc-history-row" key={call.id}>
+                    <span className="fbc-history-when">{whenever(call.dialed_at)}</span>
+                    <span>{outcomeLabel(call.outcome)}{call.duration_seconds ? ` · ${clock(call.duration_seconds)}` : ""}</span>
+                    <span style={{ color: "#89958d" }}>{resolverLabel(call.resolved_by)}</span>
+                    <span className={"fbc-follow fbc-follow-" + call.follow_up_status}>
+                      {{ sent: "WhatsApp sent", failed: "WhatsApp failed", skipped: "Follow-up off", none: "" }[call.follow_up_status] || ""}
+                    </span>
+                    {call.follow_up_error && <span className="fbc-history-error">{call.follow_up_error}</span>}
+                    {call.follow_up_text && <span className="fbc-history-text">“{call.follow_up_text}”</span>}
+                  </div>)}
                 </div>
-              </td></tr>}
-            </React.Fragment>;
-          })}
+                <div>
+                  <b>Notes</b>
+                  <p>{contact.notes || "—"}</p>
+                  <b style={{ marginTop: 12, display: "block" }}>Email</b>
+                  <p>{contact.email || "—"}</p>
+                </div>
+              </div>
+            </td></tr>}
+          </React.Fragment>)}
         </tbody>
       </table>
-    </div>
+    </div>}
 
     {total > pageSize && <div className="fbc-pager">
       <span>Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total.toLocaleString()}</span>
@@ -514,67 +872,129 @@ export default function CallingCRM() {
       </div>
     </div>}
 
-    <style>{`
-      .fbc .fbc-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:14px}
-      .fbc .fbc-stat{background:#fff;border:1px solid #e5ebe6;border-radius:12px;padding:14px 16px}
-      .fbc .fbc-stat b{display:block;font-size:23px;font-weight:850;color:#17301f;line-height:1.1}
-      .fbc .fbc-stat span{display:block;font-size:10px;color:#87938a;margin-top:5px}
-      .fbc .fbc-bar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
-      .fbc .fbc-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
-      .fbc .fbc-form label{min-width:0}
-      .fbc .fbc-form label>span{display:block;font-size:11px;font-weight:750;margin-bottom:6px}
-      .fbc .fbc-switch{display:flex;align-items:center;gap:9px;font-size:11.5px;font-weight:700;color:#31583d}
-      .fbc .fbc-switch input{width:16px;height:16px;accent-color:#0b7650}
-      .fbc .fbc-error{margin-bottom:12px;padding:12px 14px;border-radius:10px;background:#fff1f0;border:1px solid #f5d2ce;color:#a12c24;font-size:11px;line-height:1.6}
-      .fbc .fbc-notice{margin-bottom:12px;padding:12px 14px;border-radius:10px;background:#eef6f0;border:1px solid #dceade;color:#285b3c;font-size:11px;line-height:1.6}
-      .fbc .fbc-warn{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:13px 15px;border-radius:11px;background:#fffaf0;border:1px solid #f0dfb8}
-      .fbc .fbc-warn b{font-size:11.5px;color:#8a5a12;flex-basis:100%}
-      .fbc .fbc-warn span{font-size:11px;color:#8a7352;line-height:1.65;flex:1 1 320px}
-      .fbc .fbc-warn code{background:#fff;border:1px solid #eadcbc;border-radius:4px;padding:1px 4px;font-size:10px}
-      .fbc .fbc-table-wrap{overflow-x:auto;background:#fff;border:1px solid #e6ece7;border-radius:13px}
-      .fbc .fbc-table{width:100%;border-collapse:collapse;font-size:11px;min-width:940px}
-      .fbc .fbc-table th{text-align:left;padding:11px 12px;border-bottom:1px solid #e8eee9;color:#87938a;font-size:9.5px;font-weight:850;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap}
-      .fbc .fbc-table td{padding:10px 12px;border-bottom:1px solid #f0f3f0;vertical-align:top;color:#33493b}
-      .fbc .fbc-row:hover>td{background:#fafcfa}
-      .fbc .fbc-row-live>td{background:#f4fbf7}
-      .fbc .fbc-link{border:0;background:none;padding:0;font:inherit;font-weight:750;color:#176b46;cursor:pointer;text-align:left}
-      .fbc .fbc-link:hover{text-decoration:underline}
-      .fbc .fbc-status-select{border:1px solid #e4ebe6;border-radius:20px;font:inherit;font-size:10px;font-weight:800;padding:5px 7px;max-width:134px;cursor:pointer}
-      .fbc .fbc-call{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9px;background:#0b7650;color:#fff;font-size:11px;font-weight:800;text-decoration:none;white-space:nowrap}
-      .fbc .fbc-call:hover{background:#09663f}
-      .fbc .fbc-live{display:flex;flex-direction:column;gap:7px;min-width:210px}
-      .fbc .fbc-live-time{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:850;color:#0b6e4a;font-variant-numeric:tabular-nums}
-      .fbc .fbc-dot{width:8px;height:8px;border-radius:50%;background:#16a34a;animation:fbc-pulse 1.1s ease-in-out infinite}
-      @keyframes fbc-pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
-      .fbc .fbc-live-actions{display:flex;gap:6px}
-      .fbc .fbc-live-actions button{border:0;border-radius:8px;font:inherit;font-size:10.5px;font-weight:800;padding:7px 10px;cursor:pointer}
-      .fbc .fbc-live-actions button:disabled{opacity:.55;cursor:default}
-      .fbc .fbc-yes{background:#dff3e6;color:#13693d}
-      .fbc .fbc-yes:hover:not(:disabled){background:#cdebd8}
-      .fbc .fbc-no{background:#fde9d6;color:#99530c}
-      .fbc .fbc-no:hover:not(:disabled){background:#f9ddc2}
-      .fbc .fbc-drop{background:#f1f3f1;color:#6b776f}
-      .fbc .fbc-auto{font-size:9.5px;color:#87938a;line-height:1.5;max-width:230px}
-      .fbc .fbc-trash{border:0;background:none;font-size:13px;cursor:pointer;opacity:.5;padding:4px}
-      .fbc .fbc-trash:hover:not(:disabled){opacity:1}
-      .fbc .fbc-detail>td{background:#f8faf8;border-bottom:1px solid #e8eee9}
-      .fbc .fbc-detail-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:22px}
-      .fbc .fbc-detail-grid b{font-size:10px;font-weight:850;letter-spacing:.5px;text-transform:uppercase;color:#87938a}
-      .fbc .fbc-detail-grid p{font-size:11px;color:#5e6f64;line-height:1.7;margin:6px 0 0}
-      .fbc .fbc-history-row{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;padding:8px 0;border-bottom:1px solid #eef1ee;font-size:10.5px}
-      .fbc .fbc-history-row:last-child{border-bottom:0}
-      .fbc .fbc-history-when{font-weight:750;color:#33493b;min-width:118px}
-      .fbc .fbc-follow{font-size:9.5px;font-weight:850;padding:3px 7px;border-radius:20px}
-      .fbc .fbc-follow-sent{background:#e6f6ec;color:#18703f}
-      .fbc .fbc-follow-failed{background:#fdeeec;color:#a63227}
-      .fbc .fbc-follow-skipped{background:#f3f1f4;color:#6a5f70}
-      .fbc .fbc-history-error{flex-basis:100%;color:#a63227;line-height:1.6}
-      .fbc .fbc-history-text{flex-basis:100%;color:#78867d;line-height:1.7;font-style:italic}
-      .fbc .fbc-pager{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:13px;font-size:10.5px;color:#829087}
-      @media(max-width:760px){
-        .fbc .fbc-bar>*{flex:1 1 auto}
-        .fbc .fbc-detail-grid{grid-template-columns:1fr;gap:14px}
-      }
-    `}</style>
+    <style>{PAGE_CSS}</style>
   </div>;
 }
+
+const PAGE_CSS = `
+.fbc .fbc-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:14px}
+.fbc .fbc-stat{background:#fff;border:1px solid #e5ebe6;border-radius:12px;padding:14px 16px}
+.fbc .fbc-stat b{display:block;font-size:23px;font-weight:850;color:#17301f;line-height:1.1}
+.fbc .fbc-stat span{display:block;font-size:10px;color:#87938a;margin-top:5px}
+.fbc .fbc-start{display:flex;align-items:center;gap:14px;width:100%;margin-bottom:14px;padding:16px 18px;border:0;border-radius:14px;cursor:pointer;text-align:left;color:#fff;background:linear-gradient(135deg,#0b7650,#17a06b);box-shadow:0 8px 22px rgba(11,118,80,.22);font:inherit}
+.fbc .fbc-start:hover{background:linear-gradient(135deg,#09663f,#139a63)}
+.fbc .fbc-start-icon{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border-radius:12px;background:rgba(255,255,255,.18);font-size:19px}
+.fbc .fbc-start-copy{flex:1;min-width:0}
+.fbc .fbc-start-copy b{display:block;font-size:14px;font-weight:850}
+.fbc .fbc-start-copy small{display:block;font-size:11px;opacity:.85;margin-top:3px}
+.fbc .fbc-bar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.fbc .fbc-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.fbc .fbc-form label{min-width:0}
+.fbc .fbc-form label>span{display:block;font-size:11px;font-weight:750;margin-bottom:6px}
+.fbc .fbc-switch{display:flex;align-items:center;gap:9px;font-size:11.5px;font-weight:700;color:#31583d}
+.fbc .fbc-switch input{width:16px;height:16px;accent-color:#0b7650}
+.fbc .fbc-choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:11px}
+.fbc .fbc-choice-card{display:flex;gap:10px;align-items:flex-start;padding:13px 14px;border:1px solid #e0e8e2;border-radius:12px;cursor:pointer;background:#fcfdfc}
+.fbc .fbc-choice-card.on{border-color:#0b7650;background:#f3fbf6;box-shadow:0 0 0 1px #0b765033}
+.fbc .fbc-choice-card input{margin-top:2px;accent-color:#0b7650;width:15px;height:15px;flex:0 0 15px}
+.fbc .fbc-choice-card b{display:block;font-size:12px;color:#17301f}
+.fbc .fbc-choice-card small{display:block;font-size:10.5px;color:#78877d;line-height:1.6;margin-top:4px}
+.fbc .fbc-error{margin-bottom:12px;padding:12px 14px;border-radius:10px;background:#fff1f0;border:1px solid #f5d2ce;color:#a12c24;font-size:11px;line-height:1.6}
+.fbc .fbc-notice{margin-bottom:12px;padding:12px 14px;border-radius:10px;background:#eef6f0;border:1px solid #dceade;color:#285b3c;font-size:11px;line-height:1.6}
+.fbc .fbc-warn{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:13px 15px;border-radius:11px;background:#fffaf0;border:1px solid #f0dfb8}
+.fbc .fbc-warn b{font-size:11.5px;color:#8a5a12;flex-basis:100%}
+.fbc .fbc-warn span{font-size:11px;color:#8a7352;line-height:1.65;flex:1 1 320px}
+.fbc .fbc-warn code{background:#fff;border:1px solid #eadcbc;border-radius:4px;padding:1px 4px;font-size:10px;overflow-wrap:anywhere}
+.fbc .fbc-table-wrap{overflow-x:auto;background:#fff;border:1px solid #e6ece7;border-radius:13px}
+.fbc .fbc-table{width:100%;border-collapse:collapse;font-size:11px;min-width:940px}
+.fbc .fbc-table th{text-align:left;padding:11px 12px;border-bottom:1px solid #e8eee9;color:#87938a;font-size:9.5px;font-weight:850;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap}
+.fbc .fbc-table td{padding:10px 12px;border-bottom:1px solid #f0f3f0;vertical-align:top;color:#33493b}
+.fbc .fbc-row:hover>td{background:#fafcfa}
+.fbc .fbc-row-live>td{background:#f4fbf7}
+.fbc .fbc-link{border:0;background:none;padding:0;font:inherit;font-weight:750;color:#176b46;cursor:pointer;text-align:left}
+.fbc .fbc-link:hover{text-decoration:underline}
+.fbc .fbc-status-select{border:1px solid #e4ebe6;border-radius:20px;font:inherit;font-size:10px;font-weight:800;padding:5px 7px;max-width:134px;cursor:pointer}
+.fbc .fbc-call{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border:0;border-radius:9px;background:#0b7650;color:#fff;font:inherit;font-size:11px;font-weight:800;text-decoration:none;white-space:nowrap;cursor:pointer}
+.fbc .fbc-call:hover{background:#09663f}
+.fbc .fbc-live{display:flex;flex-direction:column;gap:7px;min-width:210px}
+.fbc .fbc-live-time{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:850;color:#0b6e4a;font-variant-numeric:tabular-nums}
+.fbc .fbc-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#16a34a;animation:fbc-pulse 1.1s ease-in-out infinite}
+@keyframes fbc-pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
+.fbc .fbc-live-actions{display:flex;gap:6px;flex-wrap:wrap}
+.fbc .fbc-live-actions button{border:0;border-radius:8px;font:inherit;font-size:10.5px;font-weight:800;padding:7px 10px;cursor:pointer}
+.fbc .fbc-live-actions button:disabled{opacity:.55;cursor:default}
+.fbc .fbc-yes{background:#dff3e6;color:#13693d}
+.fbc .fbc-yes:hover:not(:disabled){background:#cdebd8}
+.fbc .fbc-no{background:#fde9d6;color:#99530c}
+.fbc .fbc-no:hover:not(:disabled){background:#f9ddc2}
+.fbc .fbc-drop{background:#f1f3f1;color:#6b776f}
+.fbc .fbc-auto{font-size:9.5px;color:#87938a;line-height:1.5;max-width:240px}
+.fbc .fbc-trash{border:0;background:none;font-size:13px;cursor:pointer;opacity:.5;padding:4px}
+.fbc .fbc-trash:hover:not(:disabled){opacity:1}
+.fbc .fbc-detail>td{background:#f8faf8;border-bottom:1px solid #e8eee9}
+.fbc .fbc-detail-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:22px}
+.fbc .fbc-detail-grid b{font-size:10px;font-weight:850;letter-spacing:.5px;text-transform:uppercase;color:#87938a}
+.fbc .fbc-detail-grid p{font-size:11px;color:#5e6f64;line-height:1.7;margin:6px 0 0}
+.fbc .fbc-history-row{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;padding:8px 0;border-bottom:1px solid #eef1ee;font-size:10.5px}
+.fbc .fbc-history-row:last-child{border-bottom:0}
+.fbc .fbc-history-when{font-weight:750;color:#33493b;min-width:118px}
+.fbc .fbc-follow{font-size:9.5px;font-weight:850;padding:3px 7px;border-radius:20px}
+.fbc .fbc-follow-sent{background:#e6f6ec;color:#18703f}
+.fbc .fbc-follow-failed{background:#fdeeec;color:#a63227}
+.fbc .fbc-follow-skipped{background:#f3f1f4;color:#6a5f70}
+.fbc .fbc-history-error{flex-basis:100%;color:#a63227;line-height:1.6}
+.fbc .fbc-history-text{flex-basis:100%;color:#78867d;line-height:1.7;font-style:italic}
+.fbc .fbc-pager{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:13px;font-size:10.5px;color:#829087}
+
+/* ----- phone: cards instead of a table ----- */
+.fbc .fbc-cards{display:grid;gap:10px}
+.fbc .fbc-card{background:#fff;border:1px solid #e6ece7;border-radius:13px;padding:14px}
+.fbc .fbc-card.on{border-color:#bfe3cd;background:#f7fcf9}
+.fbc .fbc-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.fbc .fbc-card-head b{display:block;font-size:14px;font-weight:800;color:#17301f}
+.fbc .fbc-card-head small{display:block;font-size:13px;color:#4d6355;margin-top:3px;font-variant-numeric:tabular-nums}
+.fbc .fbc-card-sub{font-size:11.5px;color:#78867d;margin-top:7px}
+.fbc .fbc-card-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10.5px;color:#8d988f;margin-top:8px}
+.fbc .fbc-card-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+.fbc .fbc-card-actions .fbc-call{flex:1;justify-content:center;padding:13px;font-size:14px;border-radius:11px}
+.fbc .fbc-card-actions .fbc-live{flex:1}
+.fbc .fbc-card .fbc-live-actions button{flex:1;padding:12px 8px;font-size:12px}
+.fbc .fbc-card .fbc-trash{font-size:17px;padding:10px}
+
+/* ----- Call Mode ----- */
+.fbc .fbc-mode{max-width:520px;margin:0 auto}
+.fbc .fbc-mode-bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fbc .fbc-mode-back{border:1px solid #dde7e0;background:#fff;border-radius:10px;padding:9px 14px;font:inherit;font-size:12px;font-weight:750;color:#33493b;cursor:pointer}
+.fbc .fbc-mode-count{font-size:12px;font-weight:800;color:#87938a;font-variant-numeric:tabular-nums}
+.fbc .fbc-mode-progress{height:5px;border-radius:10px;background:#e8efe9;overflow:hidden;margin-top:12px}
+.fbc .fbc-mode-progress span{display:block;height:100%;background:linear-gradient(90deg,#0b8755,#42b883);transition:width .3s}
+.fbc .fbc-mode-card{margin-top:22px;padding:26px 22px 22px;background:#fff;border:1px solid #e5ebe6;border-radius:18px;text-align:center;box-shadow:0 8px 28px rgba(20,50,30,.05)}
+.fbc .fbc-mode-name{font-size:25px;font-weight:850;color:#17301f;line-height:1.2;overflow-wrap:anywhere}
+.fbc .fbc-mode-sub{font-size:13px;color:#78867d;margin-top:7px}
+.fbc .fbc-mode-number{display:inline-block;margin-top:16px;font-size:21px;font-weight:800;color:#0b7650;letter-spacing:.5px;text-decoration:none;font-variant-numeric:tabular-nums}
+.fbc .fbc-mode-note{margin-top:14px;padding:11px 13px;border-radius:10px;background:#f7faf8;color:#5e6f64;font-size:12px;line-height:1.6;text-align:left}
+.fbc .fbc-mode-tries{margin-top:12px;font-size:11px;color:#9aa59d}
+.fbc .fbc-mode-call{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:22px;padding:20px;border:0;border-radius:15px;background:linear-gradient(135deg,#0b7650,#17a06b);color:#fff;font:inherit;font-size:19px;font-weight:850;text-decoration:none;cursor:pointer;box-shadow:0 10px 26px rgba(11,118,80,.26)}
+.fbc .fbc-mode-call:active{transform:translateY(1px)}
+.fbc .fbc-mode-skip{display:flex;gap:10px;margin-top:14px}
+.fbc .fbc-mode-skip button{flex:1;border:1px solid #e2eae4;background:#fff;border-radius:11px;padding:12px;font:inherit;font-size:12.5px;font-weight:750;color:#5e6f64;cursor:pointer}
+.fbc .fbc-mode-skip button:disabled{opacity:.45;cursor:default}
+.fbc .fbc-live-big{align-items:stretch;margin-top:20px;gap:12px}
+.fbc .fbc-live-big .fbc-live-time{justify-content:center;font-size:16px}
+.fbc .fbc-live-big .fbc-live-actions{gap:10px}
+.fbc .fbc-live-big .fbc-live-actions button{flex:1;padding:18px 10px;font-size:15px;border-radius:13px}
+.fbc .fbc-live-big .fbc-drop{flex:0 0 54px!important}
+.fbc .fbc-live-big .fbc-auto{max-width:none;text-align:center;font-size:11px}
+.fbc .fbc-mode-done{margin-top:40px;text-align:center}
+.fbc .fbc-mode-tick{width:62px;height:62px;margin:0 auto;display:grid;place-items:center;border-radius:50%;background:#e6f6ec;color:#18703f;font-size:30px}
+.fbc .fbc-mode-done h3{font-size:19px;margin:16px 0 8px;color:#17301f}
+.fbc .fbc-mode-done p{font-size:12px;color:#78867d;line-height:1.7;max-width:330px;margin:0 auto 20px}
+
+@media(max-width:760px){
+  .fbc .fbc-bar>*{flex:1 1 auto}
+  .fbc .fbc-detail-grid{grid-template-columns:1fr;gap:14px}
+  .fbc .fbc-stats{grid-template-columns:1fr 1fr;gap:9px}
+  .fbc .fbc-stat{padding:11px 13px}
+  .fbc .fbc-stat b{font-size:19px}
+}
+`;

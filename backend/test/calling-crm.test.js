@@ -174,3 +174,55 @@ test("each provider is handed the recipient in the shape it expects", () => {
   assert.equal(crm.recipientFor("meta", "919876543210"), "919876543210");
   assert.equal(crm.recipientFor("whapi", "919876543210"), "919876543210");
 });
+
+/* --------------------------- browser calling --------------------------- */
+
+const plivo = require("../plivo-voice");
+const nodeCrypto = require("node:crypto");
+
+test("the answer XML rings the lead from the rented caller ID", () => {
+  const xml = plivo.dialXml({
+    to: "+91 98765 43210", callerId: "+912248971234",
+    actionUrl: "https://flochatbot.com/api/calling-crm/voice/status/abc?x=1&y=2", timeout: 25,
+  });
+  assert.match(xml, /<Number>919876543210<\/Number>/);
+  assert.match(xml, /callerId="912248971234"/);
+  assert.match(xml, /timeout="25"/);
+  // The action URL lands in an attribute, so its ampersand has to be escaped.
+  assert.match(xml, /action="[^"]*status\/abc\?x=1&amp;y=2"/);
+  assert.doesNotMatch(xml, /&(?!amp;|quot;|apos;|lt;|gt;)/);
+});
+
+test("the ring timeout stays inside what a phone network will accept", () => {
+  assert.match(plivo.dialXml({ to: "919876543210", callerId: "91224", actionUrl: "u", timeout: 2 }), /timeout="10"/);
+  assert.match(plivo.dialXml({ to: "919876543210", callerId: "91224", actionUrl: "u", timeout: 9999 }), /timeout="120"/);
+  assert.match(plivo.dialXml({ to: "919876543210", callerId: "91224", actionUrl: "u" }), /timeout="30"/);
+});
+
+test("only a call with time on the clock counts as picked up", () => {
+  assert.deepEqual(plivo.outcomeFromDial({ dialStatus: "completed", duration: "42" }), { outcome: "answered", seconds: 42 });
+  // Hanging up before the lead answered is not an answer, whatever the status says.
+  assert.equal(plivo.outcomeFromDial({ dialStatus: "completed", duration: "0" }).outcome, "no_answer");
+  for (const status of ["no-answer", "busy", "failed", "cancel", "timeout", ""]) {
+    assert.equal(plivo.outcomeFromDial({ dialStatus: status, duration: "0" }).outcome, "no_answer", status);
+  }
+});
+
+test("a callback that Plivo did not sign is not acted on", () => {
+  const authToken = "super-secret-auth-token";
+  const url = "https://flochatbot.com/api/calling-crm/voice/status/tok123";
+  const nonce = "12345";
+  const signature = nodeCrypto.createHmac("sha256", authToken).update(`${url}.${nonce}`).digest("base64");
+
+  assert.equal(plivo.verifySignature({ url, nonce, signature, authToken }), true);
+  // Several signatures may arrive at once; one of them matching is enough.
+  assert.equal(plivo.verifySignature({ url, nonce, signature: "bogus," + signature, authToken }), true);
+
+  assert.equal(plivo.verifySignature({ url, nonce, signature: "wrong", authToken }), false);
+  assert.equal(plivo.verifySignature({ url, nonce, signature, authToken: "other-token" }), false);
+  assert.equal(plivo.verifySignature({ url: url + "x", nonce, signature, authToken }), false);
+  assert.equal(plivo.verifySignature({ url, nonce: "99999", signature, authToken }), false);
+  // Missing pieces must fail closed, never pass by accident.
+  assert.equal(plivo.verifySignature({ url, nonce, signature, authToken: "" }), false);
+  assert.equal(plivo.verifySignature({ url, nonce, signature: "", authToken }), false);
+});

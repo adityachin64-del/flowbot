@@ -134,6 +134,10 @@ export const api = {
   deleteCallingCrmContact: (id) => send(`/api/calling-crm/contacts/${encodeURIComponent(id)}`, "DELETE", {}).then(j),
   callingCrmCalls: (id) => get(`/api/calling-crm/contacts/${encodeURIComponent(id)}/calls`).then(j),
   dialCallingCrmContact: (id) => send(`/api/calling-crm/contacts/${encodeURIComponent(id)}/dial`, "POST", {}).then(j),
+  // Browser calling: a short-lived Plivo login, and the call row the provider's
+  // callback will settle — the page watches that rather than guessing the outcome.
+  callingCrmVoiceToken: () => send("/api/calling-crm/voice/token", "POST", {}).then(j),
+  callingCrmCall: (callId) => get(`/api/calling-crm/calls/${encodeURIComponent(callId)}`).then(j),
   markCallingCrmOutcome: (callId, outcome, durationSeconds) =>
     send(`/api/calling-crm/calls/${encodeURIComponent(callId)}/outcome`, "POST", { outcome, durationSeconds }).then(j),
   // Sent as raw bytes, like the PDF and image uploads: a spreadsheet does not survive JSON.
