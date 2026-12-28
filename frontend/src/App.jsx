@@ -803,6 +803,10 @@ function Builder({ user, onAuthed, onLogout }) {
         flash("Welcome is the entry point — it can't receive a connection.", true);
         return null;
       }
+      if (target.type === "missed_call") {
+        flash("Missed Call is an entry point — an unanswered call starts the flow here.", true);
+        return null;
+      }
       setEdges((es) => [
         ...es.filter((x) => !(x.from === conn.from && x.fromPort === conn.port)),
         { id: uid(), from: conn.from, fromPort: conn.port, to: targetId },
@@ -2114,7 +2118,7 @@ function Builder({ user, onAuthed, onLogout }) {
             {nodes.map((n) => {
               const info = typeInfo(n);
               const selected = sel === n.id;
-              const isConnectTarget = connecting && connecting.from !== n.id && n.type !== "welcome";
+              const isConnectTarget = connecting && connecting.from !== n.id && !["welcome", "missed_call"].includes(n.type);
               // heatmap: tint each block by how much real traffic reaches it
               const heat = funnel && !replay ? (() => {
                 const sess = funnel.nodes[n.id]?.sessions || 0;
@@ -2149,7 +2153,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   }}>
                   <div style={{ ...S.nodeHeader, background: info.color + "30", color: shade(info.color) }} onPointerDown={(e) => { if (!connecting) startDrag(e, n); }}>
                     <span>{info.icon} {info.label}</span>
-                    {n.type === "welcome" && <span style={S.entryBadge}>ENTRY</span>}
+                    {["welcome", "missed_call"].includes(n.type) && <span style={S.entryBadge}>ENTRY</span>}
                   </div>
                   <div style={S.nodeBody}>
                     <Trunc text={nodeSummary(n)} />
@@ -2170,7 +2174,7 @@ function Builder({ user, onAuthed, onLogout }) {
                       <div key={i} style={S.menuRow}>{STEP_KINDS[s.kind]?.icon} {stepSummary(s).length > 22 ? stepSummary(s).slice(0, 22) + "…" : stepSummary(s)}</div>
                     ))}
                   </div>
-                  {n.type !== "welcome" && (
+                  {!["welcome", "missed_call"].includes(n.type) && (
                     <div style={{
                       ...S.port, left: -7, top: 11,
                       background: isConnectTarget ? "#0f766e" : "#94a3b8",
@@ -2281,6 +2285,22 @@ function Builder({ user, onAuthed, onLogout }) {
                       onChange={(e) => updateConfig(selNode.id, { message: e.target.value })} />
                   </Field>
                 )}
+
+                {selNode.type === "missed_call" && (<>
+                  <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.6, marginBottom: 12, padding: 10, background: "#fff7ed", borderRadius: 8 }}>
+                    An unanswered Calling CRM call starts this flow here. Switch the CRM's follow-up to
+                    <b> Run my bot's flow</b> in Calling CRM → Settings and pick this bot.
+                    The lead arrives as <b>{"{name}"}</b>, <b>{"{phone}"}</b>, <b>{"{company}"}</b>, <b>{"{city}"}</b>,
+                    <b> {"{callAttempts}"}</b> and <b>{"{callSeconds}"}</b>.
+                    Put an <b>AI Employee</b> after this block and the AI writes the message itself — and can carry it
+                    all the way to a booked meeting.
+                  </div>
+                  <Field label="Opening message (optional)">
+                    <textarea style={S.textarea} rows={3} value={selNode.config.message || ""}
+                      placeholder="Leave empty to let the next block do all the talking."
+                      onChange={(e) => updateConfig(selNode.id, { message: e.target.value })} />
+                  </Field>
+                </>)}
 
                 {selNode.type === "human_handoff_resolver" && (<>
                   <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, marginBottom: 12, padding: 10, background: "#fff7ed", borderRadius: 8 }}>
@@ -3070,7 +3090,7 @@ function Builder({ user, onAuthed, onLogout }) {
                   <PaymentSettings botId={botId} flash={flash} copyText={copyText} />
                 </>)}
 
-                {!["welcome", "goodbye", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations", "ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
+                {!["welcome", "goodbye", "missed_call", "collect", "faq", "custom", "http_request", "ai_reply", "send_email", "business_hours", "payment_gateway", "order_billing", "global_variables", "math_operations", "ai_employee", "ai_employee_sarvam", "ai_employee_pro"].includes(selNode.type) && !menuLikeTypes.has(selNode.type) && (
                   <GenericConfig node={selNode} updateConfig={updateConfig} />
                 )}
 

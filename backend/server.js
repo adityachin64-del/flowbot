@@ -373,7 +373,10 @@ app.use("/api/global-leads", globalLeadFinder);
 // Calling CRM: the dialling list, its Excel import, and the missed-call WhatsApp
 // follow-up. The follow-up goes out over the owner's own bot, so the router is handed
 // the same channel dispatcher every other outbound message in this file uses.
-const callingCrm = createCallingCrm(store, auth, { sendToCustomer: (...args) => sendToCustomer(...args) });
+const callingCrm = createCallingCrm(store, auth, {
+  sendToCustomer: (...args) => sendToCustomer(...args),
+  runMissedCallFlow: (...args) => runMissedCallFlow(...args),
+});
 app.use("/api/calling-crm", callingCrm.router);
 
 /* ------------------- Collected-data table -------------------
@@ -412,6 +415,12 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   // Older persisted sessions may predate the vars object; voice intent extraction
   // must not fail when resuming one of those conversations.
   if (!session.vars || typeof session.vars !== "object" || Array.isArray(session.vars)) session.vars = {};
+  // An event, not a customer message, is starting this turn — a missed call, say.
+  // Whatever the lead's last conversation was, this one begins at the event's block.
+  if (opts.seedVars) {
+    session.state = null;
+    Object.assign(session.vars, opts.seedVars);
+  }
   if (opts.voiceInput && flow.voiceInputEnabled) {
     const intent = await interpretVoiceIntent(flow, session, text, (["starter", "scale", "test_1rs"].includes(String(effectivePlan?.id || "").toLowerCase())) ? "sarvam" : "groq");
     Object.assign(session.vars, intent.variables || {});
@@ -1120,6 +1129,36 @@ if (!process.env.VERCEL) {
   }, 10 * 60 * 1000).unref();
 }
 
+// A call nobody answered, handed to the bot's own flow.
+//
+// The alternative is the fixed follow-up sentence, which can only ever say one
+// thing. Through the flow the lead reaches whatever the owner built after the
+// Missed Call block — and if that is an AI Employee, it opens the conversation
+// itself and can carry it as far as booking a time. The session is saved and the
+// replies are delivered on the bot's own channel, so the lead answering lands in
+// the same thread and the flow simply continues.
+async function runMissedCallFlow(flow, to, lead) {
+  const node = (flow.nodes || []).find((n) => n.type === "missed_call");
+  if (!node) throw new Error(`"${flow.name}" has no Missed Call block. Add one to its flow first.`);
+  // Check the plan here rather than letting runBot answer with it. runBot returns a
+  // plan problem as a *reply*, which is right for a customer who wrote in and very
+  // wrong here: this reply would be delivered, and a lead we rang would be told to
+  // upgrade our FlowBot plan. The owner is the one who needs to hear it.
+  if (flow.userId) {
+    const blocked = planFlowError(flow.nodes, await planForUser(flow.userId));
+    if (blocked) throw new Error(blocked);
+  }
+  const replies = await runBot(flow, flow.provider, to, "", undefined, {
+    seedVars: { ...lead, missedCallEvent: true, missedCallNodeId: node.id },
+  });
+  if (!replies.length) return { delivered: 0, text: "" };
+  await deliverReplies(
+    (message) => sendToCustomer(flow, flow.provider, to, message),
+    replies, null, null,
+    { botId: flow.id, sessionKey: `${flow.id}|${to}`, channel: flow.provider });
+  return { delivered: replies.length, text: stripControl(replies).join("\n").slice(0, 1500) };
+}
+
 // Push a message to a customer on whatever channel they used. Widget/share
 // conversations have no push channel — the chat page polls for agent replies.
 async function sendToCustomer(flow, channel, to, text) {
@@ -1453,6 +1492,8 @@ const planFlowError = (nodes, plan) => {
     if (required && !planHas(plan, required[1]) && !(required[1] === "AI Employee" && plan?.aiEmployeeEntitled)) return required[1] === "AI Employee" ? "AI Employee is a premium feature (₹2,000 per employee/month), currently included in Starter." : required[1] + " requires a paid plan.";
     if (String(node.type || "").startsWith("shopify_") && !planHas(plan, "Shopify integration"))
       return "Shopify integration requires a paid FlowBot plan.";
+    if (node.type === "missed_call" && !planHas(plan, "Missed Call Flow"))
+      return "The Missed Call block is a premium feature.";
   }
   return null;
 };

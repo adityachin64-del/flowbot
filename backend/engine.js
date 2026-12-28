@@ -1008,13 +1008,17 @@ function isOpenNow(c) {
  * @returns {Promise<string[]>}  bot replies
  */
 async function handleMessage(flow, text, session, trace, dryRun, hooks) {
+  // Read before the turn runs, because entering a flow consumes these flags.
+  const weStartedThis = !!(session?.vars?.missedCallEvent || session?.vars?.shopifyEvent);
   // drop empty strings so optional messages (blank condition/hours text) never
   // reach the provider — WhatsApp APIs reject empty bodies
   const replies = (await processMessage(flow, text, session, trace, dryRun, hooks)).map((r) => String(r ?? "").trim()).filter(Boolean);
   // Keep AI Takeover in control even when a selected block reaches a dead end.
   if (session.aiTakeoverNodeId && !session.state) session.state = `takeover|${session.aiTakeoverNodeId}`;
-  // never leave the customer on silence when a branch dead-ends
-  if (!replies.length) replies.push("✅ That's all for now. Send any message to start over.");
+  // Never leave a customer on silence when a branch dead-ends. A turn we started
+  // ourselves has nobody waiting on it, though, and "send any message to start
+  // over" would be the first thing a lead we just rang ever hears from us.
+  if (!replies.length && !weStartedThis) replies.push("✅ That's all for now. Send any message to start over.");
   return replies;
 }
 
@@ -1468,6 +1472,22 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
           cur = next(cur.id, 0);
           break;
 
+        // Where a call nobody answered lands. The Calling CRM starts the flow here
+        // with the lead already in scope, so whatever follows -- a plain message, a
+        // menu, an AI Employee that offers a time -- is talking to a named person it
+        // knows we just tried to ring, not to a stranger who said hello.
+        case "missed_call": {
+          if (!session.vars?.missedCallEvent) { session.state = null; return; }
+          // Consumed. Whatever the lead writes back is an ordinary conversation,
+          // and must not re-enter here or be treated as another call.
+          delete session.vars.missedCallEvent;
+          delete session.vars.missedCallNodeId;
+          const opener = interp(String(c.message || "").trim(), session.vars);
+          if (opener) out.push(opener);
+          cur = next(cur.id, 0);
+          break;
+        }
+
         case "google_sheets_add_row":
         case "google_sheets_find_row":
         case "google_sheets_update_row":
@@ -1655,7 +1675,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
   let takeoverPlan = session.aiTakeoverPlan;
   if (!takeoverPlan || takeoverPlan.version !== 1 || takeoverPlan.fingerprint !== flowPlanFingerprint) {
     const safeNodes = flow.nodes
-      .filter(n => !["welcome", "shopify_trigger", "ai_takeover", "goodbye"].includes(n.type))
+      .filter(n => !["welcome", "shopify_trigger", "missed_call", "ai_takeover", "goodbye"].includes(n.type))
       .map(n => {
         const c = n.config || {};
         const purpose = c.description || c.label || c.message || c.question || c.prompt || c.title || c.successMessage ||
@@ -1958,7 +1978,7 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
       return out;
     }
     const target = byId[String(decision.nodeId || "")];
-    const forbiddenTypes = new Set(["welcome", "shopify_trigger", "ai_takeover", "goodbye"]);
+    const forbiddenTypes = new Set(["welcome", "shopify_trigger", "missed_call", "ai_takeover", "goodbye"]);
     if (!target || target.id === takeoverId || forbiddenTypes.has(target.type)) {
       session.state = `takeover|${takeoverId}`;
       out.push(sys("ai.noMatchingStep"));
@@ -2016,11 +2036,16 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
 
   if (!session.state) {
     const event = session.vars?.shopifyEvent;
-    const start = event
-      ? flow.nodes.find((n) => n.type === "shopify_trigger" && n.config?.event === event && (!session.vars?.shopifyTriggerNodeId || n.id === session.vars.shopifyTriggerNodeId))
-      : flow.nodes.find((n) => n.type === "welcome");
+    // A missed call enters the flow at its own block, not at Welcome: the customer
+    // never said hello, we rang them.
+    const missedCall = session.vars?.missedCallEvent;
+    const start = missedCall
+      ? flow.nodes.find((n) => n.type === "missed_call" && (!session.vars?.missedCallNodeId || n.id === session.vars.missedCallNodeId))
+      : event
+        ? flow.nodes.find((n) => n.type === "shopify_trigger" && n.config?.event === event && (!session.vars?.shopifyTriggerNodeId || n.id === session.vars.shopifyTriggerNodeId))
+        : flow.nodes.find((n) => n.type === "welcome");
     if (!start) {
-      if (!event) out.push(sys("error.noWelcomeBlock"));
+      if (!event && !missedCall) out.push(sys("error.noWelcomeBlock"));
       return out;
     }
     await runFrom(start);

@@ -260,6 +260,10 @@ async function init() {
     -- Existing Free plan rows also receive the limited Data Tab entitlement.
     UPDATE plans SET features = features || '["Data Tab (last 4 records)"]'::jsonb, updated_at=now()
       WHERE id='free' AND NOT features @> '["Data Tab (last 4 records)"]'::jsonb;
+    -- The Missed Call block routes an unanswered call into a bot's flow. It is a
+    -- paid feature, so every paid standard plan gains it and Free does not.
+    UPDATE plans SET features = features || '["Missed Call Flow"]'::jsonb, updated_at=now()
+      WHERE category='standard' AND id <> 'free' AND NOT features @> '["Missed Call Flow"]'::jsonb;
     -- AI Employee is sold separately; never bundle it into standard Starter or Scale.
     UPDATE plans
        SET features = COALESCE((

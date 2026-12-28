@@ -286,7 +286,8 @@ export default function CallingCRM() {
   const autoMinutes = settings?.autoNoAnswerMinutes ?? 3;
   const dialer = settings?.dialer || "browser";
   const sendingBot = bots.find((bot) => bot.id === settings?.botId) || null;
-  const followUpReady = !!settings?.followUpEnabled && !!sendingBot?.active;
+  const followUpReady = !!settings?.followUpEnabled && !!sendingBot?.active
+    && (settings?.followUpMode !== "flow" || !!sendingBot?.hasMissedCallBlock);
   const queue = React.useMemo(() => contacts.filter((c) => WORTH_CALLING.includes(c.status)), [contacts]);
 
   /* --------------------------- loading --------------------------- */
@@ -759,7 +760,9 @@ export default function CallingCRM() {
         ? "Follow-up messages are switched off in Settings."
         : !settings?.botId
           ? "Pick which of your WhatsApp bots should send them in Settings."
-          : `Activate "${sendingBot?.name || "the selected bot"}" on a WhatsApp provider — an inactive bot cannot send.`}</span>
+          : settings?.followUpMode === "flow" && !sendingBot?.hasMissedCallBlock
+            ? `"${sendingBot?.name}" has no Missed Call block, so an unanswered call has nowhere to go in its flow.`
+            : `Activate "${sendingBot?.name || "the selected bot"}" on a WhatsApp provider — an inactive bot cannot send.`}</span>
       <button className="fbw-secondary" onClick={() => setSettingsOpen(true)}>Open settings →</button>
     </div>}
 
@@ -908,8 +911,33 @@ export default function CallingCRM() {
       <label className="fbc-switch">
         <input type="checkbox" checked={draftSettings.followUpEnabled}
           onChange={(e) => editDraft({ followUpEnabled: e.target.checked })}/>
-        <span>Send a WhatsApp message when a call is not answered</span>
+        <span>Reach out on WhatsApp when a call is not answered</span>
       </label>
+
+      {draftSettings.followUpEnabled && <div className="fbc-choice" style={{ marginTop: 14 }}>
+        {[["message", "Send one fixed message", "The sentence you write below, the same every time. Nothing to build — it works as soon as you pick a bot."],
+          ["flow", "Run my bot's flow", "The lead enters the chosen bot's flow at its Missed Call block, with their name and number already in scope. Whatever you built after that block takes over — and if that is an AI Employee, the AI writes the message itself and can carry it to a booked meeting."]].map(([key, title, blurb]) =>
+          <label key={key} className={"fbc-choice-card" + (draftSettings.followUpMode === key ? " on" : "")}>
+            <input type="radio" name="fbc-followup-mode" checked={draftSettings.followUpMode === key}
+              onChange={() => editDraft({ followUpMode: key })}/>
+            <span>
+              <b>{title}{key === "flow" && <em className="fbc-premium">PREMIUM</em>}</b>
+              <small>{blurb}</small>
+            </span>
+          </label>)}
+      </div>}
+
+      {draftSettings.followUpEnabled && draftSettings.followUpMode === "flow" && !!draftSettings.botId
+        && !bots.find((bot) => bot.id === draftSettings.botId)?.hasMissedCallBlock && <div className="fbc-warn" style={{ marginTop: 13 }}>
+        <b>"{bots.find((bot) => bot.id === draftSettings.botId)?.name}" has no Missed Call block yet.</b>
+        <span>
+          Open it in the builder and drop a <b>Missed Call</b> block on the canvas — it is under Leads &amp; Forms, and
+          it is where an unanswered call enters. Connect whatever should happen next after it.
+        </span>
+        <button className="fbw-secondary" onClick={() => { window.location.hash = "builder"; window.location.reload(); }}>
+          Open builder →
+        </button>
+      </div>}
 
       <div className="fbc-form" style={{ marginTop: 14 }}>
         <label><span>Send from this bot</span>
@@ -917,6 +945,7 @@ export default function CallingCRM() {
             <option value="">— choose a bot —</option>
             {bots.map((bot) => <option key={bot.id} value={bot.id}>
               {bot.name} · {bot.provider}{bot.active ? "" : " (not active)"}
+              {draftSettings.followUpMode === "flow" && !bot.hasMissedCallBlock ? " — no Missed Call block" : ""}
             </option>)}
           </select>
         </label>
@@ -932,7 +961,7 @@ export default function CallingCRM() {
         </label>
       </div>
 
-      <label style={{ display: "block", marginTop: 15 }}>
+      {draftSettings.followUpMode !== "flow" && <><label style={{ display: "block", marginTop: 15 }}>
         <span style={{ display: "block", fontSize: 11, fontWeight: 750, marginBottom: 6 }}>Message</span>
         <textarea rows={4} value={draftSettings.messageTemplate}
           onChange={(e) => editDraft({ messageTemplate: e.target.value })} style={{ ...field, resize: "vertical" }}/>
@@ -940,7 +969,7 @@ export default function CallingCRM() {
       <p style={{ fontSize: 10.5, color: "#87938a", margin: "7px 0 0", lineHeight: 1.7 }}>
         Use <code>{"{{name}}"}</code>, <code>{"{{company}}"}</code>, <code>{"{{city}}"}</code>, <code>{"{{phone}}"}</code> and <code>{"{{bot}}"}</code> to
         fill in each contact's details. Write it in whatever language your customers read.
-      </p>
+      </p></>}
 
       {sendingBot?.provider === "meta" && <div className="fbc-warn" style={{ marginTop: 15 }}>
         <b>This bot sends on the WhatsApp Cloud API, which needs an approved template for cold numbers.</b>
@@ -1108,6 +1137,7 @@ const PAGE_CSS = `
 .fbc .fbc-choice-card input{margin-top:2px;accent-color:#0b7650;width:15px;height:15px;flex:0 0 15px}
 .fbc .fbc-choice-card b{display:block;font-size:12px;color:#17301f}
 .fbc .fbc-choice-card small{display:block;font-size:10.5px;color:#78877d;line-height:1.6;margin-top:4px}
+.fbc .fbc-premium{margin-left:7px;font-style:normal;font-size:8px;font-weight:850;letter-spacing:.7px;color:#8a5a12;background:#fdf1e3;border-radius:20px;padding:3px 6px;vertical-align:middle}
 .fbc .fbc-error{margin-bottom:12px;padding:12px 14px;border-radius:10px;background:#fff1f0;border:1px solid #f5d2ce;color:#a12c24;font-size:11px;line-height:1.6}
 .fbc .fbc-notice{margin-bottom:12px;padding:12px 14px;border-radius:10px;background:#eef6f0;border:1px solid #dceade;color:#285b3c;font-size:11px;line-height:1.6}
 .fbc .fbc-warn{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:13px 15px;border-radius:11px;background:#fffaf0;border:1px solid #f0dfb8}

@@ -35,6 +35,9 @@ const CALL_OUTCOMES = ["answered", "no_answer", "cancelled"];
 // places it from the page over WebRTC, which costs per minute but reports back
 // whether the lead actually picked up.
 const DIALERS = ["browser", "plivo"];
+// What an unanswered call does: send the one fixed sentence, or drop the lead
+// into the bot's flow at its Missed Call block and let the flow do the talking.
+const FOLLOW_UP_MODES = ["message", "flow"];
 
 const id = () => crypto.randomUUID();
 const norm = (value, max = 300) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -146,7 +149,7 @@ function mapColumns(rows) {
 
 /* ------------------------------- module -------------------------------- */
 
-module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
+module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMissedCallFlow }) {
   const router = express.Router();
 
   let schemaReady = null;
@@ -229,6 +232,9 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
       ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS detect_by_return BOOLEAN NOT NULL DEFAULT true;
       ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS no_answer_under_seconds INTEGER NOT NULL DEFAULT 20;
       ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS answered_over_seconds INTEGER NOT NULL DEFAULT 45;
+      -- 'message' sends the one sentence below; 'flow' hands the lead to the bot's
+      -- own flow at its Missed Call block, where anything can follow.
+      ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS follow_up_mode TEXT NOT NULL DEFAULT 'message';
       CREATE UNIQUE INDEX IF NOT EXISTS calling_crm_calls_token_idx ON calling_crm_calls(public_token) WHERE public_token IS NOT NULL;
     `);
   }
@@ -248,6 +254,7 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
       metaTemplateLanguage: row.meta_template_language || "en",
       dialer: DIALERS.includes(row.dialer) ? row.dialer : "browser",
       // Reading the outcome off how long the handset kept the agent away.
+      followUpMode: FOLLOW_UP_MODES.includes(row.follow_up_mode) ? row.follow_up_mode : "message",
       detectByReturn: row.detect_by_return !== false,
       noAnswerUnderSeconds: Number(row.no_answer_under_seconds) || 20,
       answeredOverSeconds: Number(row.answered_over_seconds) || 45,
@@ -279,12 +286,22 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
 
   async function sendableBots(userId) {
     const { rows } = await store.pool.query(
-      `SELECT id, name, provider, active FROM flows
+      `SELECT id, name, provider, active,
+              -- Attaching the CRM to a flow only means anything if the flow has a
+              -- door for the call to come in through, so the page is told up front.
+              EXISTS (
+                SELECT 1 FROM jsonb_array_elements(nodes) AS node
+                 WHERE node->>'type' = 'missed_call'
+              ) AS has_missed_call_block
+         FROM flows
         WHERE (user_id=$1 OR user_id IS NULL) AND provider <> 'widget'
         ORDER BY active DESC, updated_at DESC LIMIT 50`,
       [userId]
     );
-    return rows.map((row) => ({ id: row.id, name: row.name, provider: row.provider, active: !!row.active }));
+    return rows.map((row) => ({
+      id: row.id, name: row.name, provider: row.provider, active: !!row.active,
+      hasMissedCallBlock: !!row.has_missed_call_block,
+    }));
   }
 
   /* ---------------------------- the follow-up ---------------------------- */
@@ -294,7 +311,7 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
    * Never throws: the outcome is recorded on the call row either way, because a
    * provider refusing the message must not undo the agent's tap.
    */
-  async function sendFollowUp(call, contact, settings) {
+  async function sendFollowUp(call, contact, settings, durationSeconds = 0) {
     if (!settings.followUpEnabled) return { status: "skipped", error: "Follow-up messages are switched off." };
     if (!settings.botId) return { status: "failed", error: "No WhatsApp bot is selected to send follow-ups from." };
 
@@ -307,6 +324,33 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
 
     const text = renderTemplate(settings.messageTemplate, contact, flow.name);
     const to = recipientFor(flow.provider, digitsOf(contact.phone));
+
+    // Hand the lead to the bot's own flow instead of sending the one sentence. The
+    // flow decides what to say — and if an AI Employee sits after the Missed Call
+    // block, it opens the conversation itself and can take it as far as a booking.
+    if (settings.followUpMode === "flow") {
+      if (!runMissedCallFlow) return { status: "failed", error: "Flow follow-ups are not available on this server." };
+      try {
+        const run = await runMissedCallFlow(flow, to, {
+          name: norm(contact.name),
+          phone: "+" + digitsOf(contact.phone),
+          company: norm(contact.company),
+          city: norm(contact.city),
+          email: norm(contact.email),
+          callAttempts: Number(contact.attempts || 0),
+          // The call row is still unwritten at this point — resolveCall updates it
+          // after the follow-up, so the length has to be handed in.
+          callSeconds: Math.max(0, Math.round(Number(durationSeconds) || 0)),
+        });
+        if (!run.delivered) {
+          return { status: "failed", error: "The flow reached its Missed Call block but produced no message. Add a Text, Menu or AI block after it.", botId: flow.id };
+        }
+        return { status: "sent", error: "", text: run.text, botId: flow.id };
+      } catch (error) {
+        return { status: "failed", error: String(error?.message || error).slice(0, 400), botId: flow.id };
+      }
+    }
+
     try {
       if (flow.provider === "meta" && settings.metaTemplateName) {
         // Outside the 24-hour window only an approved template is delivered, and the
@@ -341,7 +385,7 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
     if (outcome === "no_answer") {
       const { rows } = await store.pool.query("SELECT * FROM calling_crm_contacts WHERE id=$1", [call.contact_id]);
       const contact = rows[0];
-      if (contact) followUp = await sendFollowUp(call, contact, await loadSettings(call.user_id));
+      if (contact) followUp = await sendFollowUp(call, contact, await loadSettings(call.user_id), durationSeconds);
     }
 
     await store.pool.query(
@@ -562,6 +606,7 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
     const ringSeconds = given("ringSeconds")
       ? Math.max(10, Math.min(120, Math.round(Number(body.ringSeconds) || 30)))
       : saved.ringSeconds;
+    const followUpMode = FOLLOW_UP_MODES.includes(String(body.followUpMode)) ? String(body.followUpMode) : saved.followUpMode;
     const detectByReturn = given("detectByReturn") ? body.detectByReturn !== false : saved.detectByReturn;
     // The two bands must not cross, or every call would land in the "ask me" gap
     // the wrong way round.
@@ -597,20 +642,20 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
           default_country_code, meta_template_name, meta_template_language,
           dialer, ring_seconds, plivo_auth_id, plivo_auth_token, plivo_app_id,
           plivo_endpoint, plivo_caller_id, detect_by_return, no_answer_under_seconds,
-          answered_over_seconds)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+          answered_over_seconds, follow_up_mode)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
        ON CONFLICT (user_id) DO UPDATE SET
          bot_id=$2, message_template=$3, auto_no_answer_minutes=$4, follow_up_enabled=$5,
          default_country_code=$6, meta_template_name=$7, meta_template_language=$8,
          dialer=$9, ring_seconds=$10, plivo_auth_id=$11, plivo_auth_token=$12,
          plivo_app_id=$13, plivo_endpoint=$14, plivo_caller_id=$15,
          detect_by_return=$16, no_answer_under_seconds=$17, answered_over_seconds=$18,
-         updated_at=now()`,
+         follow_up_mode=$19, updated_at=now()`,
       [req.user.id, botId, template, minutes, body.followUpEnabled !== false, countryCode,
        keep("metaTemplateName", saved.metaTemplateName, 120),
        (given("metaTemplateLanguage") ? norm(body.metaTemplateLanguage, 12) : saved.metaTemplateLanguage) || "en",
        dialer, ringSeconds, plivoAuthId, plivoAuthToken, plivoAppId, plivoEndpoint, plivoCallerId,
-       detectByReturn, noAnswerUnder, answeredOver]
+       detectByReturn, noAnswerUnder, answeredOver, followUpMode]
     );
     res.json({ settings: await loadSettings(req.user.id) });
   }));

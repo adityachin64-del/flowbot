@@ -70,6 +70,7 @@ const BLOCKS = [
   ["collect_number","Collect Number","Ask for and validate a numeric answer.",["question","field","ack"],"single"],
   ["location","Location / Map","Send address and optional map link.",["title","address","mapsUrl"],"single"],
   ["contact_card","Contact Card","Share phone, email and website details.",["title","phone","email","website"],"single"],
+  ["missed_call","Missed Call","Premium. Starts this flow when a Calling CRM call goes unanswered. Cannot receive an edge. Puts the lead in scope as name, phone, company, city, callAttempts and callSeconds.",["message"],"single"],
   ["shopify_trigger","Shopify Trigger","Starts a workflow when a connected Shopify store emits a supported order or product event. Requires store webhook registration and an active flow.",["shop","event"],"single"],
   ["shopify_action","Shopify Action (legacy)","Compatibility node for Shopify product and order read/write actions; use the dedicated action nodes for new flows.",["shop","action","resourceId","title","description","status","note","saveAs","successMessage","errorMessage"],"two"],
   ["shopify_list_products","Shopify · List Products","Read recent products and variants from the connected store; Simulator reads the last synced product cache.",["shop","action","saveAs","errorMessage"],"two"],

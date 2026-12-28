@@ -379,3 +379,83 @@ test("the moment the dialler takes over is handed out, so a discarded tab can re
     delete global.window;
   }
 });
+
+/* ------------------ an unanswered call entering a flow ------------------ */
+
+const { handleMessage } = require("../engine");
+
+const missedCallFlow = (extra = []) => ({
+  id: "f1", name: "Shop Bot",
+  nodes: [
+    { id: "w", type: "welcome", config: { message: "Hello! How can I help?" } },
+    { id: "m", type: "missed_call", config: { message: "Hi {name}, we tried calling {phone} and could not reach you." } },
+    { id: "t", type: "text", config: { message: "Shall we book a time?" } },
+    ...extra,
+  ],
+  edges: [{ id: "e1", from: "m", fromPort: 0, to: "t" }],
+});
+
+test("an unanswered call enters at the Missed Call block, not at Welcome", async () => {
+  const session = { state: null, vars: { missedCallEvent: true, name: "Ravi", phone: "+919876543210" }, aiHist: {} };
+  const replies = await handleMessage(missedCallFlow(), "", session);
+  assert.deepEqual(replies, [
+    "Hi Ravi, we tried calling +919876543210 and could not reach you.",
+    "Shall we book a time?",
+  ]);
+  assert.ok(!replies.some((r) => /How can I help/.test(r)), "Welcome must not run for a call we placed");
+});
+
+test("an ordinary customer message still starts at Welcome", async () => {
+  const session = { state: null, vars: {}, aiHist: {} };
+  const replies = await handleMessage(missedCallFlow(), "hi", session);
+  assert.deepEqual(replies, ["Hello! How can I help?"]);
+});
+
+test("the Missed Call block is skipped by anyone who did not arrive through it", async () => {
+  // Reached by an edge or a stale session rather than by a call: it must not pretend
+  // a call happened, so it ends the turn instead of continuing into the flow.
+  const session = { state: "m", vars: {}, aiHist: {} };
+  const replies = await handleMessage(missedCallFlow(), "hello", session);
+  assert.ok(!replies.some((r) => /tried calling/.test(r)), "no missed-call opener without a missed call");
+});
+
+test("a flow with no Missed Call block says so instead of greeting the lead", async () => {
+  const flow = { id: "f2", name: "Plain", nodes: [{ id: "w", type: "welcome", config: { message: "Hello!" } }], edges: [] };
+  const session = { state: null, vars: { missedCallEvent: true }, aiHist: {} };
+  const replies = await handleMessage(flow, "", session);
+  assert.deepEqual(replies, [], "a lead we rang must never receive the Welcome greeting");
+});
+
+test("an empty opener lets the next block do all the talking", async () => {
+  const flow = missedCallFlow();
+  flow.nodes.find((n) => n.id === "m").config.message = "";
+  const session = { state: null, vars: { missedCallEvent: true, name: "Ravi" }, aiHist: {} };
+  assert.deepEqual(await handleMessage(flow, "", session), ["Shall we book a time?"]);
+});
+
+test("the lead's own reply is an ordinary conversation, not another missed call", async () => {
+  const flow = missedCallFlow([
+    { id: "ask", type: "collect", config: { question: "What time suits you?", field: "slot" } },
+  ]);
+  flow.edges.push({ id: "e2", from: "t", fromPort: 0, to: "ask" });
+  const session = { state: null, vars: { missedCallEvent: true, name: "Ravi", phone: "+919876543210" }, aiHist: {} };
+  await handleMessage(flow, "", session);
+  // The flag is spent, so the next turn cannot be mistaken for a second call.
+  assert.equal(session.vars.missedCallEvent, undefined);
+  assert.equal(session.vars.missedCallNodeId, undefined);
+
+  const back = await handleMessage(flow, "tomorrow at 4", session);
+  assert.ok(!back.some((r) => /tried calling/.test(r)), "the opener must not repeat");
+  assert.equal(session.vars.slot, "tomorrow at 4");
+});
+
+test("a lead we rang is never told to send any message to start over", async () => {
+  const flow = { id: "f3", name: "Empty", nodes: [{ id: "m", type: "missed_call", config: { message: "" } }], edges: [] };
+  const session = { state: null, vars: { missedCallEvent: true }, aiHist: {} };
+  assert.deepEqual(await handleMessage(flow, "", session), []);
+
+  // A customer who wrote to us still gets the dead-end line rather than silence.
+  const plain = { id: "f4", name: "Plain", nodes: [{ id: "w", type: "welcome", config: { message: "" } }], edges: [] };
+  const theirs = { state: null, vars: {}, aiHist: {} };
+  assert.match((await handleMessage(plain, "hello", theirs))[0], /start over/);
+});
