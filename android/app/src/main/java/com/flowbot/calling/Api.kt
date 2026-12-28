@@ -45,10 +45,16 @@ class Api(private val baseUrl: String, private var token: String? = null) {
         }
     }
 
-    /** Returns the session token. */
-    fun login(email: String, password: String): String {
-        val body = JSONObject().put("email", email).put("password", password)
-        val token = JSONObject(request("POST", "/api/auth/login", body)).optString("token")
+    /**
+     * Trade the six-digit code from the web Calling CRM for a session.
+     *
+     * Deliberately not email and password: a caller should not have to be told
+     * the owner's login to use a handset, and a code that dies in ten minutes
+     * cannot be written on a sticky note and reused.
+     */
+    fun pair(code: String): String {
+        val body = JSONObject().put("code", code.filter { it.isDigit() })
+        val token = JSONObject(request("POST", "/api/calling-crm/pair/claim", body)).optString("token")
         if (token.isBlank()) throw HttpError(500, "The server did not return a session.")
         return token
     }

@@ -224,4 +224,6 @@ async function me(req, res) {
   res.json({ user: publicUser(req.user) });
 }
 
-module.exports = { requireAuth, signup, login, googleLogin, updatePhone, logout, me, requestAccountDeletion };
+// createSession is exported so a device can be paired without the owner typing
+// their password into it — see the Calling CRM's pairing codes.
+module.exports = { requireAuth, createSession, signup, login, googleLogin, updatePhone, logout, me, requestAccountDeletion };

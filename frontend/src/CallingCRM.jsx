@@ -72,6 +72,10 @@ const recallOpenCall = () => {
   } catch { return null; }
 };
 
+// The APK is attached to a GitHub release rather than committed: an 8 MB binary
+// does not belong in the repository, and a release can be replaced without one.
+const ANDROID_APK_URL = "https://github.com/adityachin64-del/flowbot/releases/latest/download/flowbot-calling.apk";
+
 const prettyPhone = (digits) => "+" + String(digits || "").replace(/\D/g, "");
 const clock = (seconds) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.max(0, seconds) % 60).padStart(2, "0")}`;
 const whenever = (value) => {
@@ -276,6 +280,7 @@ export default function CallingCRM() {
   const handsetReturnedRef = React.useRef(() => {});
   const undoTimers = React.useRef({}); // contactId -> the pending auto-record
   const [undoIn, setUndoIn] = React.useState({});
+  const [pairing, setPairing] = React.useState(null);   // { code, expiresInMinutes }
   const narrow = useNarrow();
 
   liveRef.current = live;
@@ -699,6 +704,17 @@ export default function CallingCRM() {
     } finally { setBusy(""); }
   };
 
+  // A phone pairs with a code rather than the owner's password: the agent holding
+  // the handset should never need the login to the whole workspace.
+  const pairPhone = async () => {
+    setBusy("pair");
+    setError("");
+    try {
+      setPairing(await api.callingCrmPairCode());
+    } catch (e) { setError(e.message); }
+    finally { setBusy(""); }
+  };
+
   const startCallMode = () => {
     const first = queue.findIndex((c) => c.status === "new");
     setModeIndex(first >= 0 ? first : 0);
@@ -746,6 +762,31 @@ export default function CallingCRM() {
         ["Picked up", counts.answered || 0],
         ["No answer", counts.no_answer || 0]].map(([label, value]) =>
         <div className="fbc-stat" key={label}><b>{value}</b><span>{label}</span></div>)}
+    </div>
+
+    <div className="fbc-phone">
+      <div className="fbc-phone-copy">
+        <b>☏ Call from your phone</b>
+        <small>
+          On a handset the dialler is the real thing — a proper cellular call — and afterwards the app reads
+          Android's own call log, so whether they picked up is a fact rather than a guess. Everything it records
+          lands right here, in this table.
+        </small>
+      </div>
+      <div className="fbc-phone-actions">
+        <a className="fbw-primary" href={ANDROID_APK_URL} target="_blank" rel="noreferrer">↓ Download the Android app</a>
+        <button className="fbw-secondary" disabled={busy === "pair"} onClick={pairPhone}>
+          {busy === "pair" ? "Making a code…" : "Pair a phone"}
+        </button>
+      </div>
+      {pairing && <div className="fbc-pair">
+        <span className="fbc-pair-code">{pairing.code.replace(/(\d{3})(\d{3})/, "$1 $2")}</span>
+        <span>
+          Type this into the app on the phone. It works once and expires in {pairing.expiresInMinutes} minutes,
+          so nobody can reuse it off a sticky note.
+        </span>
+        <button className="fbw-secondary" onClick={() => setPairing(null)}>Done</button>
+      </div>}
     </div>
 
     {!!queue.length && <button className="fbc-start" onClick={startCallMode}>
@@ -1169,6 +1210,15 @@ const PAGE_CSS = `
 .fbc .fbc-start-copy b{display:block;font-size:14px;font-weight:850}
 .fbc .fbc-start-copy small{display:block;font-size:11px;opacity:.85;margin-top:3px}
 .fbc .fbc-bar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.fbc .fbc-phone{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px;padding:15px 18px;border:1px solid #e0e8e2;border-radius:13px;background:#fbfdfc}
+.fbc .fbc-phone-copy{flex:1 1 320px;min-width:0}
+.fbc .fbc-phone-copy b{display:block;font-size:12.5px;color:#17301f}
+.fbc .fbc-phone-copy small{display:block;font-size:11px;color:#78877d;line-height:1.65;margin-top:5px}
+.fbc .fbc-phone-actions{display:flex;gap:8px;flex-wrap:wrap}
+.fbc .fbc-phone-actions a{text-decoration:none;display:inline-flex;align-items:center}
+.fbc .fbc-pair{flex-basis:100%;display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:4px;padding:13px 15px;border-radius:11px;background:#eef6f0;border:1px solid #dceade}
+.fbc .fbc-pair-code{font-size:27px;font-weight:850;letter-spacing:5px;color:#0b6e4a;font-variant-numeric:tabular-nums}
+.fbc .fbc-pair span:nth-child(2){flex:1 1 260px;font-size:11px;color:#3f6b52;line-height:1.6}
 .fbc .fbc-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
 .fbc .fbc-form label{min-width:0}
 .fbc .fbc-form label>span{display:block;font-size:11px;font-weight:750;margin-bottom:6px}

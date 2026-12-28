@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -142,7 +141,7 @@ class MainActivity : ComponentActivity() {
             if (e.status == 401) {
                 store.token = null
                 signedIn = false
-                error = "Your session ended. Sign in again."
+                error = "This phone was unpaired. Pair it again."
             } else error = e.message ?: "Could not load the list."
         } catch (e: Exception) {
             error = e.message ?: "Could not load the list."
@@ -180,8 +179,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun SignIn() {
         var server by remember { mutableStateOf(store.baseUrl) }
-        var email by remember { mutableStateOf("") }
-        var password by remember { mutableStateOf("") }
+        var code by remember { mutableStateOf("") }
 
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -194,20 +192,21 @@ class MainActivity : ComponentActivity() {
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(8.dp))
+            Text(
+                "In FlowBot on a computer, open Calling CRM and press \"Pair a phone\". " +
+                    "Type the six digits it shows here. No password goes on this handset.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = server, onValueChange = { server = it },
                 label = { Text("Server") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
-                value = email, onValueChange = { email = it },
-                label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            )
-            OutlinedTextField(
-                value = password, onValueChange = { password = it },
-                label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                value = code,
+                onValueChange = { code = it.filter(Char::isDigit).take(6) },
+                label = { Text("Pairing code") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             )
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             Button(
@@ -217,7 +216,7 @@ class MainActivity : ComponentActivity() {
                         try {
                             store.baseUrl = server
                             val fresh = Api(store.baseUrl)
-                            val token = withContext(Dispatchers.IO) { fresh.login(email.trim(), password) }
+                            val token = withContext(Dispatchers.IO) { fresh.pair(code) }
                             store.token = token
                             api = fresh.withToken(token)
                             signedIn = true
@@ -225,14 +224,14 @@ class MainActivity : ComponentActivity() {
                             refreshNow()
                             permissions.launch(arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_CALL_LOG))
                         } catch (e: Exception) {
-                            error = e.message ?: "Could not sign in."
+                            error = e.message ?: "Could not pair this phone."
                         }
                         busy = false
                     }
                 },
-                enabled = !busy && email.isNotBlank() && password.isNotBlank(),
+                enabled = !busy && code.length == 6,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Text(if (busy) "Signing in…" else "Sign in") }
+            ) { Text(if (busy) "Pairing…" else "Pair this phone") }
         }
     }
 
@@ -247,7 +246,7 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick = { refresh() }, enabled = !busy) { Text("Refresh") }
                     TextButton(onClick = {
                         store.token = null; signedIn = false; contacts = emptyList()
-                    }) { Text("Sign out") }
+                    }) { Text("Unpair") }
                 },
             )
             if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

@@ -236,6 +236,21 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
       -- 'message' sends the one sentence below; 'flow' hands the lead to the bot's
       -- own flow at its Missed Call block, where anything can follow.
       ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS follow_up_mode TEXT NOT NULL DEFAULT 'message';
+
+      -- Pairing a phone to a workspace.
+      --
+      -- The alternative was the agent typing the owner's email and password into
+      -- a handset, which hands every caller the keys to the whole workspace. A
+      -- code is short-lived, single-use, and says nothing about who owns it.
+      CREATE TABLE IF NOT EXISTS calling_crm_pairings (
+        code TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        label TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        claimed_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS calling_crm_pairings_user_idx ON calling_crm_pairings(user_id, created_at DESC);
       CREATE UNIQUE INDEX IF NOT EXISTS calling_crm_calls_token_idx ON calling_crm_calls(public_token) WHERE public_token IS NOT NULL;
     `);
   }
@@ -573,6 +588,40 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
     res.json({ ok: true, outcome });
   }));
 
+  // ---------------------------------------------------------------------
+  // Pairing. The phone has no session yet, so this one sits above the auth gate:
+  // a code *is* the credential, which is why it is short, single-use, and dies
+  // in ten minutes. Guessing is the only attack, so a wrong code costs a second.
+  // ---------------------------------------------------------------------
+  const PAIR_WINDOW_MINUTES = 10;
+  let lastBadClaim = 0;
+
+  router.post("/pair/claim", wrap(async (req, res) => {
+    await ready();
+    const code = String(req.body?.code || "").replace(/\D/g, "");
+    // One guess per second across the whole server: a six-digit code has a
+    // million values, which at this rate is centuries, and a real phone pairing
+    // never notices the delay.
+    const since = Date.now() - lastBadClaim;
+    if (since < 1000) await new Promise((r) => setTimeout(r, 1000 - since));
+    if (code.length !== 6) {
+      lastBadClaim = Date.now();
+      return res.status(400).json({ error: "Enter the six-digit code shown in Calling CRM." });
+    }
+    const { rows } = await store.pool.query(
+      `UPDATE calling_crm_pairings SET claimed_at=now()
+        WHERE code=$1 AND claimed_at IS NULL AND expires_at > now()
+        RETURNING user_id, label`,
+      [code]
+    );
+    if (!rows[0]) {
+      lastBadClaim = Date.now();
+      return res.status(404).json({ error: "That code is wrong, already used, or expired. Generate a new one." });
+    }
+    const token = await auth.createSession(rows[0].user_id);
+    res.json({ token, label: rows[0].label });
+  }));
+
   router.use(auth.requireAuth);
 
   async function getContact(userId, contactId) {
@@ -673,6 +722,22 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
        detectByReturn, noAnswerUnder, answeredOver, followUpMode]
     );
     res.json({ settings: await loadSettings(req.user.id) });
+  }));
+
+  /** A fresh code for a handset to claim. Any older unclaimed code is retired. */
+  router.post("/pair/code", wrap(async (req, res) => {
+    await ready();
+    await store.pool.query(
+      "DELETE FROM calling_crm_pairings WHERE user_id=$1 AND (claimed_at IS NOT NULL OR expires_at < now())",
+      [req.user.id]);
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+    await store.pool.query(
+      `INSERT INTO calling_crm_pairings (code, user_id, label, expires_at)
+       VALUES ($1,$2,$3, now() + make_interval(mins => $4))
+       ON CONFLICT (code) DO UPDATE SET user_id=$2, label=$3, created_at=now(),
+         expires_at=now() + make_interval(mins => $4), claimed_at=NULL`,
+      [code, req.user.id, norm(req.body?.label, 60), PAIR_WINDOW_MINUTES]);
+    res.status(201).json({ code, expiresInMinutes: PAIR_WINDOW_MINUTES });
   }));
 
   // The page logs into Plivo with this, never with the account credentials.
