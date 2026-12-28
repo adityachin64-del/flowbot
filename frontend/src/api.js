@@ -125,6 +125,28 @@ export const api = {
       body: file,
     }).then(j),
 
+  callingCrmSettings: () => get("/api/calling-crm/settings").then(j),
+  saveCallingCrmSettings: (body) => send("/api/calling-crm/settings", "PUT", body).then(j),
+  callingCrmContacts: ({ page = 1, status = "", q = "" } = {}) =>
+    get(`/api/calling-crm/contacts?page=${Math.max(1, Number(page) || 1)}&status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}`).then(j),
+  addCallingCrmContact: (body) => send("/api/calling-crm/contacts", "POST", body).then(j),
+  updateCallingCrmContact: (id, body) => send(`/api/calling-crm/contacts/${encodeURIComponent(id)}`, "PATCH", body).then(j),
+  deleteCallingCrmContact: (id) => send(`/api/calling-crm/contacts/${encodeURIComponent(id)}`, "DELETE", {}).then(j),
+  callingCrmCalls: (id) => get(`/api/calling-crm/contacts/${encodeURIComponent(id)}/calls`).then(j),
+  dialCallingCrmContact: (id) => send(`/api/calling-crm/contacts/${encodeURIComponent(id)}/dial`, "POST", {}).then(j),
+  markCallingCrmOutcome: (callId, outcome, durationSeconds) =>
+    send(`/api/calling-crm/calls/${encodeURIComponent(callId)}/outcome`, "POST", { outcome, durationSeconds }).then(j),
+  // Sent as raw bytes, like the PDF and image uploads: a spreadsheet does not survive JSON.
+  importCallingCrmFile: (file) =>
+    fetch("/api/calling-crm/import", {
+      method: "POST",
+      headers: headers({
+        "Content-Type": "application/octet-stream",
+        "X-File-Name": encodeURIComponent(file.name || "contacts.xlsx"),
+      }),
+      body: file,
+    }).then(j),
+
   globalLeadCountries: () => get("/api/global-leads/countries").then(j),
   createGlobalLeadCreditOrder: (packageId) => send("/api/global-leads/credits/order", "POST", { packageId }).then(j),
   verifyGlobalLeadCreditPayment: (body) => send("/api/global-leads/credits/verify", "POST", body).then(j),

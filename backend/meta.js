@@ -202,6 +202,34 @@ async function sendText(creds, to, text) {
   return res.json();
 }
 
+/**
+ * Send an approved Message Template.
+ *
+ * Free-form text only reaches someone who messaged the business in the last 24 hours.
+ * A cold number — an imported calling list, for instance — has never messaged, so the
+ * only message WhatsApp will deliver to it is an approved template. bodyParams fill the
+ * template's {{1}}, {{2}}… placeholders in order.
+ */
+async function sendTemplate(creds, to, { name, language = "en", bodyParams = [] }) {
+  const url = `${GRAPH_API_BASE}/${creds.phoneNumberId}/messages`;
+  const template = { name: String(name), language: { code: String(language || "en") } };
+  const parameters = (bodyParams || []).map((value) => ({ type: "text", text: String(value ?? "") }));
+  if (parameters.length) template.components = [{ type: "body", parameters }];
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${creds.accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ messaging_product: "whatsapp", to, type: "template", template }),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`Graph API ${res.status}: ${detail.slice(0, 300)}`);
+  }
+  return res.json();
+}
+
 /** Send an image / video / document / audio by URL via the Graph API. */
 async function sendMedia(creds, to, spec) {
   const type = ["image", "video", "document", "audio"].includes(spec.mediaType) ? spec.mediaType : "document";
@@ -224,4 +252,4 @@ async function sendMedia(creds, to, spec) {
 }
 
 module.exports = {
-  downloadMedia, extractIncoming, transcribeAudio, transcribeBuffer, sendText, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };
+  downloadMedia, extractIncoming, transcribeAudio, transcribeBuffer, sendText, sendTemplate, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };

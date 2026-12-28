@@ -1,0 +1,176 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const zlib = require("zlib");
+const crm = require("../calling-crm");
+const { readSheet, plainNumber } = require("../sheet-read");
+
+/* ------------------------- building a workbook ------------------------- */
+
+// A real .xlsx, written here the same way zip.js writes an export, so the reader
+// is tested against the format rather than against a fixture someone trimmed.
+function xlsx(parts) {
+  const entries = Object.entries(parts).map(([name, text]) => {
+    const raw = Buffer.from(text, "utf8");
+    const data = zlib.deflateRawSync(raw);
+    return { name: Buffer.from(name, "utf8"), raw, data };
+  });
+  const crcTable = [...Array(256)].map((_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc32 = (buf) => {
+    let c = 0xffffffff;
+    for (const byte of buf) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const locals = [], centrals = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(8, 8);
+    head.writeUInt32LE(crc32(entry.raw), 14);
+    head.writeUInt32LE(entry.data.length, 18); head.writeUInt32LE(entry.raw.length, 22);
+    head.writeUInt16LE(entry.name.length, 26);
+    locals.push(head, entry.name, entry.data);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 6); central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(crc32(entry.raw), 16);
+    central.writeUInt32LE(entry.data.length, 20); central.writeUInt32LE(entry.raw.length, 24);
+    central.writeUInt16LE(entry.name.length, 28); central.writeUInt32LE(offset, 42);
+    centrals.push(central, entry.name);
+    offset += 30 + entry.name.length + entry.data.length;
+  }
+  const body = Buffer.concat(locals);
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(body.length, 16);
+  return Buffer.concat([body, directory, end]);
+}
+
+const sheet = (rows) =>
+  `<worksheet><sheetData>${rows.map((cells, r) =>
+    `<row r="${r + 1}">${cells.map((cell, c) =>
+      cell === null ? "" : `<c r="${String.fromCharCode(65 + c)}${r + 1}" t="inlineStr"><is><t>${cell}</t></is></c>`
+    ).join("")}</row>`).join("")}</sheetData></worksheet>`;
+
+const workbook = (rows, sheetFile = "sheet1.xml") => xlsx({
+  "xl/workbook.xml": `<workbook xmlns:r="x"><sheets><sheet name="List" r:id="rId7"/></sheets></workbook>`,
+  "xl/_rels/workbook.xml.rels": `<Relationships><Relationship Id="rId7" Target="worksheets/${sheetFile}"/></Relationships>`,
+  [`xl/worksheets/${sheetFile}`]: sheet(rows),
+});
+
+/* ------------------------------- tests -------------------------------- */
+
+test("a workbook is read back as the rows it holds", () => {
+  const rows = readSheet(workbook([["Name", "Phone"], ["Ravi", "9876543210"], ["Anita", "9123456789"]]), "list.xlsx");
+  assert.deepEqual(rows, [["Name", "Phone"], ["Ravi", "9876543210"], ["Anita", "9123456789"]]);
+});
+
+test("the workbook's own first sheet is read, not the zip's first file", () => {
+  const buffer = xlsx({
+    "xl/workbook.xml": `<workbook xmlns:r="x"><sheets><sheet name="Leads" r:id="rId4"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<Relationships><Relationship Id="rId4" Target="worksheets/sheet3.xml"/></Relationships>`,
+    "xl/worksheets/sheet1.xml": sheet([["Scratch"]]),
+    "xl/worksheets/sheet3.xml": sheet([["Phone"], ["9876543210"]]),
+  });
+  assert.deepEqual(readSheet(buffer, "l.xlsx"), [["Phone"], ["9876543210"]]);
+});
+
+test("a phone Excel wrote in exponent form is still a phone number", () => {
+  assert.equal(plainNumber("9.19876543210E+11"), "919876543210");
+  assert.equal(plainNumber("1.23E+5"), "123000");
+  assert.equal(plainNumber("Ravi"), "Ravi");
+});
+
+test("a CSV survives quotes, embedded separators and a BOM", () => {
+  const rows = readSheet(Buffer.from('﻿Name;Phone;Note\n"Sharma, R";+91 98765 43210;"said ""call later"""\n;;\nAnita;9876543211;ok\n'), "x.csv");
+  assert.deepEqual(rows, [
+    ["Name", "Phone", "Note"],
+    ["Sharma, R", "+91 98765 43210", 'said "call later"'],
+    ["Anita", "9876543211", "ok"],
+  ]);
+});
+
+test("an .xls saved in the old binary format is refused by name, not read as text", () => {
+  assert.throws(() => readSheet(Buffer.from("\xD0\xCF\x11\xE0rubbish"), "old.xls"), /save it as \.xlsx/i);
+});
+
+test("a local number takes the default country code, including one that starts with it", () => {
+  assert.equal(crm.normalizePhone("98765 43210"), "919876543210");
+  assert.equal(crm.normalizePhone("098765-43210"), "919876543210");
+  // A ten-digit Indian mobile may itself begin "91"; testing the prefix alone broke these.
+  assert.equal(crm.normalizePhone("9123456789"), "919123456789");
+  assert.equal(crm.normalizePhone("919876543210"), "919876543210");
+  assert.equal(crm.normalizePhone("+1 (415) 555-0123"), "14155550123");
+  assert.equal(crm.normalizePhone("0044 20 7946 0958"), "442079460958");
+  assert.equal(crm.normalizePhone("415 555 0123", "+1"), "14155550123");
+});
+
+test("something that is not a phone number is not imported as one", () => {
+  assert.equal(crm.normalizePhone(""), "");
+  assert.equal(crm.normalizePhone("not a number"), "");
+  assert.equal(crm.normalizePhone("123"), "");
+  assert.equal(crm.normalizePhone("1234567890123456789"), "");
+});
+
+test("labelled columns are mapped by their headers", () => {
+  const { mapping, firstDataRow } = crm.mapColumns([
+    ["Customer Name", "Firm", "Mobile Number", "City", "Remarks"],
+    ["Ravi", "Ravi Traders", "9876543210", "Pune", "wants a quote"],
+  ]);
+  assert.equal(firstDataRow, 1);
+  assert.deepEqual(mapping, { name: 0, company: 1, phone: 2, city: 3, notes: 4 });
+});
+
+test("a sheet with no headers is mapped by what the columns contain", () => {
+  const { mapping, firstDataRow } = crm.mapColumns([
+    ["Ravi Sharma", "9876543210", "Pune"],
+    ["Anita Desai", "9876543211", "Mumbai"],
+    ["Imran Khan", "9876543212", "Delhi"],
+  ]);
+  assert.equal(firstDataRow, 0, "the first row is data here, not a header");
+  assert.equal(mapping.phone, 1);
+  assert.equal(mapping.name, 0);
+});
+
+test("an unrecognised header row is not turned into a contact", () => {
+  const { mapping, firstDataRow } = crm.mapColumns([
+    ["Sr No", "Party", "Cell no."],
+    ["1", "Ravi Sharma", "9876543210"],
+    ["2", "Anita Desai", "9876543211"],
+  ]);
+  assert.equal(firstDataRow, 1);
+  assert.equal(mapping.phone, 2);
+});
+
+test("a sheet with no phone column anywhere is reported, not half-imported", () => {
+  const { mapping } = crm.mapColumns([["Name", "City"], ["Ravi", "Pune"]]);
+  assert.equal(mapping.phone, undefined);
+});
+
+test("the follow-up message is filled in from the contact", () => {
+  const text = crm.renderTemplate(
+    "Hi {{name}} from {{company}} in {{city}} — we called {{phone}}. — {{bot}}",
+    { name: "Ravi", company: "Ravi Traders", city: "Pune", phone: "919876543210" },
+    "Shop Assistant"
+  );
+  assert.equal(text, "Hi Ravi from Ravi Traders in Pune — we called +919876543210. — Shop Assistant");
+});
+
+test("a nameless contact still gets a sentence that reads", () => {
+  const text = crm.renderTemplate("Hi {{name}}, we tried calling.", { name: "", phone: "919876543210" }, "");
+  assert.equal(text, "Hi there, we tried calling.");
+});
+
+test("each provider is handed the recipient in the shape it expects", () => {
+  assert.equal(crm.recipientFor("green", "919876543210"), "919876543210@c.us");
+  assert.equal(crm.recipientFor("twilio", "919876543210"), "+919876543210");
+  assert.equal(crm.recipientFor("wasender", "919876543210"), "+919876543210");
+  assert.equal(crm.recipientFor("meta", "919876543210"), "919876543210");
+  assert.equal(crm.recipientFor("whapi", "919876543210"), "919876543210");
+});

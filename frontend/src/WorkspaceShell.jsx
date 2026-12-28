@@ -3,6 +3,7 @@ import "./workspace-responsive.css";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import PaymentSettings from "./PaymentSettings.jsx";
 import GlobalLeadFinder from "./GlobalLeadFinder.jsx";
+import CallingCRM from "./CallingCRM.jsx";
 import { BOT_LANGUAGES, languageName } from "./bot-languages.js";
 import { t, useUiLanguage } from "./i18n.js";
 
@@ -14,6 +15,7 @@ const NAV = [
   ]},
   { group: "SALES INTELLIGENCE", items: [
     ["lead-finder", "◎", "Columbus Leads"],
+    ["calling-crm", "☏", "Calling CRM"],
   ]},
   { group: "ENGAGE", items: [
     ["inbox", "▤", "Inbox"],
@@ -52,6 +54,7 @@ const pageMeta = {
   bookings: ["Bookings", "Every appointment your bots took, by day."],
   wording: ["Bot Wording", "The sentences FlowBot says on its own — rewrite them in your customers' language."],
   "lead-finder": ["Columbus Leads", "Discover and research B2B prospects across countries, with public-source evidence for every lead."],
+  "calling-crm": ["Calling CRM", "Your calling list: import numbers from Excel, dial from the browser, and let every unanswered call send its own WhatsApp follow-up."],
   bots: ["My bots", "Manage every bot and jump back into its flow."],
   analytics: ["Analytics", "Understand conversations, campaigns and collected customer data."],
   heatmap: ["Conversation heatmap", "See where customers move through your flow."],
@@ -155,6 +158,7 @@ export default function WorkspaceShell({
 
   const pageBody = () => {
     if (page === "lead-finder") return <GlobalLeadFinder />;
+    if (page === "calling-crm") return <CallingCRM />;
     if (page === "builder") return children;
     if (page === "overview") return <div className="fbw-page">
       <div className="fbw-welcome"><div><div className="fbw-eyebrow">{t("YOUR WORKSPACE")}</div><h2>{t("Build conversations that convert.")}</h2><p>{t("Design your WhatsApp bot, manage customer conversations and understand what is working.")}</p><div className="fbw-actions"><button className="fbw-primary" onClick={onOpenBuilder}>{t("Open builder")} <span>→</span></button><button className="fbw-secondary" onClick={onOpenAI}>{t("✨ Create with AI")}</button></div></div><div className="fbw-orbit"><div className="fbw-orbit-core">F</div><span className="fbw-orbit-node n1">✦</span><span className="fbw-orbit-node n2">↗</span><span className="fbw-orbit-node n3">▤</span></div></div>

@@ -35,6 +35,7 @@ const whintaApi = require("./whinta");
 const wasenderApi = require("./wasender");
 const twilioApi = require("./twilio");
 const createAiEmployeeBookingRouter = require("./booking-api");
+const createCallingCrm = require("./calling-crm");
 const learning = require("./ai-employee-learning");
 const employeeTypes = require("./ai-employee-types");
 const scheduler = require("./scheduler");
@@ -368,6 +369,12 @@ app.post("/api/cron/global-leads", globalLeadsCronHandler);
 app.use("/api/email-tracking", require("./email-tracking"));
 app.use("/api/email-tracking/google", require("./email-google"));
 app.use("/api/global-leads", globalLeadFinder);
+
+// Calling CRM: the dialling list, its Excel import, and the missed-call WhatsApp
+// follow-up. The follow-up goes out over the owner's own bot, so the router is handed
+// the same channel dispatcher every other outbound message in this file uses.
+const callingCrm = createCallingCrm(store, auth, { sendToCustomer: (...args) => sendToCustomer(...args) });
+app.use("/api/calling-crm", callingCrm.router);
 
 /* ------------------- Collected-data table -------------------
    Every {variable} a conversation stores is mirrored into bot_variables, one row per
@@ -2694,6 +2701,9 @@ async function processBroadcasts(budgetMs = process.env.VERCEL ? 45000 : Infinit
 // to /api/cron/broadcasts (configured in vercel.json).
 if (!process.env.VERCEL) {
   setInterval(() => processBroadcasts().catch((e) => console.error("broadcast tick failed:", e.message)), 15000).unref();
+  // A call left unmarked is only a minute or two from being read as "no answer", so this
+  // sweep has to tick more often than the once-a-minute cron a serverless host relies on.
+  setInterval(() => callingCrm.sweepPendingCalls().catch((e) => console.error("calling-crm tick failed:", e.message)), 20000).unref();
 }
 
 // Appointment reminders for AI Employee bookings. This rides the broadcast cron rather
@@ -2874,10 +2884,11 @@ app.get("/api/cron/broadcasts", wrap(async (req, res) => {
   const reminders = await sendDueBookingReminders();
   const escalations = await closeStaleLearningEscalations();
   const checks = await runScheduledChecks();
+  const unmarkedCalls = await callingCrm.sweepPendingCalls();
   store.cleanupChatSessions(12).catch(() => {});
   store.cleanupChatMessages(30).catch(() => {});
   const accountPurge = await store.purgeExpiredAccounts();
-  res.json({ ok: true, ...reminders, ...escalations, ...checks, ...accountPurge });
+  res.json({ ok: true, ...reminders, ...escalations, ...checks, ...unmarkedCalls, ...accountPurge });
 }));
 
 // Two-tier rate limit for the public chat API. Tight enough to stop floods,

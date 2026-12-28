@@ -23,7 +23,7 @@ test("every interface language covers the same strings", async () => {
 test("no interface string was left as its English source", async () => {
   const { UI_STRINGS } = await load();
   // Brand and product names are deliberately the same everywhere.
-  const keepsEnglish = new Set(["Columbus Leads", "Data", "Analytics", "💻 Code", "🎨 Design", "Orders", "Catalog", "Workspace", "Open page", "LIVE", "DRAFT"]);
+  const keepsEnglish = new Set(["Columbus Leads", "Calling CRM", "Data", "Analytics", "💻 Code", "🎨 Design", "Orders", "Catalog", "Workspace", "Open page", "LIVE", "DRAFT"]);
   for (const [code, table] of Object.entries(UI_STRINGS)) {
     const untouched = Object.entries(table)
       .filter(([key, value]) => value === key && !keepsEnglish.has(key))
