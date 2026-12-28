@@ -525,28 +525,47 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
   router.put("/settings", wrap(async (req, res) => {
     await ready();
     const body = req.body || {};
-    const botId = norm(body.botId, 80) || null;
+    // A field the caller left out keeps whatever is saved. Treating absent as "reset
+    // to the default" meant a partial update could quietly switch the auto-mark timer
+    // off, or throw away a message the owner had written. An explicit empty string
+    // still clears a field — that is the owner choosing to.
+    const saved = await loadSettings(req.user.id);
+    const given = (key) => body[key] !== undefined && body[key] !== null;
+    const botId = given("botId") ? (norm(body.botId, 80) || null) : (saved.botId || null);
     if (botId) {
       const flow = await store.get(botId).catch(() => null);
       if (!flow || (String(flow.userId || "") && String(flow.userId) !== String(req.user.id))) {
         return res.status(400).json({ error: "Choose one of your own bots to send follow-ups from." });
       }
     }
-    const template = String(body.messageTemplate ?? "").trim().slice(0, 1200) || DEFAULT_TEMPLATE;
-    const minutes = Math.max(0, Math.min(120, Math.round(Number(body.autoNoAnswerMinutes) || 0)));
-    const countryCode = "+" + (digitsOf(body.defaultCountryCode).slice(0, 4) || "91");
-    const dialer = DIALERS.includes(String(body.dialer)) ? String(body.dialer) : "browser";
-    const ringSeconds = Math.max(10, Math.min(120, Math.round(Number(body.ringSeconds) || 30)));
+    const template = given("messageTemplate")
+      ? (String(body.messageTemplate).trim().slice(0, 1200) || DEFAULT_TEMPLATE)
+      : saved.messageTemplate;
+    const minutes = given("autoNoAnswerMinutes")
+      ? Math.max(0, Math.min(120, Math.round(Number(body.autoNoAnswerMinutes) || 0)))
+      : saved.autoNoAnswerMinutes;
+    const countryCode = given("defaultCountryCode")
+      ? "+" + (digitsOf(body.defaultCountryCode).slice(0, 4) || "91")
+      : saved.defaultCountryCode;
+    const dialer = DIALERS.includes(String(body.dialer)) ? String(body.dialer) : saved.dialer;
+    const ringSeconds = given("ringSeconds")
+      ? Math.max(10, Math.min(120, Math.round(Number(body.ringSeconds) || 30)))
+      : saved.ringSeconds;
+    const keep = (key, savedValue, max) => (given(key) ? norm(body[key], max) : savedValue);
     // An empty auth token means "leave the saved one alone" — the page never receives
     // it, so it cannot send it back, and blanking the field would otherwise wipe it.
     const existing = await plivoCredentials(req.user.id);
     const plivoAuthToken = norm(body.plivoAuthToken, 160) || existing.authToken;
+    const plivoAuthId = keep("plivoAuthId", existing.authId, 80);
+    const plivoAppId = keep("plivoAppId", existing.appId, 80);
+    const plivoEndpoint = keep("plivoEndpoint", existing.endpoint, 80);
+    const plivoCallerId = given("plivoCallerId") ? digitsOf(body.plivoCallerId).slice(0, 20) : existing.callerId;
     if (dialer === "plivo") {
       const missing = [
-        [norm(body.plivoAuthId, 80), "Auth ID"],
+        [plivoAuthId, "Auth ID"],
         [plivoAuthToken, "Auth Token"],
-        [norm(body.plivoEndpoint, 80), "endpoint username"],
-        [digitsOf(body.plivoCallerId), "caller ID number"],
+        [plivoEndpoint, "endpoint username"],
+        [plivoCallerId, "caller ID number"],
       ].filter(([value]) => !value).map(([, label]) => label);
       if (missing.length) {
         return res.status(400).json({ error: `Browser calling needs your Plivo ${missing.join(", ")}.` });
@@ -565,9 +584,9 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
          dialer=$9, ring_seconds=$10, plivo_auth_id=$11, plivo_auth_token=$12,
          plivo_app_id=$13, plivo_endpoint=$14, plivo_caller_id=$15, updated_at=now()`,
       [req.user.id, botId, template, minutes, body.followUpEnabled !== false, countryCode,
-       norm(body.metaTemplateName, 120), norm(body.metaTemplateLanguage, 12) || "en",
-       dialer, ringSeconds, norm(body.plivoAuthId, 80), plivoAuthToken, norm(body.plivoAppId, 80),
-       norm(body.plivoEndpoint, 80), digitsOf(body.plivoCallerId).slice(0, 20)]
+       keep("metaTemplateName", saved.metaTemplateName, 120),
+       (given("metaTemplateLanguage") ? norm(body.metaTemplateLanguage, 12) : saved.metaTemplateLanguage) || "en",
+       dialer, ringSeconds, plivoAuthId, plivoAuthToken, plivoAppId, plivoEndpoint, plivoCallerId]
     );
     res.json({ settings: await loadSettings(req.user.id) });
   }));
