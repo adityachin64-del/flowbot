@@ -387,7 +387,11 @@ async function aiReply(c, history, userText, vars, consumeQuota, providerOverrid
     })),
     { role: "user", content: String(userText).slice(0, userChars) },
   ];
-  const url = isSarvam ? "https://api.sarvam.ai/v2/chat/completions" : "https://api.groq.com/openai/v1/chat/completions";
+  // Overridable so a test can point at a mock, the way every provider adapter in
+  // this codebase already is (GRAPH_API_BASE, WHAPI_API_BASE, PLIVO_API_BASE…).
+  const url = isSarvam
+    ? `${(process.env.SARVAM_API_BASE || "https://api.sarvam.ai").replace(/\/+$/, "")}/v2/chat/completions`
+    : `${(process.env.GROQ_API_BASE || "https://api.groq.com").replace(/\/+$/, "")}/openai/v1/chat/completions`;
   const headers = isSarvam
     ? { "api-subscription-key": token, "content-type": "application/json" }
     : { Authorization: `Bearer ${token}`, "content-type": "application/json" };
@@ -2872,6 +2876,21 @@ async function processMessage(flow, text, session, trace, dryRun, hooks) {
     // no caption should still find the prescription page. The reply model never sees
     // image bytes; only this description travels on.
     let employeeText = t;
+    // A call nobody answered. An employee owns the conversation, so it opens this
+    // one too — there is no customer message to reply to. A Missed Call block, if
+    // the owner drew one, supplies the scripted first line; the employee then
+    // carries on from there instead of saying the same thing twice. Without the
+    // block the employee writes the opening itself, which is the point of having
+    // one: the capability belongs to the employee, not to a second block.
+    if (session.vars?.missedCallEvent) {
+      const entry = byId[session.vars.missedCallNodeId];
+      const opener = entry?.type === "missed_call"
+        ? interp(String(entry.config?.message || "").trim(), session.vars) : "";
+      if (opener) out.push(opener);
+      employeeText = missedCallBrief(session.vars, { openerSent: !!opener });
+      delete session.vars.missedCallEvent;
+      delete session.vars.missedCallNodeId;
+    }
     if (session.salesAdded) {
       employeeText = `${t ? t + "\n\n" : ""}${session.salesAdded}`;
       delete session.salesAdded;
@@ -3651,6 +3670,32 @@ ${employeeKnowledge.length ? employeeKnowledge.map((part, index) => `[Knowledge 
  * drops the one detail the customer wants read back to them. The engine has the date
  * and the time; it may as well say them.
  */
+/**
+ * What an AI Employee is told when a call we placed went unanswered.
+ *
+ * There is no customer message to reply to — this is the employee opening the
+ * conversation itself, which is why the Missed Call block is optional: an owner
+ * who already has an employee should not have to wire a second block to get a
+ * sentence the employee can write better anyway.
+ */
+function missedCallBrief(vars = {}, { openerSent = false } = {}) {
+  const who = String(vars.name || "").trim();
+  const about = [
+    who && `Their name is ${who}.`,
+    String(vars.company || "").trim() && `They are from ${String(vars.company).trim()}.`,
+    String(vars.city || "").trim() && `They are in ${String(vars.city).trim()}.`,
+    Number(vars.callAttempts) > 1 && `This is attempt number ${Number(vars.callAttempts)}.`,
+  ].filter(Boolean).join(" ");
+  return [
+    "[There is no customer message. We just phoned this person and they did not answer, and you are opening the conversation on WhatsApp.",
+    about,
+    openerSent
+      ? "A first message has already been sent telling them we tried to call, so do not say that again. Write the line that comes after it: offer to help right here, or to set up a time that suits them."
+      : "Write one short, warm message: say we tried to reach them by phone, and offer either to help right here or to set up a time that suits them.",
+    "Do not invent a reason for the call, a previous conversation, an order, or anything they have not told you. Do not apologise more than once. Keep it to about two sentences.]",
+  ].filter(Boolean).join(" ");
+}
+
 function slotInWords(action) {
   const date = String(action?.date || "").trim(), time = String(action?.time || "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
@@ -3693,4 +3738,4 @@ function claimsBookingConfirmation(reply) {
   return /\b(?:booking|appointment|reservation|slot)\b[^.!?\n]{0,80}\b(?:confirmed|booked|reserved)\b|\b(?:confirmed|booked|reserved)\b[^.!?\n]{0,80}\b(?:booking|appointment|reservation|slot)\b|\byou(?:'re| are)\s+(?:booked|confirmed)\b/i.test(value);
 }
 
-module.exports = { handleMessage, interp, menuTypes, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, narrowsTheSheet };
+module.exports = { handleMessage, interp, menuTypes, missedCallBrief, isNewBookingRequest, claimsBookingConfirmation, canonicalSheetsAction, resolveSheetsActionName, supportedSheetsActions, sheetsPlanProblem, sheetsActionFromPlan, SHEETS_PLAN_SCHEMA, parseModelJson, narrowsTheSheet };

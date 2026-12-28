@@ -2,6 +2,7 @@ import React from "react";
 import { api } from "./api.js";
 import { createPlivoDialer } from "./plivo-dialer.js";
 import { readOutcome, watchHandset } from "./call-outcome.js";
+import { TEMPLATES } from "./templates.js";
 
 // ============================================================
 // Calling CRM — the dialling list.
@@ -287,7 +288,7 @@ export default function CallingCRM() {
   const dialer = settings?.dialer || "browser";
   const sendingBot = bots.find((bot) => bot.id === settings?.botId) || null;
   const followUpReady = !!settings?.followUpEnabled && !!sendingBot?.active
-    && (settings?.followUpMode !== "flow" || !!sendingBot?.hasMissedCallBlock);
+    && (settings?.followUpMode !== "flow" || !!sendingBot?.canRunMissedCall);
   const queue = React.useMemo(() => contacts.filter((c) => WORTH_CALLING.includes(c.status)), [contacts]);
 
   /* --------------------------- loading --------------------------- */
@@ -672,6 +673,32 @@ export default function CallingCRM() {
   const editDraft = (patch) => setDraftSettings((current) => ({ ...current, ...patch }));
   const pages = Math.max(1, Math.ceil(total / pageSize));
 
+  // One click to the bot the CRM is built around: the Missed Call block wired to a
+  // scheduling employee. An owner should not have to assemble that by hand before
+  // the feature does anything.
+  const buildFollowUpBot = async () => {
+    setBusy("template");
+    setError("");
+    try {
+      const template = TEMPLATES.missedCall;
+      const created = await api.createFlow({
+        name: template.name, nodes: template.nodes(), edges: template.edges(),
+      });
+      const saved = await api.saveCallingCrmSettings({
+        ...draftSettings, botId: created.id, followUpMode: "flow", followUpEnabled: true,
+      });
+      setSettings(saved.settings);
+      setDraftSettings(saved.settings);
+      const config = await api.callingCrmSettings();
+      setBots(config.bots || []);
+      flash(`"${template.name}" created and selected. Open the builder to activate it on WhatsApp — it cannot send until it is live on a provider.`);
+    } catch (e) {
+      setError(e.code === "PLAN_FEATURE_REQUIRED"
+        ? `${e.message} The follow-up bot uses an AI Scheduling Employee and the Missed Call block, both premium.`
+        : e.message);
+    } finally { setBusy(""); }
+  };
+
   const startCallMode = () => {
     const first = queue.findIndex((c) => c.status === "new");
     setModeIndex(first >= 0 ? first : 0);
@@ -760,7 +787,7 @@ export default function CallingCRM() {
         ? "Follow-up messages are switched off in Settings."
         : !settings?.botId
           ? "Pick which of your WhatsApp bots should send them in Settings."
-          : settings?.followUpMode === "flow" && !sendingBot?.hasMissedCallBlock
+          : settings?.followUpMode === "flow" && !sendingBot?.canRunMissedCall
             ? `"${sendingBot?.name}" has no Missed Call block, so an unanswered call has nowhere to go in its flow.`
             : `Activate "${sendingBot?.name || "the selected bot"}" on a WhatsApp provider — an inactive bot cannot send.`}</span>
       <button className="fbw-secondary" onClick={() => setSettingsOpen(true)}>Open settings →</button>
@@ -916,7 +943,7 @@ export default function CallingCRM() {
 
       {draftSettings.followUpEnabled && <div className="fbc-choice" style={{ marginTop: 14 }}>
         {[["message", "Send one fixed message", "The sentence you write below, the same every time. Nothing to build — it works as soon as you pick a bot."],
-          ["flow", "Run my bot's flow", "The lead enters the chosen bot's flow at its Missed Call block, with their name and number already in scope. Whatever you built after that block takes over — and if that is an AI Employee, the AI writes the message itself and can carry it to a booked meeting."]].map(([key, title, blurb]) =>
+          ["flow", "Run my bot's flow", "The lead enters the chosen bot's flow with their name and number already in scope. An AI Employee needs nothing else — it opens the conversation itself and can book a time. Add a Missed Call block only if you want to script the first line."]].map(([key, title, blurb]) =>
           <label key={key} className={"fbc-choice-card" + (draftSettings.followUpMode === key ? " on" : "")}>
             <input type="radio" name="fbc-followup-mode" checked={draftSettings.followUpMode === key}
               onChange={() => editDraft({ followUpMode: key })}/>
@@ -927,15 +954,31 @@ export default function CallingCRM() {
           </label>)}
       </div>}
 
-      {draftSettings.followUpEnabled && draftSettings.followUpMode === "flow" && !!draftSettings.botId
-        && !bots.find((bot) => bot.id === draftSettings.botId)?.hasMissedCallBlock && <div className="fbc-warn" style={{ marginTop: 13 }}>
-        <b>"{bots.find((bot) => bot.id === draftSettings.botId)?.name}" has no Missed Call block yet.</b>
+      {draftSettings.followUpEnabled && draftSettings.followUpMode === "flow" && !draftSettings.botId && <div className="fbc-warn" style={{ marginTop: 13 }}>
+        <b>No bot picked yet — or start from the ready-made one.</b>
         <span>
-          Open it in the builder and drop a <b>Missed Call</b> block on the canvas — it is under Leads &amp; Forms, and
-          it is where an unanswered call enters. Connect whatever should happen next after it.
+          "{TEMPLATES.missedCall.name}" is built for exactly this: the Missed Call block wired straight into an
+          AI Scheduling Employee that checks the diary and books a callback. Create it and it is selected here
+          immediately; you only have to activate it on WhatsApp.
+        </span>
+        <button className="fbw-primary" disabled={busy === "template"} onClick={buildFollowUpBot}>
+          {busy === "template" ? "Creating…" : "✨ Create the follow-up bot"}
+        </button>
+      </div>}
+
+      {draftSettings.followUpEnabled && draftSettings.followUpMode === "flow" && !!draftSettings.botId
+        && !bots.find((bot) => bot.id === draftSettings.botId)?.canRunMissedCall && <div className="fbc-warn" style={{ marginTop: 13 }}>
+        <b>"{bots.find((bot) => bot.id === draftSettings.botId)?.name}" has nowhere for a missed call to land.</b>
+        <span>
+          Give it either a <b>Missed Call</b> block (under Leads &amp; Forms) to script the opening, or an
+          <b> AI Employee</b>, which handles an unanswered call on its own and writes the message itself —
+          no block needed. Or start from the ready-made bot instead.
         </span>
         <button className="fbw-secondary" onClick={() => { window.location.hash = "builder"; window.location.reload(); }}>
           Open builder →
+        </button>
+        <button className="fbw-primary" disabled={busy === "template"} onClick={buildFollowUpBot}>
+          {busy === "template" ? "Creating…" : "✨ Create the follow-up bot"}
         </button>
       </div>}
 
@@ -945,7 +988,7 @@ export default function CallingCRM() {
             <option value="">— choose a bot —</option>
             {bots.map((bot) => <option key={bot.id} value={bot.id}>
               {bot.name} · {bot.provider}{bot.active ? "" : " (not active)"}
-              {draftSettings.followUpMode === "flow" && !bot.hasMissedCallBlock ? " — no Missed Call block" : ""}
+              {draftSettings.followUpMode === "flow" && !bot.canRunMissedCall ? " — no Missed Call block" : ""}
             </option>)}
           </select>
         </label>

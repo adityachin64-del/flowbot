@@ -931,5 +931,87 @@ const pharmacy = {
   ],
 };
 
-export const TEMPLATES = { starter, christmas, restaurant, bank, chess, store, hotel, gym, grocery, eventHall, sports, pharmacy };
+
+/* ---------------- ☏ Missed Call Follow-up ---------------- */
+// The bot the Calling CRM points at out of the box. An unanswered call lands on
+// the Missed Call block, which says the one thing only we know -- that we rang
+// and missed them -- and hands straight to the scheduling employee, which is the
+// part worth paying for: it reads the diary, offers a time that is actually free,
+// and books it. Everything after the employee is reference and tools it can use,
+// not a menu the customer walks through.
+const missedCall = {
+  name: "Missed Call Follow-up",
+  emoji: "\u260f",
+  desc: "For the Calling CRM: when a call goes unanswered the lead gets a WhatsApp, and an AI Scheduling Employee books a callback at a time that is genuinely free \u2014 11 blocks.",
+  nodes: () => [
+    N("mc", "missed_call", 0, 1, {
+      message: "Hi {name}, this is {bot}. We just tried calling you on {phone} and could not reach you \u2014 sorry we missed you.",
+    }),
+    N("emp", "ai_employee_scheduler", 1, 1, {
+      greeting: "Would another time suit you better? Tell me a day and time that works and I\u2019ll put it in the diary.",
+      context: [
+        "You are following up a phone call this business placed to this person, which they did not answer.",
+        "They did not contact us \u2014 we contacted them \u2014 so be brief, warm and easy to say no to.",
+        "Your job is either to answer what they need right here, or to book a time for someone to call them back.",
+        "Check real availability before offering a time, and never confirm a slot the calendar has not accepted.",
+        "Never invent a reason for the original call, a previous conversation, an order, a price or an opening hour.",
+        "If they say they are not interested, thank them, stop offering times, and do not ask again.",
+      ].join(" "),
+      tone: "friendly",
+      customTone: "",
+      captureInstructions: "Save the best time to call them back, what they are interested in, and anything they say about budget, timing or who else decides. If they ask not to be contacted again, save that clearly.",
+      captureEnabled: true,
+      schedulerEnabled: true,
+      imageReading: true,
+      errorMessage: "Sorry, I\u2019m having trouble replying right now. Someone from the team will message you shortly.",
+    }),
+    N("hours", "business_hours", 2, 0, {
+      timezone: "Asia/Kolkata", startTime: "09:00", endTime: "19:00",
+      openMessage: "We\u2019re open right now \u2014 happy to call you straight back if that suits.",
+      closedMessage: "We\u2019re closed at the moment. We\u2019re open 9 AM to 7 PM, and I can hold a slot for you.",
+    }),
+    N("faqs", "faq", 2, 1, { pairs: [
+      { k: "who", a: "We called about your enquiry with us. If now is not a good time, tell me when is and I\u2019ll book it." },
+      { k: "stop", a: "Understood \u2014 I\u2019ll note that we should not call again. Thanks for telling us." },
+      { k: "call me", a: "Of course. What day and time suits you? I\u2019ll check the diary and confirm." },
+      { k: "price", a: "I don\u2019t want to quote you the wrong number \u2014 let me put you with someone who can give an exact price. When are you free?" },
+    ] }),
+    N("qualify", "lead_qualify", 3, 1, {
+      prompt: "So I send the right person: what would be most useful?",
+      options: ["A callback about pricing", "Just send me details", "Not interested right now"],
+    }),
+    N("tag", "tag_customer", 4, 1, { tag: "missed-call-followup", message: "" }),
+    N("note", "save_note", 5, 1, {
+      field: "callbackNote",
+      note: "Missed call follow-up: {name} ({phone}) from {company}, {city}. Attempts so far: {callAttempts}.",
+      message: "",
+    }),
+    N("link", "link", 6, 0, {
+      message: "Here is a bit about what we do, in case it is easier to look than to talk:",
+      url: "https://example.com",
+    }),
+    N("book", "booking_confirm", 6, 1, {
+      message: "\u2705 Booked. We\u2019ll call you on {phone} at the time we agreed. If anything changes, just message here.",
+    }),
+    N("human", "human_handoff", 7, 1, { message: "\ud83d\udc4b Let me get a colleague \u2014 they\u2019ll pick this up in this chat shortly." }),
+    N("bye", "goodbye", 8, 1, { message: "Thanks for your time. We\u2019re here whenever you need us." }),
+  ],
+  edges: () => [
+    // The call enters at the block and hands straight to the employee. The rest is
+    // chained so every block stays reachable; at runtime the employee owns the
+    // conversation and treats these as knowledge and as tools.
+    E("mc", 0, "emp"),
+    E("emp", 0, "hours"),
+    E("hours", 0, "faqs"), E("hours", 1, "faqs"),
+    E("faqs", 0, "qualify"),
+    E("qualify", 0, "tag"), E("qualify", 1, "link"), E("qualify", 2, "tag"),
+    E("tag", 0, "note"),
+    E("note", 0, "book"),
+    E("link", 0, "book"),
+    E("book", 0, "human"),
+    E("human", 0, "bye"),
+  ],
+};
+
+export const TEMPLATES = { starter, missedCall, christmas, restaurant, bank, chess, store, hotel, gym, grocery, eventHall, sports, pharmacy };
 

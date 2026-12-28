@@ -1139,7 +1139,12 @@ if (!process.env.VERCEL) {
 // the same thread and the flow simply continues.
 async function runMissedCallFlow(flow, to, lead) {
   const node = (flow.nodes || []).find((n) => n.type === "missed_call");
-  if (!node) throw new Error(`"${flow.name}" has no Missed Call block. Add one to its flow first.`);
+  // An AI Employee needs no block: it handles an unanswered call on its own, and
+  // writes the opening message better than a scripted one would.
+  const employee = (flow.nodes || []).find((n) => employeeTypes.isAiEmployee(n.type));
+  if (!node && !employee) {
+    throw new Error(`"${flow.name}" has neither a Missed Call block nor an AI Employee, so an unanswered call has nowhere to go.`);
+  }
   // Check the plan here rather than letting runBot answer with it. runBot returns a
   // plan problem as a *reply*, which is right for a customer who wrote in and very
   // wrong here: this reply would be delivered, and a lead we rang would be told to
@@ -1149,7 +1154,7 @@ async function runMissedCallFlow(flow, to, lead) {
     if (blocked) throw new Error(blocked);
   }
   const replies = await runBot(flow, flow.provider, to, "", undefined, {
-    seedVars: { ...lead, missedCallEvent: true, missedCallNodeId: node.id },
+    seedVars: { ...lead, missedCallEvent: true, ...(node ? { missedCallNodeId: node.id } : {}) },
   });
   if (!replies.length) return { delivered: 0, text: "" };
   await deliverReplies(

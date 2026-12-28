@@ -16,6 +16,7 @@ const express = require("express");
 const crypto = require("crypto");
 const metaApi = require("./meta");
 const plivo = require("./plivo-voice");
+const employeeTypes = require("./ai-employee-types");
 const { readSheet } = require("./sheet-read");
 
 const MAX_IMPORT_ROWS = 20000;
@@ -289,18 +290,26 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
       `SELECT id, name, provider, active,
               -- Attaching the CRM to a flow only means anything if the flow has a
               -- door for the call to come in through, so the page is told up front.
+              -- Two doors count: the Missed Call block, and an AI Employee, which
+              -- handles an unanswered call without needing a block at all.
               EXISTS (
                 SELECT 1 FROM jsonb_array_elements(nodes) AS node
                  WHERE node->>'type' = 'missed_call'
-              ) AS has_missed_call_block
+              ) AS has_missed_call_block,
+              EXISTS (
+                SELECT 1 FROM jsonb_array_elements(nodes) AS node
+                 WHERE node->>'type' = ANY($2)
+              ) AS has_ai_employee
          FROM flows
         WHERE (user_id=$1 OR user_id IS NULL) AND provider <> 'widget'
         ORDER BY active DESC, updated_at DESC LIMIT 50`,
-      [userId]
+      [userId, employeeTypes.AI_EMPLOYEE_TYPES]
     );
     return rows.map((row) => ({
       id: row.id, name: row.name, provider: row.provider, active: !!row.active,
       hasMissedCallBlock: !!row.has_missed_call_block,
+      hasAiEmployee: !!row.has_ai_employee,
+      canRunMissedCall: !!row.has_missed_call_block || !!row.has_ai_employee,
     }));
   }
 
@@ -332,6 +341,12 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
       if (!runMissedCallFlow) return { status: "failed", error: "Flow follow-ups are not available on this server." };
       try {
         const run = await runMissedCallFlow(flow, to, {
+          // {bot} is one of the placeholders the fixed-message template offers, so
+          // the flow has to know it too — an owner should not meet two vocabularies.
+          // An unseeded {var} makes the engine stop and ask the lead for it, which
+          // is how the ready-made template greeted its first lead with
+          // "please share your bot".
+          bot: String(flow.name || "").trim(),
           name: norm(contact.name),
           phone: "+" + digitsOf(contact.phone),
           company: norm(contact.company),

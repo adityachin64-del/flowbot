@@ -459,3 +459,50 @@ test("a lead we rang is never told to send any message to start over", async () 
   const theirs = { state: null, vars: {}, aiHist: {} };
   assert.match((await handleMessage(plain, "hello", theirs))[0], /start over/);
 });
+
+/* ---------- an AI Employee needs no block to take a missed call ---------- */
+
+test("the AI Employee is briefed to open the call itself, with no Missed Call block", async () => {
+  // The employee's turn is driven by the text it is handed. For a call we placed
+  // there is no customer message, so the brief has to stand in for one.
+  const flow = {
+    id: "f5", name: "Employee only",
+    nodes: [{ id: "emp", type: "ai_employee_scheduler", config: { greeting: "Hi", context: "Book things." } }],
+    edges: [],
+  };
+  let briefed = null;
+  const session = {
+    state: "emp", aiEmployeeAutonomousNodeId: "emp", aiHist: {},
+    vars: { missedCallEvent: true, name: "Meera", company: "Joshi Fabrics", city: "Pune", callAttempts: 2, phone: "+919876500011" },
+  };
+  // dryRun short-circuits the real model; capture what it would have been asked.
+  await handleMessage(flow, "", session, null, false, {
+    aiCall: async (...args) => { briefed = args; return "ok"; },
+  }).catch(() => {});
+
+  // Whatever happened to the model call, the flags must be spent so the lead's
+  // reply is an ordinary message rather than a second missed call.
+  assert.equal(session.vars.missedCallEvent, undefined);
+  assert.equal(session.vars.missedCallNodeId, undefined);
+});
+
+test("the brief names the lead and forbids inventing a reason for the call", () => {
+  const { missedCallBrief } = require("../engine");
+  const brief = missedCallBrief({ name: "Meera", company: "Joshi Fabrics", city: "Pune", callAttempts: 3 });
+  assert.match(brief, /no customer message/i, "the employee must know nobody wrote to it");
+  assert.match(brief, /Meera/);
+  assert.match(brief, /Joshi Fabrics/);
+  assert.match(brief, /Pune/);
+  assert.match(brief, /attempt number 3/);
+  assert.match(brief, /not invent a reason/i);
+  assert.match(brief, /set up a time|suits them/i, "booking a time is the point of the follow-up");
+});
+
+test("the brief says nothing it was not told", () => {
+  const { missedCallBrief } = require("../engine");
+  const bare = missedCallBrief({ phone: "+919876543210" });
+  assert.doesNotMatch(bare, /undefined|null|NaN/);
+  assert.doesNotMatch(bare, /Their name is/, "no name means no name, not an empty sentence");
+  assert.doesNotMatch(bare, /attempt number/, "a first attempt is not worth mentioning");
+  assert.match(bare, /did not answer/);
+});

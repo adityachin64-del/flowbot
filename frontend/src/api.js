@@ -136,6 +136,7 @@ export const api = {
   dialCallingCrmContact: (id) => send(`/api/calling-crm/contacts/${encodeURIComponent(id)}/dial`, "POST", {}).then(j),
   // Browser calling: a short-lived Plivo login, and the call row the provider's
   // callback will settle — the page watches that rather than guessing the outcome.
+  createFlow: (body) => send("/api/flows", "POST", body).then(j),
   callingCrmVoiceToken: () => send("/api/calling-crm/voice/token", "POST", {}).then(j),
   callingCrmCall: (callId) => get(`/api/calling-crm/calls/${encodeURIComponent(callId)}`).then(j),
   markCallingCrmOutcome: (callId, outcome, durationSeconds, extra = {}) =>
