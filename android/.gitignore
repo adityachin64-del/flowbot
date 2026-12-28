@@ -1,0 +1,5 @@
+# Build output and local toolchain pointers — the APK comes from a build, not from git.
+build/
+.gradle/
+local.properties
+*.apk

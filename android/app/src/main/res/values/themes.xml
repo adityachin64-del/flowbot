@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Compose paints the whole window, so this theme only has to be right for the
+  moment before it does: no action bar, and a background that matches what
+  Compose is about to draw. Theme.Material3.* was the wrong thing to reach for —
+  those XML styles ship with the Material Components view library, which a
+  Compose-only app has no reason to depend on.
+-->
+<resources>
+    <style name="Theme.FlowBotCalling" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>
