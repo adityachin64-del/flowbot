@@ -194,8 +194,10 @@ function CallMode({ queue, index, contact, live, now, busy, dialer, settings, un
 
       {!open && <>
         {dialer === "plivo"
-          ? <button className="fbc-mode-call" onClick={() => onDial(contact)}><span aria-hidden>📞</span> Call</button>
-          : <a className="fbc-mode-call" href={`tel:${prettyPhone(contact.phone)}`} onClick={() => onDial(contact)}>
+          // advance: in Call Mode an outcome the agent never typed should still move
+          // the queue on, or the automatic reading saves a tap and costs a scroll.
+          ? <button className="fbc-mode-call" onClick={() => onDial(contact, { advance: true })}><span aria-hidden>📞</span> Call</button>
+          : <a className="fbc-mode-call" href={`tel:${prettyPhone(contact.phone)}`} onClick={() => onDial(contact, { advance: true })}>
               <span aria-hidden>📞</span> Call
             </a>}
         <div className="fbc-mode-skip">
