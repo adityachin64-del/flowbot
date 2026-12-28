@@ -1,6 +1,7 @@
 import React from "react";
 import { api } from "./api.js";
 import { createPlivoDialer } from "./plivo-dialer.js";
+import { readOutcome, watchHandset } from "./call-outcome.js";
 
 // ============================================================
 // Calling CRM — the dialling list.
@@ -16,9 +17,13 @@ import { createPlivoDialer } from "./plivo-dialer.js";
 // from the page over WebRTC instead. That costs per minute, and pays for itself by
 // reporting whether the lead actually picked up — which no tel: link can.
 //
-// Either way "no answer" is what triggers the WhatsApp follow-up. With tel: the
-// outcome comes from one tap, or from the server's timer if nobody taps. With
-// browser calling the provider's own callback decides, and nobody taps anything.
+// Either way "no answer" is what triggers the WhatsApp follow-up, and neither path
+// asks the agent to do bookkeeping. Browser calling has the provider's callback.
+// The tel: path times the handset instead: the dialler takes the foreground, this
+// page goes hidden, and how long it stays hidden is how long the call lasted. Short
+// means nobody picked up. Long means somebody did. In between it asks, because in
+// between a full ring-out and a two-word brush-off genuinely look the same.
+// See call-outcome.js — it is a measurement of time, not a reading of the call.
 // ============================================================
 
 const STATUS_LABELS = {
@@ -58,7 +63,9 @@ const whenever = (value) => {
 const outcomeLabel = (outcome) =>
   ({ answered: "Picked up", no_answer: "No answer", cancelled: "Discarded", pending: "Waiting for an outcome" })[outcome] || outcome;
 const resolverLabel = (by) =>
-  ({ auto: "marked automatically", provider: "reported by the phone network", redial: "superseded by a redial", agent: "marked by you" })[by] || "";
+  ({ auto: "marked automatically", provider: "reported by the phone network",
+     "return-timing": "read from how long the call lasted", redial: "superseded by a redial",
+     agent: "marked by you" })[by] || "";
 
 /** Narrow screens get cards and Call Mode rather than a nine-column table. */
 function useNarrow(query = "(max-width: 760px)") {
@@ -84,8 +91,27 @@ function useNarrow(query = "(max-width: 760px)") {
  * until the call ends and the verdict has not arrived, at which point the manual
  * buttons appear rather than leaving the agent staring at a spinner.
  */
-function LiveCall({ open, elapsed, autoIn, busy, big, onMark, onDiscard, onHangUp }) {
+function LiveCall({ open, elapsed, autoIn, busy, big, onMark, onDiscard, onHangUp, onUndo, undoIn }) {
+  // The handset has reported in and an outcome is about to be recorded. Nothing has
+  // been sent yet — the undo window is exactly so a wrong read can be caught first.
+  if (open.verdict) {
+    const picked = open.verdict.outcome === "answered";
+    return <div className={"fbc-live fbc-verdict" + (big ? " fbc-live-big" : "")}>
+      <div className={"fbc-verdict-head " + (picked ? "yes" : "no")}>
+        <span aria-hidden>{picked ? "✓" : "✕"}</span>
+        {picked ? "Picked up" : "No answer"} · {clock(Math.round(open.verdict.awaySeconds))}
+      </div>
+      <div className="fbc-auto">{open.verdict.reason}{!picked ? " Sending the WhatsApp follow-up…" : ""}</div>
+      <div className="fbc-live-actions">
+        <button className="fbc-drop" disabled={busy} onClick={onUndo}>
+          Undo{undoIn > 0 ? ` (${undoIn})` : ""} — it was {picked ? "no answer" : "picked up"}
+        </button>
+      </div>
+    </div>;
+  }
+
   const viaProvider = open.dialer === "plivo";
+  const timing = !viaProvider && open.watching;
   const phaseText = !viaProvider ? `Calling… ${clock(elapsed)}`
     : open.phase === "connecting" ? "Connecting…"
     : open.phase === "ringing" ? `Ringing… ${clock(elapsed)}`
@@ -108,7 +134,11 @@ function LiveCall({ open, elapsed, autoIn, busy, big, onMark, onDiscard, onHangU
         <button className="fbc-no" disabled={busy} onClick={onHangUp}>Hang up</button>}
       <button className="fbc-drop" disabled={busy} title="Discard this attempt — no follow-up" onClick={onDiscard}>✕</button>
     </div>
-    {manual && autoIn !== null && <div className="fbc-auto">
+    {timing && <div className="fbc-auto">
+      Timing the call — come back here when it ends and the outcome is filled in for you.
+    </div>}
+    {open.hint && <div className="fbc-auto">{open.hint}</div>}
+    {manual && !timing && autoIn !== null && <div className="fbc-auto">
       {autoIn > 0
         ? `Unmarked, this becomes "no answer" in ${clock(autoIn)} and the WhatsApp goes out.`
         : "Being marked as no answer…"}
@@ -128,7 +158,7 @@ function LiveCall({ open, elapsed, autoIn, busy, big, onMark, onDiscard, onHangU
  * reading a table on a 6-inch screen; they want the next number, a big Call, and
  * two big buttons afterwards — then the next number, automatically.
  */
-function CallMode({ queue, index, contact, live, now, busy, dialer, settings, onDial, onMark, onDiscard, onHangUp, onMove, onExit, error }) {
+function CallMode({ queue, index, contact, live, now, busy, dialer, settings, undoIn, onDial, onMark, onDiscard, onHangUp, onUndo, onMove, onExit, error }) {
   const open = contact ? live[contact.id] : null;
   const elapsed = open ? Math.max(0, Math.round((now - open.startedAt) / 1000)) : 0;
   const autoMinutes = settings?.autoNoAnswerMinutes ?? 3;
@@ -176,7 +206,9 @@ function CallMode({ queue, index, contact, live, now, busy, dialer, settings, on
 
       {open && <LiveCall
         open={open} elapsed={elapsed} autoIn={autoIn} busy={busy === contact.id} big
+        undoIn={undoIn[contact.id] ?? 0}
         onMark={(outcome) => onMark(contact, outcome, { advance: true })}
+        onUndo={() => onUndo(contact, { advance: true })}
         onDiscard={() => onDiscard(contact)}
         onHangUp={onHangUp}/>}
     </div>}
@@ -212,6 +244,9 @@ export default function CallingCRM() {
   const fileInput = React.useRef(null);
   const plivoRef = React.useRef(null);
   const pollers = React.useRef({});
+  const watchers = React.useRef({});   // contactId -> stop watching the handset
+  const undoTimers = React.useRef({}); // contactId -> the pending auto-record
+  const [undoIn, setUndoIn] = React.useState({});
   const narrow = useNarrow();
 
   const contacts = data?.contacts || [];
@@ -297,7 +332,11 @@ export default function CallingCRM() {
 
   React.useEffect(() => () => {
     for (const timer of Object.values(pollers.current)) clearInterval(timer);
+    for (const stop of Object.values(watchers.current)) stop();
+    for (const t of Object.values(undoTimers.current)) { clearTimeout(t.commit); clearInterval(t.tick); }
     pollers.current = {};
+    watchers.current = {};
+    undoTimers.current = {};
   }, []);
 
   /* --------------------------- the call --------------------------- */
@@ -315,6 +354,54 @@ export default function CallingCRM() {
       clearInterval(pollers.current[contactId]);
       delete pollers.current[contactId];
     }
+  };
+
+  const stopWatching = (contactId) => {
+    watchers.current[contactId]?.();
+    delete watchers.current[contactId];
+    const pending = undoTimers.current[contactId];
+    if (pending) { clearTimeout(pending.commit); clearInterval(pending.tick); }
+    delete undoTimers.current[contactId];
+    setUndoIn((current) => { const next = { ...current }; delete next[contactId]; return next; });
+  };
+
+  const UNDO_SECONDS = 6;
+
+  /**
+   * The handset handed the page back. Decide from how long it was gone, show what
+   * was decided, and give the agent a moment to say otherwise before anything is
+   * recorded — the WhatsApp goes out on the record, so the undo has to come first.
+   */
+  const handsetReturned = (contact, callId, awaySeconds, bands, options) => {
+    const { outcome, reason } = readOutcome({ awaySeconds, ...bands });
+    if (!outcome) {
+      // Too close to call. The manual buttons are already there; just say why.
+      setLive((current) => current[contact.id]
+        ? { ...current, [contact.id]: { ...current[contact.id], watching: false, hint: reason } }
+        : current);
+      return;
+    }
+    setLive((current) => current[contact.id]
+      ? { ...current, [contact.id]: { ...current[contact.id], watching: false, verdict: { outcome, awaySeconds, reason } } }
+      : current);
+
+    setUndoIn((current) => ({ ...current, [contact.id]: UNDO_SECONDS }));
+    const tick = setInterval(() => setUndoIn((current) =>
+      ({ ...current, [contact.id]: Math.max(0, (current[contact.id] ?? 0) - 1) })), 1000);
+    const commit = setTimeout(() => {
+      stopWatching(contact.id);
+      mark(contact, outcome, { ...options, awaySeconds, detectedBy: "return-timing" });
+    }, UNDO_SECONDS * 1000);
+    undoTimers.current[contact.id] = { commit, tick };
+  };
+
+  /** "It was the other one." Record the opposite, straight away. */
+  const undoVerdict = (contact, options = {}) => {
+    const open = live[contact.id];
+    if (!open?.verdict) return;
+    const flipped = open.verdict.outcome === "answered" ? "no_answer" : "answered";
+    stopWatching(contact.id);
+    mark(contact, flipped, { ...options, awaySeconds: open.verdict.awaySeconds });
   };
 
   const reportFollowUp = (followUp, contact) => {
@@ -367,6 +454,17 @@ export default function CallingCRM() {
           ? { ...row, attempts: Number(row.attempts || 0) + 1, last_called_at: new Date().toISOString() }
           : row),
       });
+      // tel: path — start timing the handset. The dialler is about to take the
+      // foreground; how long it keeps it is the call.
+      if (result.dialer !== "plivo" && result.detect) {
+        stopWatching(contact.id);
+        setLive((current) => current[contact.id]
+          ? { ...current, [contact.id]: { ...current[contact.id], watching: true } }
+          : current);
+        watchers.current[contact.id] = watchHandset({
+          onReturn: ({ awaySeconds }) => handsetReturned(contact, result.call.id, awaySeconds, result.detect, options),
+        });
+      }
       if (result.dialer === "plivo" && result.plivo) {
         watchCall(contact, result.call.id, options);
         try {
@@ -381,16 +479,18 @@ export default function CallingCRM() {
     }
   };
 
-  const mark = async (contact, outcome, { advance = false } = {}) => {
+  const mark = async (contact, outcome, { advance = false, awaySeconds, detectedBy } = {}) => {
     const open = live[contact.id];
     if (!open) return;
     setBusy(contact.id);
     setError("");
     stopPolling(contact.id);
+    stopWatching(contact.id);
     if (open.dialer === "plivo") plivoRef.current?.hangup();
     try {
-      const seconds = Math.round((Date.now() - open.startedAt) / 1000);
-      const result = await api.markCallingCrmOutcome(open.callId, outcome, seconds);
+      // The handset's own timing beats the wall clock when we have it.
+      const seconds = Math.round(awaySeconds ?? (Date.now() - open.startedAt) / 1000);
+      const result = await api.markCallingCrmOutcome(open.callId, outcome, seconds, { awaySeconds, detectedBy });
       clearLive(contact.id);
       if (outcome === "no_answer") reportFollowUp(result.followUp, contact);
       else flash(`${prettyPhone(contact.phone)} marked as picked up.`);
@@ -410,6 +510,7 @@ export default function CallingCRM() {
     if (!open) return;
     setBusy(contact.id);
     stopPolling(contact.id);
+    stopWatching(contact.id);
     if (open.dialer === "plivo") plivoRef.current?.hangup();
     try {
       await api.markCallingCrmOutcome(open.callId, "cancelled", 0);
@@ -510,7 +611,8 @@ export default function CallingCRM() {
     <CallMode
       queue={queue} index={modeIndex} contact={queue[modeIndex] || null}
       live={live} now={now} busy={busy} dialer={dialer} settings={settings} error={error}
-      onDial={dial} onMark={mark} onDiscard={discard} onHangUp={hangUp}
+      undoIn={undoIn}
+      onDial={dial} onMark={mark} onDiscard={discard} onHangUp={hangUp} onUndo={undoVerdict}
       onMove={(step) => setModeIndex((at) => Math.max(0, at + step))}
       onExit={() => { setModeOn(false); load().catch(() => {}); }}/>
     <style>{PAGE_CSS}</style>
@@ -524,7 +626,9 @@ export default function CallingCRM() {
       open={open} elapsed={elapsed}
       autoIn={autoMinutes > 0 && open.dialer !== "plivo" ? autoMinutes * 60 - elapsed : null}
       busy={busy === contact.id}
+      undoIn={undoIn[contact.id] ?? 0}
       onMark={(outcome) => mark(contact, outcome)}
+      onUndo={() => undoVerdict(contact)}
       onDiscard={() => discard(contact)}
       onHangUp={hangUp}/>;
   };
@@ -649,6 +753,38 @@ export default function CallingCRM() {
             <span><b>{title}</b><small>{blurb}</small></span>
           </label>)}
       </div>
+
+      {draftSettings.dialer === "browser" && <div style={{ marginTop: 15 }}>
+        <label className="fbc-switch">
+          <input type="checkbox" checked={draftSettings.detectByReturn}
+            onChange={(e) => editDraft({ detectByReturn: e.target.checked })}/>
+          <span>Work out the outcome from how long the call lasted</span>
+        </label>
+        <p style={{ fontSize: 10.5, color: "#87938a", margin: "7px 0 0", lineHeight: 1.7 }}>
+          No browser can read your phone's call state, so this times the call instead: tapping Call hands this
+          page to the dialler, and however long it takes to come back is how long the call ran. Short means
+          nobody picked up. Long means somebody did. Anything in between asks you, and every automatic reading
+          can be undone before it is recorded.
+        </p>
+        {draftSettings.detectByReturn && <div className="fbc-form" style={{ marginTop: 13 }}>
+          <label><span>Back within this → no answer</span>
+            <select value={draftSettings.noAnswerUnderSeconds}
+              onChange={(e) => editDraft({ noAnswerUnderSeconds: Number(e.target.value) })} style={field}>
+              {[10, 15, 20, 25, 30].map((n) => <option key={n} value={n}>{n} seconds</option>)}
+            </select>
+          </label>
+          <label><span>Back after this → picked up</span>
+            <select value={draftSettings.answeredOverSeconds}
+              onChange={(e) => editDraft({ answeredOverSeconds: Number(e.target.value) })} style={field}>
+              {[30, 45, 60, 90, 120].map((n) => <option key={n} value={n}>{n} seconds</option>)}
+            </select>
+          </label>
+        </div>}
+        {draftSettings.detectByReturn && draftSettings.answeredOverSeconds <= draftSettings.noAnswerUnderSeconds &&
+          <p style={{ fontSize: 10.5, color: "#a63227", margin: "8px 0 0" }}>
+            The second number has to be larger than the first, or nothing would ever be ambiguous.
+          </p>}
+      </div>}
 
       {draftSettings.dialer === "plivo" && <div className="fbc-warn" style={{ marginTop: 14 }}>
         <b>Plivo needs an India-region account with approved KYC and a rented Indian number.</b>
@@ -843,6 +979,7 @@ export default function CallingCRM() {
                   {(history[contact.id] || []).map((call) => <div className="fbc-history-row" key={call.id}>
                     <span className="fbc-history-when">{whenever(call.dialed_at)}</span>
                     <span>{outcomeLabel(call.outcome)}{call.duration_seconds ? ` · ${clock(call.duration_seconds)}` : ""}</span>
+                    {call.away_seconds != null && <span style={{ color: "#9aa59d" }}>handset away {clock(call.away_seconds)}</span>}
                     <span style={{ color: "#89958d" }}>{resolverLabel(call.resolved_by)}</span>
                     <span className={"fbc-follow fbc-follow-" + call.follow_up_status}>
                       {{ sent: "WhatsApp sent", failed: "WhatsApp failed", skipped: "Follow-up off", none: "" }[call.follow_up_status] || ""}
@@ -929,6 +1066,16 @@ const PAGE_CSS = `
 .fbc .fbc-no:hover:not(:disabled){background:#f9ddc2}
 .fbc .fbc-drop{background:#f1f3f1;color:#6b776f}
 .fbc .fbc-auto{font-size:9.5px;color:#87938a;line-height:1.5;max-width:240px}
+.fbc .fbc-verdict{gap:6px}
+.fbc .fbc-verdict-head{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:850;font-variant-numeric:tabular-nums}
+.fbc .fbc-verdict-head.yes{color:#13693d}
+.fbc .fbc-verdict-head.no{color:#99530c}
+.fbc .fbc-verdict-head span{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;font-size:10px;color:#fff}
+.fbc .fbc-verdict-head.yes span{background:#16a34a}
+.fbc .fbc-verdict-head.no span{background:#d97706}
+.fbc .fbc-verdict .fbc-drop{white-space:normal;text-align:left;line-height:1.4}
+.fbc .fbc-live-big .fbc-verdict-head{justify-content:center;font-size:17px}
+.fbc .fbc-live-big .fbc-verdict-head span{width:24px;height:24px;font-size:13px}
 .fbc .fbc-trash{border:0;background:none;font-size:13px;cursor:pointer;opacity:.5;padding:4px}
 .fbc .fbc-trash:hover:not(:disabled){opacity:1}
 .fbc .fbc-detail>td{background:#f8faf8;border-bottom:1px solid #e8eee9}

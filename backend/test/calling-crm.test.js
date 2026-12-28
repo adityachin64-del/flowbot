@@ -226,3 +226,126 @@ test("a callback that Plivo did not sign is not acted on", () => {
   assert.equal(plivo.verifySignature({ url, nonce, signature, authToken: "" }), false);
   assert.equal(plivo.verifySignature({ url, nonce, signature: "", authToken }), false);
 });
+
+/* ------------------ reading the outcome off the handset ------------------ */
+
+// Lives in the frontend because only a browser can measure it, but it is the piece
+// that decides whether a customer gets a message, so it is tested here. ui-strings
+// is pulled in the same way.
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const loadOutcome = () =>
+  import(pathToFileURL(path.join(__dirname, "..", "..", "frontend", "src", "call-outcome.js")).href);
+
+const BANDS = { noAnswerUnderSeconds: 20, answeredOverSeconds: 45 };
+
+test("a call too short to have connected is read as no answer", async () => {
+  const { readOutcome } = await loadOutcome();
+  for (const awaySeconds of [0, 3, 11, 19.9]) {
+    assert.equal(readOutcome({ awaySeconds, ...BANDS }).outcome, "no_answer", `${awaySeconds}s`);
+  }
+});
+
+test("a call long enough to be a conversation is read as picked up", async () => {
+  const { readOutcome } = await loadOutcome();
+  for (const awaySeconds of [45, 60, 300]) {
+    assert.equal(readOutcome({ awaySeconds, ...BANDS }).outcome, "answered", `${awaySeconds}s`);
+  }
+});
+
+test("the band where a ring-out and a brush-off look alike asks instead of guessing", async () => {
+  const { readOutcome } = await loadOutcome();
+  for (const awaySeconds of [20, 30, 44.9]) {
+    const read = readOutcome({ awaySeconds, ...BANDS });
+    assert.equal(read.outcome, null, `${awaySeconds}s should be ambiguous`);
+    assert.match(read.reason, /either way/);
+  }
+});
+
+test("the reason always names the length, so the agent can see what was measured", async () => {
+  const { readOutcome } = await loadOutcome();
+  assert.match(readOutcome({ awaySeconds: 7, ...BANDS }).reason, /\b7s\b/);
+  assert.match(readOutcome({ awaySeconds: 92, ...BANDS }).reason, /\b92s\b/);
+});
+
+test("nothing is decided from a measurement that never happened", async () => {
+  const { readOutcome } = await loadOutcome();
+  for (const awaySeconds of [undefined, null, NaN, -4, "abc"]) {
+    assert.equal(readOutcome({ awaySeconds, ...BANDS }).outcome, null, String(awaySeconds));
+  }
+  assert.equal(readOutcome().outcome, null);
+});
+
+test("crossed bands cannot make every call ambiguous", async () => {
+  const { readOutcome } = await loadOutcome();
+  // Upper below lower: the upper is pushed above it rather than swallowing the range.
+  const crossed = { noAnswerUnderSeconds: 60, answeredOverSeconds: 10 };
+  assert.equal(readOutcome({ awaySeconds: 5, ...crossed }).outcome, "no_answer");
+  assert.equal(readOutcome({ awaySeconds: 61, ...crossed }).outcome, "answered");
+});
+
+test("the handset watch only counts the trip that follows the dial", async () => {
+  const { watchHandset } = await loadOutcome();
+  // A tiny DOM stand-in: enough for addEventListener and a visibility flag.
+  const handlers = {};
+  const target = {
+    addEventListener: (name, fn) => { (handlers[name] ||= []).push(fn); },
+    removeEventListener: (name, fn) => { handlers[name] = (handlers[name] || []).filter((h) => h !== fn); },
+  };
+  global.document = { ...target, visibilityState: "visible" };
+  global.window = target;
+  try {
+    let clock = 1000;
+    const seen = [];
+    watchHandset({ armWithinMs: 10000, now: () => clock, onReturn: (r) => seen.push(r) });
+    const fire = (name) => (handlers[name] || []).slice().forEach((fn) => fn());
+
+    // Wandering off long after the dial is not this call.
+    clock = 1000 + 60000;
+    global.document.visibilityState = "hidden";
+    fire("visibilitychange");
+    clock += 90000;
+    global.document.visibilityState = "visible";
+    fire("visibilitychange");
+    assert.deepEqual(seen, [], "a later trip away must not be read back as the call");
+  } finally {
+    delete global.document;
+    delete global.window;
+  }
+});
+
+test("the handset watch reports the length of the trip it did arm for", async () => {
+  const { watchHandset } = await loadOutcome();
+  const handlers = {};
+  const target = {
+    addEventListener: (name, fn) => { (handlers[name] ||= []).push(fn); },
+    removeEventListener: (name, fn) => { handlers[name] = (handlers[name] || []).filter((h) => h !== fn); },
+  };
+  global.document = { ...target, visibilityState: "visible" };
+  global.window = target;
+  try {
+    let clock = 1000;
+    const seen = [];
+    watchHandset({ armWithinMs: 10000, now: () => clock, onReturn: (r) => seen.push(r) });
+    const fire = (name) => (handlers[name] || []).slice().forEach((fn) => fn());
+
+    clock = 2000;                       // dialler takes over a second later
+    global.document.visibilityState = "hidden";
+    fire("visibilitychange");
+    clock = 2000 + 73000;               // 73 seconds on the call
+    global.document.visibilityState = "visible";
+    fire("visibilitychange");
+    assert.equal(seen.length, 1);
+    assert.equal(Math.round(seen[0].awaySeconds), 73);
+
+    // And it reports once, not again on every later tab switch.
+    global.document.visibilityState = "hidden";
+    fire("visibilitychange");
+    global.document.visibilityState = "visible";
+    fire("visibilitychange");
+    assert.equal(seen.length, 1, "the call is reported once");
+  } finally {
+    delete global.document;
+    delete global.window;
+  }
+});

@@ -224,6 +224,11 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
       ALTER TABLE calling_crm_calls ADD COLUMN IF NOT EXISTS dialer TEXT NOT NULL DEFAULT 'browser';
       ALTER TABLE calling_crm_calls ADD COLUMN IF NOT EXISTS public_token TEXT;
       ALTER TABLE calling_crm_calls ADD COLUMN IF NOT EXISTS provider_status TEXT NOT NULL DEFAULT '';
+      -- How long the agent was out of the browser while the handset had the call.
+      ALTER TABLE calling_crm_calls ADD COLUMN IF NOT EXISTS away_seconds INTEGER;
+      ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS detect_by_return BOOLEAN NOT NULL DEFAULT true;
+      ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS no_answer_under_seconds INTEGER NOT NULL DEFAULT 20;
+      ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS answered_over_seconds INTEGER NOT NULL DEFAULT 45;
       CREATE UNIQUE INDEX IF NOT EXISTS calling_crm_calls_token_idx ON calling_crm_calls(public_token) WHERE public_token IS NOT NULL;
     `);
   }
@@ -242,6 +247,10 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
       metaTemplateName: row.meta_template_name || "",
       metaTemplateLanguage: row.meta_template_language || "en",
       dialer: DIALERS.includes(row.dialer) ? row.dialer : "browser",
+      // Reading the outcome off how long the handset kept the agent away.
+      detectByReturn: row.detect_by_return !== false,
+      noAnswerUnderSeconds: Number(row.no_answer_under_seconds) || 20,
+      answeredOverSeconds: Number(row.answered_over_seconds) || 45,
       ringSeconds: Number(row.ring_seconds) || 30,
       plivoAuthId: row.plivo_auth_id || "",
       plivoAppId: row.plivo_app_id || "",
@@ -325,7 +334,7 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
   }
 
   /** Record an outcome on a call and carry it onto its contact. */
-  async function resolveCall(call, outcome, resolvedBy, durationSeconds) {
+  async function resolveCall(call, outcome, resolvedBy, durationSeconds, awaySeconds = null) {
     const contactStatus = { answered: "answered", no_answer: "no_answer", cancelled: null }[outcome];
     let followUp = { status: "none", error: "", text: "", botId: null };
 
@@ -338,10 +347,12 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
     await store.pool.query(
       `UPDATE calling_crm_calls
           SET outcome=$2, resolved_by=$3, resolved_at=now(), duration_seconds=$4,
-              follow_up_status=$5, follow_up_error=$6, follow_up_text=$7, follow_up_bot_id=$8
+              follow_up_status=$5, follow_up_error=$6, follow_up_text=$7, follow_up_bot_id=$8,
+              away_seconds=COALESCE($9, away_seconds)
         WHERE id=$1`,
       [call.id, outcome, resolvedBy, Math.max(0, Math.min(86400, Math.round(Number(durationSeconds) || 0))),
-       followUp.status, followUp.error || "", followUp.text || "", followUp.botId || null]
+       followUp.status, followUp.error || "", followUp.text || "", followUp.botId || null,
+       awaySeconds == null ? null : Math.max(0, Math.min(86400, Math.round(Number(awaySeconds) || 0)))]
     );
     if (contactStatus) {
       await store.pool.query(
@@ -551,6 +562,15 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
     const ringSeconds = given("ringSeconds")
       ? Math.max(10, Math.min(120, Math.round(Number(body.ringSeconds) || 30)))
       : saved.ringSeconds;
+    const detectByReturn = given("detectByReturn") ? body.detectByReturn !== false : saved.detectByReturn;
+    // The two bands must not cross, or every call would land in the "ask me" gap
+    // the wrong way round.
+    const noAnswerUnder = given("noAnswerUnderSeconds")
+      ? Math.max(3, Math.min(300, Math.round(Number(body.noAnswerUnderSeconds) || 20)))
+      : saved.noAnswerUnderSeconds;
+    const answeredOver = Math.max(noAnswerUnder + 1, given("answeredOverSeconds")
+      ? Math.max(5, Math.min(600, Math.round(Number(body.answeredOverSeconds) || 45)))
+      : saved.answeredOverSeconds);
     const keep = (key, savedValue, max) => (given(key) ? norm(body[key], max) : savedValue);
     // An empty auth token means "leave the saved one alone" — the page never receives
     // it, so it cannot send it back, and blanking the field would otherwise wipe it.
@@ -576,17 +596,21 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
          (user_id, bot_id, message_template, auto_no_answer_minutes, follow_up_enabled,
           default_country_code, meta_template_name, meta_template_language,
           dialer, ring_seconds, plivo_auth_id, plivo_auth_token, plivo_app_id,
-          plivo_endpoint, plivo_caller_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+          plivo_endpoint, plivo_caller_id, detect_by_return, no_answer_under_seconds,
+          answered_over_seconds)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
        ON CONFLICT (user_id) DO UPDATE SET
          bot_id=$2, message_template=$3, auto_no_answer_minutes=$4, follow_up_enabled=$5,
          default_country_code=$6, meta_template_name=$7, meta_template_language=$8,
          dialer=$9, ring_seconds=$10, plivo_auth_id=$11, plivo_auth_token=$12,
-         plivo_app_id=$13, plivo_endpoint=$14, plivo_caller_id=$15, updated_at=now()`,
+         plivo_app_id=$13, plivo_endpoint=$14, plivo_caller_id=$15,
+         detect_by_return=$16, no_answer_under_seconds=$17, answered_over_seconds=$18,
+         updated_at=now()`,
       [req.user.id, botId, template, minutes, body.followUpEnabled !== false, countryCode,
        keep("metaTemplateName", saved.metaTemplateName, 120),
        (given("metaTemplateLanguage") ? norm(body.metaTemplateLanguage, 12) : saved.metaTemplateLanguage) || "en",
-       dialer, ringSeconds, plivoAuthId, plivoAuthToken, plivoAppId, plivoEndpoint, plivoCallerId]
+       dialer, ringSeconds, plivoAuthId, plivoAuthToken, plivoAppId, plivoEndpoint, plivoCallerId,
+       detectByReturn, noAnswerUnder, answeredOver]
     );
     res.json({ settings: await loadSettings(req.user.id) });
   }));
@@ -768,6 +792,12 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
       } : null,
       autoNoAnswerMinutes: settings.autoNoAnswerMinutes,
       followUpEnabled: settings.followUpEnabled && !!settings.botId,
+      // What the page needs to read the outcome off the handset: how long away
+      // counts as nobody picking up, and how long counts as a conversation.
+      detect: settings.dialer === "browser" && settings.detectByReturn ? {
+        noAnswerUnderSeconds: settings.noAnswerUnderSeconds,
+        answeredOverSeconds: settings.answeredOverSeconds,
+      } : null,
     });
   }));
 
@@ -809,9 +839,12 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
         call: existing.rows[0],
       });
     }
+    // "return-timing" is the handset itself answering the question: the page was
+    // hidden for as long as the call lasted, and that length decided the outcome.
+    const decidedBy = req.body?.detectedBy === "return-timing" ? "return-timing" : "agent";
     let followUp;
     try {
-      followUp = await resolveCall(call, outcome, "agent", req.body?.durationSeconds);
+      followUp = await resolveCall(call, outcome, decidedBy, req.body?.durationSeconds, req.body?.awaySeconds);
     } catch (error) {
       await store.pool.query("UPDATE calling_crm_calls SET outcome='pending' WHERE id=$1", [call.id]).catch(() => {});
       throw error;
@@ -825,8 +858,8 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer }) {
     const contact = await getContact(req.user.id, req.params.id);
     if (!contact) return res.status(404).json({ error: "Contact not found." });
     const { rows } = await store.pool.query(
-      `SELECT id, outcome, resolved_by, duration_seconds, follow_up_status, follow_up_error,
-              follow_up_text, dialed_at, resolved_at
+      `SELECT id, outcome, resolved_by, duration_seconds, away_seconds, follow_up_status,
+              follow_up_error, follow_up_text, dialed_at, resolved_at
          FROM calling_crm_calls WHERE contact_id=$1 ORDER BY dialed_at DESC LIMIT 25`,
       [contact.id]
     );

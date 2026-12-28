@@ -138,8 +138,9 @@ export const api = {
   // callback will settle — the page watches that rather than guessing the outcome.
   callingCrmVoiceToken: () => send("/api/calling-crm/voice/token", "POST", {}).then(j),
   callingCrmCall: (callId) => get(`/api/calling-crm/calls/${encodeURIComponent(callId)}`).then(j),
-  markCallingCrmOutcome: (callId, outcome, durationSeconds) =>
-    send(`/api/calling-crm/calls/${encodeURIComponent(callId)}/outcome`, "POST", { outcome, durationSeconds }).then(j),
+  markCallingCrmOutcome: (callId, outcome, durationSeconds, extra = {}) =>
+    send(`/api/calling-crm/calls/${encodeURIComponent(callId)}/outcome`, "POST",
+      { outcome, durationSeconds, ...extra }).then(j),
   // Sent as raw bytes, like the PDF and image uploads: a spreadsheet does not survive JSON.
   importCallingCrmFile: (file) =>
     fetch("/api/calling-crm/import", {
