@@ -280,7 +280,8 @@ export default function CallingCRM() {
   const handsetReturnedRef = React.useRef(() => {});
   const undoTimers = React.useRef({}); // contactId -> the pending auto-record
   const [undoIn, setUndoIn] = React.useState({});
-  const [pairing, setPairing] = React.useState(null);   // { code, expiresInMinutes }
+  const [pairing, setPairing] = React.useState(null);   // { code, expiresAt }
+  const [codeCopied, setCodeCopied] = React.useState(false);
   const narrow = useNarrow();
 
   liveRef.current = live;
@@ -354,13 +355,15 @@ export default function CallingCRM() {
     return () => { active = false; };
   }, [page, status, search]);
 
-  // One ticker for every open call's timer.
+  // One ticker for every open call's timer — and for the pairing code's countdown,
+  // so the agent can see it going stale rather than finding out when it fails.
   const hasLive = Object.keys(live).length > 0;
+  const needsTicker = hasLive || !!pairing;
   React.useEffect(() => {
-    if (!hasLive) return undefined;
+    if (!needsTicker) return undefined;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [hasLive]);
+  }, [needsTicker]);
 
   // The softphone is only built when browser calling is on, and torn down with the page.
   React.useEffect(() => {
@@ -707,23 +710,33 @@ export default function CallingCRM() {
   // One action does the whole join: start the app download, and mint the code the
   // phone pairs with. A phone pairs with a code, never the owner's password — the
   // agent holding the handset should not hold the login to the whole workspace.
+  const downloadApp = () => {
+    // A link the browser follows, not a script-driven save — the viewer's browser
+    // handles the .apk the way it handles any download.
+    const a = document.createElement("a");
+    a.href = ANDROID_APK_URL;
+    a.setAttribute("download", "flowbot-calling.apk");
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+
   const connectDevice = async () => {
     setBusy("pair");
     setError("");
+    setCodeCopied(false);
     try {
       const code = await api.callingCrmPairCode();
-      setPairing(code);
-      // Kick the download off in the same click, so "connect" is one step from here.
-      // A link the browser follows, not a script-driven save — the viewer's browser
-      // handles the .apk the way it handles any download.
-      const a = document.createElement("a");
-      a.href = ANDROID_APK_URL;
-      a.setAttribute("download", "flowbot-calling.apk");
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      // Keep an absolute expiry so the modal can count down second by second.
+      setPairing({ code: code.code, expiresAt: Date.now() + (code.expiresInMinutes || 10) * 60000 });
     } catch (e) { setError(e.message); }
     finally { setBusy(""); }
+  };
+
+  const copyCode = async () => {
+    if (!pairing) return;
+    try { await navigator.clipboard.writeText(pairing.code); setCodeCopied(true); }
+    catch { /* clipboard blocked; the code is on screen to type */ }
   };
 
   const startCallMode = () => {
@@ -789,25 +802,66 @@ export default function CallingCRM() {
           {busy === "pair" ? "Starting…" : "📱 Connect a device"}
         </button>
       </div>
-      {pairing && <div className="fbc-pair">
-        <ol className="fbc-steps">
-          <li>
-            <b>The app is downloading.</b> If nothing started, <a href={ANDROID_APK_URL} download="flowbot-calling.apk">tap here</a>.
-            Open the downloaded file on the phone and allow “install unknown apps” when asked.
-          </li>
-          <li>
-            <b>Open the app and allow <u>Call logs</u> and <u>Phone</u> when it asks.</b> Android shows its own
-            permission box — call-log access is how the app can tell whether a call was answered; nothing is read until you allow it.
-          </li>
-          <li>
-            <b>Enter this code in the app:</b>
-            <span className="fbc-pair-code">{pairing.code.replace(/(\d{3})(\d{3})/, "$1 $2")}</span>
-            <span className="fbc-pair-note">Works once · expires in {pairing.expiresInMinutes} minutes · no password goes on the phone.</span>
-          </li>
-        </ol>
-        <button className="fbw-secondary" onClick={() => setPairing(null)}>Done</button>
-      </div>}
     </div>
+
+    {pairing && (() => {
+      const left = Math.max(0, Math.round((pairing.expiresAt - now) / 1000));
+      const expired = left <= 0;
+      return <div className="fbc-modal-back" role="dialog" aria-modal="true" aria-label="Connect a phone"
+        onClick={(e) => { if (e.target === e.currentTarget) setPairing(null); }}>
+        <div className="fbc-modal">
+          <div className="fbc-modal-head">
+            <div><b>Connect your phone</b><small>Three quick steps — about a minute.</small></div>
+            <button className="fbc-modal-x" aria-label="Close" onClick={() => setPairing(null)}>✕</button>
+          </div>
+
+          <div className="fbc-cstep">
+            <span className="fbc-cnum">1</span>
+            <div className="fbc-cbody">
+              <b>Get the app on the phone</b>
+              <p>Open this page on the phone and tap Download, or send yourself the link.</p>
+              <div className="fbc-cactions">
+                <button className="fbw-primary" onClick={downloadApp}>↓ Download app</button>
+                <button className="fbw-secondary" onClick={async () => {
+                  try { await navigator.clipboard.writeText(ANDROID_APK_URL); flash("Download link copied."); } catch { setError("Could not copy the link."); }
+                }}>Copy link</button>
+              </div>
+              <p className="fbc-cmini">Open the downloaded file and allow “install unknown apps” if the phone asks.</p>
+            </div>
+          </div>
+
+          <div className="fbc-cstep">
+            <span className="fbc-cnum">2</span>
+            <div className="fbc-cbody">
+              <b>Allow Call logs &amp; Phone</b>
+              <p>The app asks once, in Android’s own box. Call-log access is how it knows whether a call was
+                answered — nothing is read until you tap Allow.</p>
+            </div>
+          </div>
+
+          <div className="fbc-cstep">
+            <span className="fbc-cnum">3</span>
+            <div className="fbc-cbody">
+              <b>Enter this code in the app</b>
+              <button className={"fbc-bigcode" + (expired ? " spent" : "")} onClick={copyCode} disabled={expired}
+                title={expired ? "" : "Tap to copy"}>
+                {expired ? "— — —" : pairing.code.replace(/(\d{3})(\d{3})/, "$1 $2")}
+              </button>
+              {!expired && <p className="fbc-cmini">
+                {codeCopied ? "✓ Copied — " : "Tap the code to copy · "}
+                expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} · works once · no password on the phone.
+              </p>}
+              {expired && <div className="fbc-cactions">
+                <span className="fbc-cmini" style={{ color: "#a63227" }}>This code expired.</span>
+                <button className="fbw-primary" disabled={busy === "pair"} onClick={connectDevice}>Get a new code</button>
+              </div>}
+            </div>
+          </div>
+
+          <button className="fbw-secondary fbc-modal-done" onClick={() => setPairing(null)}>Done</button>
+        </div>
+      </div>;
+    })()}
 
     {!!queue.length && <button className="fbc-start" onClick={startCallMode}>
       <span className="fbc-start-icon" aria-hidden>📞</span>
@@ -1236,14 +1290,24 @@ const PAGE_CSS = `
 .fbc .fbc-phone-copy small{display:block;font-size:11px;color:#78877d;line-height:1.65;margin-top:5px}
 .fbc .fbc-phone-actions{display:flex;gap:8px;flex-wrap:wrap}
 .fbc .fbc-phone-actions a{text-decoration:none;display:inline-flex;align-items:center}
-.fbc .fbc-pair{flex-basis:100%;margin-top:4px;padding:15px 17px;border-radius:11px;background:#eef6f0;border:1px solid #dceade}
-.fbc .fbc-steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:11px}
-.fbc .fbc-steps li{font-size:11.5px;color:#3f6b52;line-height:1.6}
-.fbc .fbc-steps b{color:#1c4c34}
-.fbc .fbc-steps a{color:#0b6e4a;font-weight:700}
-.fbc .fbc-pair-code{display:inline-block;margin-left:8px;font-size:24px;font-weight:850;letter-spacing:5px;color:#0b6e4a;font-variant-numeric:tabular-nums;vertical-align:middle}
-.fbc .fbc-pair-note{display:block;margin-top:3px;font-size:10px;color:#6a8575}
-.fbc .fbc-pair>button{margin-top:13px}
+.fbc .fbc-modal-back{position:fixed;inset:0;z-index:10000;background:rgba(15,32,22,.5);display:grid;place-items:center;padding:16px}
+.fbc .fbc-modal{width:min(440px,100%);max-height:92vh;overflow-y:auto;background:#fff;border-radius:18px;padding:20px;box-shadow:0 24px 70px rgba(10,30,18,.3)}
+.fbc .fbc-modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}
+.fbc .fbc-modal-head b{display:block;font-size:17px;font-weight:850;color:#17301f}
+.fbc .fbc-modal-head small{display:block;font-size:11px;color:#78877d;margin-top:3px}
+.fbc .fbc-modal-x{border:0;background:#f1f4f1;width:30px;height:30px;border-radius:9px;font-size:13px;color:#5d6d63;cursor:pointer;flex:0 0 30px}
+.fbc .fbc-cstep{display:flex;gap:13px;padding:13px 0;border-top:1px solid #eef2ef}
+.fbc .fbc-cstep:first-of-type{border-top:0}
+.fbc .fbc-cnum{flex:0 0 26px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#0b7650;color:#fff;font-size:13px;font-weight:850}
+.fbc .fbc-cbody{min-width:0;flex:1}
+.fbc .fbc-cbody b{display:block;font-size:13px;color:#17301f}
+.fbc .fbc-cbody p{font-size:11.5px;color:#64756a;line-height:1.6;margin:5px 0 0}
+.fbc .fbc-cmini{font-size:10.5px !important;color:#8b968e !important}
+.fbc .fbc-cactions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.fbc .fbc-bigcode{display:block;width:100%;margin-top:10px;padding:14px;border:2px dashed #bfe3cd;border-radius:12px;background:#f3fbf6;font:inherit;font-size:30px;font-weight:850;letter-spacing:7px;color:#0b6e4a;text-align:center;font-variant-numeric:tabular-nums;cursor:pointer}
+.fbc .fbc-bigcode:hover:not(:disabled){background:#e9f7ef;border-color:#0b7650}
+.fbc .fbc-bigcode.spent{color:#9aa59d;border-color:#e0e5e1;background:#f6f7f6;letter-spacing:4px;cursor:default}
+.fbc .fbc-modal-done{width:100%;margin-top:16px}
 .fbc .fbc-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
 .fbc .fbc-form label{min-width:0}
 .fbc .fbc-form label>span{display:block;font-size:11px;font-weight:750;margin-bottom:6px}
