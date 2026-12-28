@@ -899,9 +899,12 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
         call: existing.rows[0],
       });
     }
-    // "return-timing" is the handset itself answering the question: the page was
-    // hidden for as long as the call lasted, and that length decided the outcome.
-    const decidedBy = req.body?.detectedBy === "return-timing" ? "return-timing" : "agent";
+    // Where the answer came from, because the three sources are not equally sure.
+    // "call-log" is the handset's own record of the call and is simply correct.
+    // "return-timing" is the web page measuring how long the agent was away, which
+    // is a good guess and no more. Anything else is a person who tapped a button.
+    const DETECTORS = ["call-log", "return-timing"];
+    const decidedBy = DETECTORS.includes(req.body?.detectedBy) ? req.body.detectedBy : "agent";
     let followUp;
     try {
       followUp = await resolveCall(call, outcome, decidedBy, req.body?.durationSeconds, req.body?.awaySeconds);

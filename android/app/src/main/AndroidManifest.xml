@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Three permissions, and no more than three.
+
+      CALL_PHONE places the call from the list instead of dropping the agent into
+      the dialler with a number to tap. READ_CALL_LOG is the whole point of this
+      app: after the call, Android's own log says how long it lasted, and for an
+      outgoing call a duration of zero means nobody picked up. That is a fact,
+      where the web page could only ever time how long the agent was away.
+
+      READ_PHONE_STATE is deliberately NOT requested. It would say when a call is
+      in progress, but for an outgoing call Android reports OFFHOOK the moment it
+      starts dialling, not when the other person answers — so it cannot tell us
+      the one thing we need, and asking for it would widen the permission ask for
+      nothing. The log is read when the call ends and the app comes back.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+
+    <uses-feature android:name="android.hardware.telephony" android:required="true" />
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:theme="@style/Theme.Material3.DayNight.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

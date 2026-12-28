@@ -84,8 +84,8 @@ const outcomeLabel = (outcome) =>
   ({ answered: "Picked up", no_answer: "No answer", cancelled: "Discarded", pending: "Waiting for an outcome" })[outcome] || outcome;
 const resolverLabel = (by) =>
   ({ auto: "marked automatically", provider: "reported by the phone network",
-     "return-timing": "read from how long the call lasted", redial: "superseded by a redial",
-     agent: "marked by you" })[by] || "";
+     "call-log": "read from the phone's own call log", "return-timing": "read from how long the call lasted",
+     redial: "superseded by a redial", agent: "marked by you" })[by] || "";
 
 /** Narrow screens get cards and Call Mode rather than a nine-column table. */
 function useNarrow(query = "(max-width: 760px)") {
