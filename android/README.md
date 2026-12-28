@@ -15,18 +15,32 @@ follow-up, or runs the bot's flow.
 
 ## Getting the APK
 
-Every push to `android/` builds one. Open the repository's **Actions** tab →
-**Android calling app** → the latest run → **flowbot-calling-debug-apk**.
+The built APK is attached to a GitHub release, and the web Calling CRM links
+straight to it:
 
-To build locally you need JDK 17 and the Android SDK, then:
+    https://github.com/adityachin64-del/flowbot/releases/latest/download/flowbot-calling.apk
+
+The easiest route onto a handset is to open FlowBot on the phone's own browser,
+go to **Calling CRM**, and tap **Download the Android app**.
+
+To build it yourself you need JDK 17 and the Android SDK, then:
 
     cd android && gradle assembleDebug
 
 ## Installing it
 
-This is a debug APK, so it installs by side-loading: copy it to the phone and
-open it, allowing "install unknown apps" for whatever opened it. For a team,
-hosting the file somewhere they can reach and sending the link is enough.
+This is a debug APK, so it installs by side-loading: open the file on the phone
+and allow "install unknown apps" for whatever opened it.
+
+## Pairing
+
+The app never asks for a password. In FlowBot on a computer, open **Calling CRM
+→ Pair a phone**; it shows six digits that the app trades for a session. The
+code works once and expires in ten minutes.
+
+That is deliberate: signing in with the owner's email and password would mean
+handing every caller the keys to the whole workspace — the bots, the billing,
+the customer data — so they can mark calls.
 
 On first run it asks for two permissions:
 
