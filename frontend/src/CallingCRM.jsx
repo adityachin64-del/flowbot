@@ -446,8 +446,28 @@ export default function CallingCRM() {
 
   const dial = async (contact, options = {}) => {
     setError("");
+    // Arm the watch BEFORE the round trip, not after it. The anchor hands the number
+    // to the dialler the instant it is tapped, so on a phone this page is already in
+    // the background while the dial POST is still in flight — and a watch armed after
+    // the response would have missed the very moment it exists to catch. If the
+    // handset reports back first, the measurement waits here for the call id.
+    const bands = dialer !== "plivo" && settings?.detectByReturn
+      ? { noAnswerUnderSeconds: settings.noAnswerUnderSeconds, answeredOverSeconds: settings.answeredOverSeconds }
+      : null;
+    let liveCallId = null;
+    let measuredEarly = null;
+    if (bands) {
+      stopWatching(contact.id);
+      watchers.current[contact.id] = watchHandset({
+        onReturn: ({ awaySeconds }) => {
+          if (liveCallId) handsetReturned(contact, liveCallId, awaySeconds, bands, options);
+          else measuredEarly = awaySeconds;
+        },
+      });
+    }
     try {
       const result = await api.dialCallingCrmContact(contact.id);
+      liveCallId = result.call.id;
       setLive((current) => ({
         ...current,
         [contact.id]: {
@@ -462,16 +482,18 @@ export default function CallingCRM() {
           ? { ...row, attempts: Number(row.attempts || 0) + 1, last_called_at: new Date().toISOString() }
           : row),
       });
-      // tel: path — start timing the handset. The dialler is about to take the
-      // foreground; how long it keeps it is the call.
-      if (result.dialer !== "plivo" && result.detect) {
-        stopWatching(contact.id);
+      if (bands && result.dialer !== "plivo") {
         setLive((current) => current[contact.id]
           ? { ...current, [contact.id]: { ...current[contact.id], watching: true } }
           : current);
-        watchers.current[contact.id] = watchHandset({
-          onReturn: ({ awaySeconds }) => handsetReturned(contact, result.call.id, awaySeconds, result.detect, options),
-        });
+        // The call ended before its own dial request came back — a very short ring,
+        // or a slow network. Apply it now that there is a call to apply it to.
+        if (measuredEarly != null) {
+          const away = measuredEarly;
+          setTimeout(() => handsetReturned(contact, result.call.id, away, bands, options), 0);
+        }
+      } else if (!bands) {
+        stopWatching(contact.id);
       }
       if (result.dialer === "plivo" && result.plivo) {
         watchCall(contact, result.call.id, options);
@@ -483,6 +505,7 @@ export default function CallingCRM() {
         }
       }
     } catch (e) {
+      stopWatching(contact.id);   // nothing to record against, so stop listening
       setError(`Could not start tracking this call: ${e.message}`);
     }
   };
