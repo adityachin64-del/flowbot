@@ -245,9 +245,15 @@ export default function CallingCRM() {
   const plivoRef = React.useRef(null);
   const pollers = React.useRef({});
   const watchers = React.useRef({});   // contactId -> stop watching the handset
+  // The open attempts, readable from a callback that outlives the render it was made
+  // in. A timer firing six seconds later closed over a `live` from before the dial,
+  // found nothing there, and silently recorded nothing at all.
+  const liveRef = React.useRef({});
   const undoTimers = React.useRef({}); // contactId -> the pending auto-record
   const [undoIn, setUndoIn] = React.useState({});
   const narrow = useNarrow();
+
+  liveRef.current = live;
 
   const contacts = data?.contacts || [];
   const counts = data?.counts || {};
@@ -397,7 +403,7 @@ export default function CallingCRM() {
 
   /** "It was the other one." Record the opposite, straight away. */
   const undoVerdict = (contact, options = {}) => {
-    const open = live[contact.id];
+    const open = liveRef.current[contact.id];
     if (!open?.verdict) return;
     const flipped = open.verdict.outcome === "answered" ? "no_answer" : "answered";
     stopWatching(contact.id);
@@ -480,7 +486,7 @@ export default function CallingCRM() {
   };
 
   const mark = async (contact, outcome, { advance = false, awaySeconds, detectedBy } = {}) => {
-    const open = live[contact.id];
+    const open = liveRef.current[contact.id];
     if (!open) return;
     setBusy(contact.id);
     setError("");
@@ -506,7 +512,7 @@ export default function CallingCRM() {
   };
 
   const discard = async (contact) => {
-    const open = live[contact.id];
+    const open = liveRef.current[contact.id];
     if (!open) return;
     setBusy(contact.id);
     stopPolling(contact.id);
