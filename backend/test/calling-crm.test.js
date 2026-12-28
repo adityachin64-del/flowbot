@@ -349,3 +349,33 @@ test("the handset watch reports the length of the trip it did arm for", async ()
     delete global.window;
   }
 });
+
+test("the moment the dialler takes over is handed out, so a discarded tab can recover", async () => {
+  const { watchHandset } = await loadOutcome();
+  const handlers = {};
+  const target = {
+    addEventListener: (name, fn) => { (handlers[name] ||= []).push(fn); },
+    removeEventListener: (name, fn) => { handlers[name] = (handlers[name] || []).filter((h) => h !== fn); },
+  };
+  global.document = { ...target, visibilityState: "visible" };
+  global.window = target;
+  try {
+    let clock = 1000;
+    const left = [];
+    watchHandset({ armWithinMs: 10000, now: () => clock, onLeave: (e) => left.push(e), onReturn: () => {} });
+    const fire = (name) => (handlers[name] || []).slice().forEach((fn) => fn());
+
+    clock = 3000;
+    global.document.visibilityState = "hidden";
+    fire("visibilitychange");
+    assert.deepEqual(left, [{ leftAt: 3000 }], "the departure is reported as it happens, not on return");
+
+    // A phone fires several of these on the way out; the call left once.
+    fire("pagehide");
+    fire("visibilitychange");
+    assert.equal(left.length, 1);
+  } finally {
+    delete global.document;
+    delete global.window;
+  }
+});

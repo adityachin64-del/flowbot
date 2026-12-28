@@ -52,6 +52,25 @@ const field = {
   width: "100%", boxSizing: "border-box", border: "1px solid #dce5df", borderRadius: 9,
   padding: "10px 12px", font: "12px/1.5 inherit", color: "#24382b", background: "#fff",
 };
+// Where an in-flight call is written down, so a phone that discards the tab during
+// the conversation does not come back with the call unaccounted for — and a call
+// somebody actually took does not get a "sorry we missed you" message.
+const OPEN_CALL_KEY = "flowbot_calling_open_call";
+const rememberOpenCall = (entry) => {
+  try { window.localStorage.setItem(OPEN_CALL_KEY, JSON.stringify(entry)); } catch { /* storage is optional */ }
+};
+const forgetOpenCall = () => {
+  try { window.localStorage.removeItem(OPEN_CALL_KEY); } catch { /* storage is optional */ }
+};
+const recallOpenCall = () => {
+  try {
+    const raw = window.localStorage.getItem(OPEN_CALL_KEY);
+    const entry = raw ? JSON.parse(raw) : null;
+    // Anything older than a couple of hours is a tab left open overnight, not a call.
+    return entry?.leftAt && Date.now() - entry.leftAt < 2 * 60 * 60 * 1000 ? entry : null;
+  } catch { return null; }
+};
+
 const prettyPhone = (digits) => "+" + String(digits || "").replace(/\D/g, "");
 const clock = (seconds) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.max(0, seconds) % 60).padStart(2, "0")}`;
 const whenever = (value) => {
@@ -251,6 +270,9 @@ export default function CallingCRM() {
   // in. A timer firing six seconds later closed over a `live` from before the dial,
   // found nothing there, and silently recorded nothing at all.
   const liveRef = React.useRef({});
+  // The load effect runs above where handsetReturned is declared, and needs the
+  // current one, not a copy frozen at mount.
+  const handsetReturnedRef = React.useRef(() => {});
   const undoTimers = React.useRef({}); // contactId -> the pending auto-record
   const [undoIn, setUndoIn] = React.useState({});
   const narrow = useNarrow();
@@ -305,6 +327,20 @@ export default function CallingCRM() {
         setData(list);
         resume(list.contacts);
         setError("");
+        // The tab was discarded mid-call and has just come back. The length is still
+        // knowable — it is now minus the moment the dialler took over — so read it
+        // rather than letting the server's timer call a real conversation a miss.
+        const stranded = recallOpenCall();
+        forgetOpenCall();
+        const contact = stranded && (list.contacts || []).find((c) => c.id === stranded.contactId);
+        if (contact?.pending_call_id) {
+          setLive((current) => ({
+            ...current,
+            [contact.id]: { callId: contact.pending_call_id, startedAt: stranded.leftAt, dialer: "browser", phase: "dialing" },
+          }));
+          const awaySeconds = (Date.now() - stranded.leftAt) / 1000;
+          setTimeout(() => handsetReturnedRef.current(contact, contact.pending_call_id, awaySeconds, stranded.bands, {}), 0);
+        }
       })
       .catch((e) => { if (active) setError(e.message); })
       .finally(() => { if (active) setLoading(false); });
@@ -367,6 +403,7 @@ export default function CallingCRM() {
   const stopWatching = (contactId) => {
     watchers.current[contactId]?.();
     delete watchers.current[contactId];
+    forgetOpenCall();
     const pending = undoTimers.current[contactId];
     if (pending) { clearTimeout(pending.commit); clearInterval(pending.tick); }
     delete undoTimers.current[contactId];
@@ -402,6 +439,8 @@ export default function CallingCRM() {
     }, UNDO_SECONDS * 1000);
     undoTimers.current[contact.id] = { commit, tick };
   };
+
+  handsetReturnedRef.current = handsetReturned;
 
   /** "It was the other one." Record the opposite, straight away. */
   const undoVerdict = (contact, options = {}) => {
@@ -459,7 +498,9 @@ export default function CallingCRM() {
     if (bands) {
       stopWatching(contact.id);
       watchers.current[contact.id] = watchHandset({
+        onLeave: ({ leftAt }) => rememberOpenCall({ contactId: contact.id, leftAt, bands }),
         onReturn: ({ awaySeconds }) => {
+          forgetOpenCall();
           if (liveCallId) handsetReturned(contact, liveCallId, awaySeconds, bands, options);
           else measuredEarly = awaySeconds;
         },

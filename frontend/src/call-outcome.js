@@ -55,7 +55,7 @@ export function readOutcome({ awaySeconds, noAnswerUnderSeconds, answeredOverSec
  *
  * @returns {() => void} stop watching
  */
-export function watchHandset({ armWithinMs = 10000, onReturn, now = () => Date.now() }) {
+export function watchHandset({ armWithinMs = 10000, onLeave, onReturn, now = () => Date.now() }) {
   const armedAt = now();
   let leftAt = null;
   let finished = false;
@@ -64,6 +64,9 @@ export function watchHandset({ armWithinMs = 10000, onReturn, now = () => Date.n
     if (finished || leftAt !== null) return;
     if (now() - armedAt > armWithinMs) return;   // too late to be this call
     leftAt = now();
+    // A phone short of memory may discard this tab during a long call, so the moment
+    // it goes away is written down before that can happen.
+    if (onLeave) onLeave({ leftAt });
   };
   const shown = () => {
     if (finished || leftAt === null) return;
