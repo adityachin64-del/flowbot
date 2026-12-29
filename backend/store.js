@@ -1676,6 +1676,19 @@ module.exports = {
 
   get: getFlow,
 
+  // The one query the shared Meta webhook needs: which active bot owns this number.
+  // Embedded Signup points every customer's WABA at our single app, so inbound is
+  // routed by the phone_number_id it arrived on, not by a per-bot webhook URL.
+  getByMetaPhoneNumberId: async (phoneNumberId) => {
+    const { rows } = await pool.query(
+      `SELECT * FROM flows
+        WHERE provider='meta' AND active=true AND meta->>'phoneNumberId' = $1
+        ORDER BY updated_at DESC LIMIT 1`,
+      [String(phoneNumberId)]
+    );
+    return rowToFlow(rows[0]);
+  },
+
   upsert: async (flow) => {
     const { rows } = await pool.query(
       `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, voice_input_enabled, wasender, system_messages, language, updated_at)

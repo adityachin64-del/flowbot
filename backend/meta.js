@@ -12,6 +12,19 @@ const ownId = (id) => (/^cart:/.test(String(id || "")) ? String(id) : undefined)
 const GRAPH_API_BASE = process.env.GRAPH_API_BASE || "https://graph.facebook.com/v23.0";
 
 /** Extract the first incoming message from a Cloud API webhook payload. */
+// With Embedded Signup every customer's WABA is subscribed to our one app, so every
+// message lands at one shared webhook. This is how it is routed back to the right
+// bot: the number it was sent to.
+function extractPhoneNumberId(body) {
+  for (const entry of body?.entry || []) {
+    for (const change of entry.changes || []) {
+      const pnid = change?.value?.metadata?.phone_number_id;
+      if (pnid) return String(pnid);
+    }
+  }
+  return null;
+}
+
 function extractIncoming(body) {
   const value = body?.entry?.[0]?.changes?.[0]?.value;
   const msg = value?.messages?.[0];
@@ -252,4 +265,4 @@ async function sendMedia(creds, to, spec) {
 }
 
 module.exports = {
-  downloadMedia, extractIncoming, transcribeAudio, transcribeBuffer, sendText, sendTemplate, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };
+  downloadMedia, extractIncoming, extractPhoneNumberId, transcribeAudio, transcribeBuffer, sendText, sendTemplate, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };

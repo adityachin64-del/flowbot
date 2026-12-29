@@ -7,7 +7,7 @@ const es = {
   // Sidebar
   "WORKSPACE": "ESPACIO", "SALES INTELLIGENCE": "INTELIGENCIA COMERCIAL", "ENGAGE": "INTERACCIÓN",
   "ANALYTICS": "ANALÍTICA", "INTEGRATIONS": "INTEGRACIONES", "MANAGE": "GESTIÓN",
-  "Overview": "Resumen", "My Bots": "Mis bots", "Builder": "Editor", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM",
+  "Overview": "Resumen", "My Bots": "Mis bots", "Builder": "Editor", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM", "Connect WhatsApp": "Connect WhatsApp",
   "Inbox": "Bandeja de entrada", "Learning Center": "Centro de aprendizaje", "Catalog": "Catálogo",
   "Bookings": "Reservas", "Bot Wording": "Textos del bot", "Heatmap": "Mapa de calor",
   "Broadcast": "Difusión", "Data": "Datos", "Data taken by AI": "Datos recogidos por la IA",
@@ -82,7 +82,7 @@ const esMX = {
 const ptBR = {
   "WORKSPACE": "ÁREA DE TRABALHO", "SALES INTELLIGENCE": "INTELIGÊNCIA DE VENDAS", "ENGAGE": "ENGAJAMENTO",
   "ANALYTICS": "ANÁLISES", "INTEGRATIONS": "INTEGRAÇÕES", "MANAGE": "GERENCIAR",
-  "Overview": "Visão geral", "My Bots": "Meus bots", "Builder": "Editor", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM",
+  "Overview": "Visão geral", "My Bots": "Meus bots", "Builder": "Editor", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM", "Connect WhatsApp": "Connect WhatsApp",
   "Inbox": "Caixa de entrada", "Learning Center": "Central de aprendizado", "Catalog": "Catálogo",
   "Bookings": "Agendamentos", "Bot Wording": "Textos do bot", "Heatmap": "Mapa de calor",
   "Broadcast": "Disparos", "Data": "Dados", "Data taken by AI": "Dados coletados pela IA",
@@ -145,7 +145,7 @@ const ptBR = {
 const fr = {
   "WORKSPACE": "ESPACE DE TRAVAIL", "SALES INTELLIGENCE": "INTELLIGENCE COMMERCIALE", "ENGAGE": "ENGAGEMENT",
   "ANALYTICS": "ANALYSES", "INTEGRATIONS": "INTÉGRATIONS", "MANAGE": "GESTION",
-  "Overview": "Vue d'ensemble", "My Bots": "Mes bots", "Builder": "Éditeur", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM",
+  "Overview": "Vue d'ensemble", "My Bots": "Mes bots", "Builder": "Éditeur", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM", "Connect WhatsApp": "Connect WhatsApp",
   "Inbox": "Boîte de réception", "Learning Center": "Centre d'apprentissage", "Catalog": "Catalogue",
   "Bookings": "Rendez-vous", "Bot Wording": "Textes du bot", "Heatmap": "Carte de chaleur",
   "Broadcast": "Diffusion", "Data": "Données", "Data taken by AI": "Données collectées par l'IA",
@@ -208,7 +208,7 @@ const fr = {
 const id = {
   "WORKSPACE": "RUANG KERJA", "SALES INTELLIGENCE": "INTELIJEN PENJUALAN", "ENGAGE": "INTERAKSI",
   "ANALYTICS": "ANALITIK", "INTEGRATIONS": "INTEGRASI", "MANAGE": "KELOLA",
-  "Overview": "Ringkasan", "My Bots": "Bot saya", "Builder": "Editor", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM",
+  "Overview": "Ringkasan", "My Bots": "Bot saya", "Builder": "Editor", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM", "Connect WhatsApp": "Connect WhatsApp",
   "Inbox": "Kotak masuk", "Learning Center": "Pusat pembelajaran", "Catalog": "Katalog",
   "Bookings": "Pemesanan", "Bot Wording": "Teks bot", "Heatmap": "Peta panas",
   "Broadcast": "Siaran", "Data": "Data", "Data taken by AI": "Data yang diambil AI",
@@ -271,7 +271,7 @@ const id = {
 const zh = {
   "WORKSPACE": "工作区", "SALES INTELLIGENCE": "销售情报", "ENGAGE": "互动",
   "ANALYTICS": "分析", "INTEGRATIONS": "集成", "MANAGE": "管理",
-  "Overview": "概览", "My Bots": "我的机器人", "Builder": "编辑器", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM",
+  "Overview": "概览", "My Bots": "我的机器人", "Builder": "编辑器", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM", "Connect WhatsApp": "Connect WhatsApp",
   "Inbox": "收件箱", "Learning Center": "学习中心", "Catalog": "商品目录",
   "Bookings": "预约", "Bot Wording": "机器人用语", "Heatmap": "热力图",
   "Broadcast": "群发", "Data": "数据", "Data taken by AI": "AI 收集的数据",
@@ -334,7 +334,7 @@ const zh = {
 const ja = {
   "WORKSPACE": "ワークスペース", "SALES INTELLIGENCE": "セールスインテリジェンス", "ENGAGE": "エンゲージ",
   "ANALYTICS": "分析", "INTEGRATIONS": "連携", "MANAGE": "管理",
-  "Overview": "概要", "My Bots": "マイボット", "Builder": "ビルダー", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM",
+  "Overview": "概要", "My Bots": "マイボット", "Builder": "ビルダー", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM", "Connect WhatsApp": "Connect WhatsApp",
   "Inbox": "受信箱", "Learning Center": "ラーニングセンター", "Catalog": "カタログ",
   "Bookings": "予約", "Bot Wording": "ボットの文言", "Heatmap": "ヒートマップ",
   "Broadcast": "一斉送信", "Data": "データ", "Data taken by AI": "AI が取得したデータ",
@@ -397,7 +397,7 @@ const ja = {
 const ko = {
   "WORKSPACE": "워크스페이스", "SALES INTELLIGENCE": "세일즈 인텔리전스", "ENGAGE": "고객 응대",
   "ANALYTICS": "분석", "INTEGRATIONS": "연동", "MANAGE": "관리",
-  "Overview": "개요", "My Bots": "내 봇", "Builder": "빌더", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM",
+  "Overview": "개요", "My Bots": "내 봇", "Builder": "빌더", "Columbus Leads": "Columbus Leads", "Calling CRM": "Calling CRM", "Connect WhatsApp": "Connect WhatsApp",
   "Inbox": "받은 메시지", "Learning Center": "학습 센터", "Catalog": "카탈로그",
   "Bookings": "예약", "Bot Wording": "봇 문구", "Heatmap": "히트맵",
   "Broadcast": "단체 발송", "Data": "데이터", "Data taken by AI": "AI가 수집한 데이터",

@@ -36,6 +36,7 @@ const wasenderApi = require("./wasender");
 const twilioApi = require("./twilio");
 const createAiEmployeeBookingRouter = require("./booking-api");
 const createCallingCrm = require("./calling-crm");
+const createEmbeddedSignup = require("./meta-embedded-signup");
 const learning = require("./ai-employee-learning");
 const employeeTypes = require("./ai-employee-types");
 const scheduler = require("./scheduler");
@@ -378,6 +379,9 @@ const callingCrm = createCallingCrm(store, auth, {
   runMissedCallFlow: (...args) => runMissedCallFlow(...args),
 });
 app.use("/api/calling-crm", callingCrm.router);
+
+// WhatsApp Embedded Signup — connect a number to a bot through Meta's own popup.
+app.use("/api/whatsapp", createEmbeddedSignup(store, auth));
 
 /* ------------------- Collected-data table -------------------
    Every {variable} a conversation stores is mirrored into bot_variables, one row per
@@ -2091,12 +2095,11 @@ app.get("/meta/webhook/:id", wrap(async (req, res) => {
 }));
 
 // Incoming messages: parse payload, run the same engine, reply via Graph API
-app.post("/meta/webhook/:id", wrap(async (req, res) => {
-  const f = await store.get(req.params.id);
-  if (!f || !f.active || f.provider !== "meta" || !f.meta) return res.sendStatus(200); // always 200 so Meta doesn't retry forever
-  const incoming = metaApi.extractIncoming(req.body);
-  if (!incoming) return res.sendStatus(200); // delivery/read status events — nothing to do
-  res.sendStatus(200); // ack fast so the provider doesn't retry while we process
+// Run one Meta inbound against a flow. Shared by the per-bot webhook (a customer's
+// own app) and the shared one (our app, Embedded Signup) — only the routing differs.
+function runMetaInbound(f, body) {
+  const incoming = metaApi.extractIncoming(body);
+  if (!incoming) return; // delivery/read status events — nothing to do
   const sendText = (msg, to = incoming.from) => metaApi.sendText(f.meta, to, msg);
   if (incoming.type === "audio") {
     (async () => {
@@ -2107,7 +2110,7 @@ app.post("/meta/webhook/:id", wrap(async (req, res) => {
         handleInbound(f, "meta", incoming,
           sendText,
           (spec) => metaApi.sendMedia(f.meta, incoming.from, spec),
-          (menu, to = incoming.from) => metaApi.sendText(f.meta, to, `\u2063MENU:${JSON.stringify(menu)}`));
+          (menu, to = incoming.from) => metaApi.sendText(f.meta, to, `⁣MENU:${JSON.stringify(menu)}`));
       } catch (error) {
         console.error("WhatsApp voice transcription failed:", error.message);
         await sendText(voiceTranscriptionErrorMessage(error));
@@ -2118,7 +2121,34 @@ app.post("/meta/webhook/:id", wrap(async (req, res) => {
   handleInbound(f, "meta", incoming,
     sendText,
     (spec) => metaApi.sendMedia(f.meta, incoming.from, spec),
-    (menu, to = incoming.from) => metaApi.sendText(f.meta, to, `\u2063MENU:${JSON.stringify(menu)}`));
+    (menu, to = incoming.from) => metaApi.sendText(f.meta, to, `⁣MENU:${JSON.stringify(menu)}`));
+}
+
+// Incoming messages: parse payload, run the same engine, reply via Graph API
+app.post("/meta/webhook/:id", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !f.active || f.provider !== "meta" || !f.meta) return res.sendStatus(200); // always 200 so Meta doesn't retry forever
+  res.sendStatus(200); // ack fast so the provider doesn't retry while we process
+  runMetaInbound(f, req.body);
+}));
+
+// Shared webhook for our own app — every Embedded Signup number reports here, routed
+// to its bot by the phone_number_id it arrived on. One verify token (ours), set
+// against the app in the Meta console, guards the subscription handshake.
+app.get("/meta/webhook", wrap(async (req, res) => {
+  const verify = String(process.env.META_WEBHOOK_VERIFY_TOKEN || "");
+  if (req.query["hub.mode"] === "subscribe" && verify && req.query["hub.verify_token"] === verify) {
+    return res.status(200).send(req.query["hub.challenge"]);
+  }
+  res.sendStatus(403);
+}));
+
+app.post("/meta/webhook", wrap(async (req, res) => {
+  res.sendStatus(200); // ack first, always, so Meta never retries a slow handler
+  const pnid = metaApi.extractPhoneNumberId(req.body);
+  if (!pnid) return;
+  const f = await store.getByMetaPhoneNumberId(pnid).catch(() => null);
+  if (f && f.active && f.provider === "meta" && f.meta) runMetaInbound(f, req.body);
 }));
 
 /* ------------------- Green API webhook ------------------- */

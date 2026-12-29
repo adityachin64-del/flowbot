@@ -137,6 +137,8 @@ export const api = {
   // Browser calling: a short-lived Plivo login, and the call row the provider's
   // callback will settle — the page watches that rather than guessing the outcome.
   createFlow: (body) => send("/api/flows", "POST", body).then(j),
+  whatsappEsConfig: () => get("/api/whatsapp/es/config").then(j),
+  whatsappEsConnect: (body) => send("/api/whatsapp/es/connect", "POST", body).then(j),
   callingCrmPairCode: () => send("/api/calling-crm/pair/code", "POST", {}).then(j),
   callingCrmVoiceToken: () => send("/api/calling-crm/voice/token", "POST", {}).then(j),
   callingCrmCall: (callId) => get(`/api/calling-crm/calls/${encodeURIComponent(callId)}`).then(j),
@@ -192,7 +194,6 @@ export const api = {
 
   listFlows: () => get("/api/flows").then(j),
   getFlow: (id) => get(`/api/flows/${id}`).then(j),
-  createFlow: (body) => send("/api/flows", "POST", body).then(j),
   updateFlow: (id, body) => send(`/api/flows/${id}`, "PUT", body).then(j),
   deleteFlow: (id) => fetch(`/api/flows/${id}`, { method: "DELETE", headers: headers() }).then(j),
   activate: (id, creds) => send(`/api/flows/${id}/activate`, "POST", creds).then(j),

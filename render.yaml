@@ -15,6 +15,18 @@ services:
         value: https://api.green-api.com
       - key: WHAPI_API_BASE
         value: https://gate.whapi.cloud
+      # WhatsApp Embedded Signup. Set these in the Render dashboard (sync:false keeps
+      # the secret out of the repo). Until all three are present, the Connect WhatsApp
+      # page shows its "not switched on yet" notice and the popup stays closed.
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_ES_CONFIG_ID
+        sync: false
+      # Verify token for the one shared webhook ( /meta/webhook ) our app registers.
+      - key: META_WEBHOOK_VERIFY_TOKEN
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: flowbot-db
