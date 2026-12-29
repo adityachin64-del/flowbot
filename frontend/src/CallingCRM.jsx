@@ -84,6 +84,35 @@ const whenever = (value) => {
   return Number.isNaN(date.getTime()) ? "—"
     : date.toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 };
+// A scheduled callback, read the way a telecaller reads it: not the exact stamp but
+// "overdue", "in 20m", "today 4:30pm", "Tue 11am". The tone (overdue/soon/later)
+// drives the colour so a full list can be scanned at a glance.
+const scheduleView = (value, now = Date.now()) => {
+  if (!value) return null;
+  const at = new Date(value).getTime();
+  if (Number.isNaN(at)) return null;
+  const diff = at - now;                       // ms until the callback; negative = overdue
+  const mins = Math.round(diff / 60000);
+  const d = new Date(at);
+  const t = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const sameDay = new Date(now).toDateString() === d.toDateString();
+  const tone = diff < 0 ? "overdue" : diff < 60 * 60000 ? "soon" : "later";
+  let text;
+  if (diff < 0) text = mins > -60 ? `${-mins}m overdue` : sameDay ? `Overdue · ${t}` : `Overdue · ${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  else if (mins < 60) text = `in ${Math.max(1, mins)}m`;
+  else if (sameDay) text = `Today ${t}`;
+  else text = `${d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })} ${t}`;
+  return { text, tone, iso: value };
+};
+const SCHEDULE_TONES = { overdue: ["#fdeeec", "#a63227"], soon: ["#fdf1e3", "#9a5a12"], later: ["#eaf1fd", "#1d4f9c"] };
+// A Date -> the value a <input type="datetime-local"> wants, in the viewer's own zone.
+const toLocalInput = (value) => {
+  const d = value ? new Date(value) : new Date(Date.now() + 60 * 60000);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 const outcomeLabel = (outcome) =>
   ({ answered: "Picked up", no_answer: "No answer", cancelled: "Discarded", pending: "Waiting for an outcome" })[outcome] || outcome;
 const resolverLabel = (by) =>
@@ -251,6 +280,7 @@ export default function CallingCRM() {
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [page, setPage] = React.useState(1);
   const [status, setStatus] = React.useState("");
+  const [view, setView] = React.useState("");          // "" | "due" — the callbacks-due working view
   const [query, setQuery] = React.useState("");
   const [search, setSearch] = React.useState("");
   const [loading, setLoading] = React.useState(true);
@@ -262,6 +292,9 @@ export default function CallingCRM() {
   const [addDraft, setAddDraft] = React.useState({ name: "", phone: "", company: "", city: "", email: "", notes: "" });
   const [expanded, setExpanded] = React.useState("");
   const [history, setHistory] = React.useState({});
+  const [noteDrafts, setNoteDrafts] = React.useState({});   // contactId -> unsaved notes text
+  const [scheduleFor, setScheduleFor] = React.useState(null); // contactId whose callback picker is open
+  const [scheduleDraft, setScheduleDraft] = React.useState("");
   // contactId -> the attempt waiting on an outcome
   const [live, setLive] = React.useState({});
   const [now, setNow] = React.useState(Date.now());
@@ -288,6 +321,7 @@ export default function CallingCRM() {
 
   const contacts = data?.contacts || [];
   const counts = data?.counts || {};
+  const dueCount = data?.dueCount || 0;
   const total = data?.total || 0;
   const pageSize = data?.pageSize || 100;
   const autoMinutes = settings?.autoNoAnswerMinutes ?? 3;
@@ -317,16 +351,16 @@ export default function CallingCRM() {
   });
 
   const load = React.useCallback(async (nextPage = page) => {
-    const result = await api.callingCrmContacts({ page: nextPage, status, q: search });
+    const result = await api.callingCrmContacts({ page: nextPage, status, q: search, view });
     setData(result);
     resume(result.contacts);
     return result;
-  }, [page, status, search]);
+  }, [page, status, search, view]);
 
   React.useEffect(() => {
     let active = true;
     setLoading(true);
-    Promise.all([api.callingCrmSettings(), api.callingCrmContacts({ page, status, q: search })])
+    Promise.all([api.callingCrmSettings(), api.callingCrmContacts({ page, status, q: search, view })])
       .then(([config, list]) => {
         if (!active) return;
         setSettings(config.settings);
@@ -353,7 +387,7 @@ export default function CallingCRM() {
       .catch((e) => { if (active) setError(e.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [page, status, search]);
+  }, [page, status, search, view]);
 
   // One ticker for every open call's timer — and for the pairing code's countdown,
   // so the agent can see it going stale rather than finding out when it fails.
@@ -614,6 +648,35 @@ export default function CallingCRM() {
     } catch (e) { setError(e.message); }
   };
 
+  const saveNotes = async (contact) => {
+    const next = noteDrafts[contact.id];
+    if (next === undefined || next === contact.notes) return;
+    setBusy("note:" + contact.id);
+    try {
+      await api.updateCallingCrmContact(contact.id, { notes: next });
+      setNoteDrafts((d) => { const copy = { ...d }; delete copy[contact.id]; return copy; });
+      flash("Notes saved.");
+      await load();
+    } catch (e) { setError(e.message); }
+    finally { setBusy(""); }
+  };
+
+  // Book (or move) a callback. The picker gives a local time; the server keeps UTC.
+  const saveSchedule = async (contact, localValue) => {
+    setBusy("sched:" + contact.id);
+    try {
+      await api.updateCallingCrmContact(contact.id, {
+        scheduledAt: localValue ? new Date(localValue).toISOString() : null,
+        // Booking a callback implies the lead is one — unless they are already closed.
+        ...(localValue && ["new", "no_answer"].includes(contact.status) ? { status: "callback" } : {}),
+      });
+      setScheduleFor(null);
+      flash(localValue ? "Callback scheduled." : "Callback cleared.");
+      await load();
+    } catch (e) { setError(e.message); }
+    finally { setBusy(""); }
+  };
+
   const remove = async (contact) => {
     setBusy(contact.id);
     try {
@@ -779,13 +842,41 @@ export default function CallingCRM() {
         <span aria-hidden>📞</span> Call
       </a>;
 
+  // The "Next call" cell: a coloured chip when a callback is set, a quiet "+ Schedule"
+  // when it is not, and an inline picker when the agent is editing it.
+  const scheduleCell = (contact) => {
+    if (scheduleFor === contact.id) {
+      const savingSched = busy === "sched:" + contact.id;
+      return <div className="fbc-sched-edit" onClick={(e) => e.stopPropagation()}>
+        <input type="datetime-local" value={scheduleDraft}
+          onChange={(e) => setScheduleDraft(e.target.value)} className="fbc-sched-input"/>
+        <div className="fbc-sched-btns">
+          <button className="fbc-mini-yes" disabled={savingSched || !scheduleDraft} onClick={() => saveSchedule(contact, scheduleDraft)}>Save</button>
+          {contact.scheduled_at && <button className="fbc-mini-no" disabled={savingSched} onClick={() => saveSchedule(contact, null)}>Clear</button>}
+          <button className="fbc-mini-x" disabled={savingSched} onClick={() => setScheduleFor(null)}>✕</button>
+        </div>
+      </div>;
+    }
+    const sv = scheduleView(contact.scheduled_at, now);
+    const open = () => { setScheduleDraft(toLocalInput(contact.scheduled_at)); setScheduleFor(contact.id); };
+    if (!sv) return <button className="fbc-sched-add" onClick={(e) => { e.stopPropagation(); open(); }}>+ Schedule</button>;
+    const [bg, fg] = SCHEDULE_TONES[sv.tone];
+    return <button className="fbc-sched-chip" style={{ background: bg, color: fg }}
+      title="Change callback" onClick={(e) => { e.stopPropagation(); open(); }}>
+      {sv.tone === "overdue" ? "⚠ " : "📅 "}{sv.text}
+    </button>;
+  };
+
   return <div className="fbw-page fbc">
     <div className="fbc-stats">
-      {[["Total numbers", Object.values(counts).reduce((sum, n) => sum + n, 0)],
-        ["Not called yet", counts.new || 0],
-        ["Picked up", counts.answered || 0],
-        ["No answer", counts.no_answer || 0]].map(([label, value]) =>
-        <div className="fbc-stat" key={label}><b>{value}</b><span>{label}</span></div>)}
+      <div className="fbc-stat"><b>{Object.values(counts).reduce((sum, n) => sum + n, 0)}</b><span>Total numbers</span></div>
+      <button className={"fbc-stat fbc-stat-btn" + (dueCount ? " due" : "") + (view === "due" ? " on" : "")}
+        onClick={() => { setPage(1); setView(view === "due" ? "" : "due"); }}
+        title={dueCount ? "Show callbacks that are due now" : "No callbacks due"}>
+        <b>{dueCount}</b><span>Callbacks due{view === "due" ? " · showing" : ""}</span>
+      </button>
+      <div className="fbc-stat"><b>{counts.answered || 0}</b><span>Picked up</span></div>
+      <div className="fbc-stat"><b>{counts.no_answer || 0}</b><span>No answer</span></div>
     </div>
 
     <div className="fbc-phone">
@@ -1186,6 +1277,8 @@ export default function CallingCRM() {
           {contact.follow_up_status === "sent" && <span className="fbc-follow fbc-follow-sent">WhatsApp sent</span>}
           {contact.follow_up_status === "failed" && <span className="fbc-follow fbc-follow-failed">WhatsApp failed</span>}
         </div>
+        <div className="fbc-card-sched">{scheduleCell(contact)}</div>
+        {(contact.notes || "").trim() && <div className="fbc-card-note">📝 {contact.notes}</div>}
         <div className="fbc-card-actions">
           {live[contact.id] ? liveFor(contact) : callButton(contact)}
           <button className="fbc-trash" disabled={busy === contact.id} title="Remove from list" onClick={() => remove(contact)}>🗑</button>
@@ -1194,26 +1287,33 @@ export default function CallingCRM() {
     </div> : <div className="fbc-table-wrap">
       <table className="fbc-table">
         <thead><tr>
-          <th>Name</th><th>Number</th><th>Company</th><th>City</th>
-          <th>Status</th><th style={{ textAlign: "right" }}>Tries</th><th>Last called</th><th>Call</th><th/>
+          <th>Contact</th><th>Company · City</th><th>Status</th><th>Next call</th>
+          <th>Activity</th><th>Notes</th><th>Call</th><th/>
         </tr></thead>
         <tbody>
-          {loading && <tr><td colSpan={9} style={{ padding: 26, textAlign: "center", color: "#89958d" }}>Loading your calling list…</td></tr>}
-          {!loading && !contacts.length && <tr><td colSpan={9} style={{ padding: 0 }}>
+          {loading && <tr><td colSpan={8} style={{ padding: 26, textAlign: "center", color: "#89958d" }}>Loading your calling list…</td></tr>}
+          {!loading && !contacts.length && <tr><td colSpan={8} style={{ padding: 0 }}>
             <div className="fbw-empty" style={{ padding: 34 }}>
-              {search || status
-                ? "No numbers match this filter."
-                : "No numbers yet. Import an Excel sheet with a Phone column, or add one number by hand."}
+              {view === "due" ? "No callbacks are due right now."
+                : search || status
+                  ? "No numbers match this filter."
+                  : "No numbers yet. Import an Excel sheet with a Phone column, or add one number by hand."}
             </div>
           </td></tr>}
-          {contacts.map((contact) => <React.Fragment key={contact.id}>
+          {contacts.map((contact) => {
+            const note = (contact.notes || "").trim();
+            return <React.Fragment key={contact.id}>
             <tr className={live[contact.id] ? "fbc-row fbc-row-live" : "fbc-row"}>
-              <td><button className="fbc-link" onClick={() => openHistory(contact.id)} title="Show call history">
-                {contact.name || <span style={{ color: "#9aa59d" }}>No name</span>}
-              </button></td>
-              <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{prettyPhone(contact.phone)}</td>
-              <td>{contact.company || "—"}</td>
-              <td>{contact.city || "—"}</td>
+              <td>
+                <button className="fbc-link" onClick={() => openHistory(contact.id)} title="Open details & history">
+                  {contact.name || <span style={{ color: "#9aa59d" }}>No name</span>}
+                </button>
+                <div className="fbc-sub" style={{ fontVariantNumeric: "tabular-nums" }}>{prettyPhone(contact.phone)}</div>
+              </td>
+              <td>
+                <div>{contact.company || "—"}</div>
+                {contact.city && <div className="fbc-sub">{contact.city}</div>}
+              </td>
               <td>
                 <select className="fbc-status-select" value={contact.status}
                   onChange={(e) => setContactStatus(contact, e.target.value)} aria-label="Change status"
@@ -1223,14 +1323,23 @@ export default function CallingCRM() {
                     <option key={key} value={key}>{STATUS_LABELS[key] || key}</option>)}
                 </select>
               </td>
-              <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{contact.attempts || 0}</td>
-              <td style={{ whiteSpace: "nowrap", color: "#78867d" }}>{whenever(contact.last_called_at)}</td>
+              <td>{scheduleCell(contact)}</td>
+              <td className="fbc-sub" style={{ whiteSpace: "nowrap" }}>
+                {contact.attempts ? `${contact.attempts} ${contact.attempts === 1 ? "try" : "tries"}` : "Not called"}
+                {contact.last_called_at && <div>last {whenever(contact.last_called_at)}</div>}
+              </td>
+              <td>
+                <button className="fbc-note-cell" onClick={() => openHistory(contact.id)}
+                  title={note || "Add a note"}>
+                  {note ? <span className="fbc-note-text">{note}</span> : <span className="fbc-note-add">+ note</span>}
+                </button>
+              </td>
               <td>{live[contact.id] ? liveFor(contact) : callButton(contact)}</td>
               <td>
                 <button className="fbc-trash" disabled={busy === contact.id} title="Remove from list" onClick={() => remove(contact)}>🗑</button>
               </td>
             </tr>
-            {expanded === contact.id && <tr className="fbc-detail"><td colSpan={9}>
+            {expanded === contact.id && <tr className="fbc-detail"><td colSpan={8}>
               <div className="fbc-detail-grid">
                 <div>
                   <b>Call history</b>
@@ -1249,13 +1358,21 @@ export default function CallingCRM() {
                 </div>
                 <div>
                   <b>Notes</b>
-                  <p>{contact.notes || "—"}</p>
-                  <b style={{ marginTop: 12, display: "block" }}>Email</b>
-                  <p>{contact.email || "—"}</p>
+                  <textarea className="fbc-note-edit" rows={4}
+                    value={noteDrafts[contact.id] ?? contact.notes ?? ""}
+                    placeholder="What was said, what they wanted, what to do next…"
+                    onChange={(e) => setNoteDrafts((d) => ({ ...d, [contact.id]: e.target.value }))}/>
+                  <div className="fbc-note-actions">
+                    <button className="fbw-primary" disabled={busy === "note:" + contact.id || (noteDrafts[contact.id] ?? contact.notes) === contact.notes}
+                      onClick={() => saveNotes(contact)}>
+                      {busy === "note:" + contact.id ? "Saving…" : "Save notes"}
+                    </button>
+                    <span className="fbc-detail-email">{contact.email || "No email on file"}</span>
+                  </div>
                 </div>
               </div>
             </td></tr>}
-          </React.Fragment>)}
+          </React.Fragment>; })}
         </tbody>
       </table>
     </div>}
@@ -1277,6 +1394,30 @@ const PAGE_CSS = `
 .fbc .fbc-stat{background:#fff;border:1px solid #e5ebe6;border-radius:12px;padding:14px 16px}
 .fbc .fbc-stat b{display:block;font-size:23px;font-weight:850;color:#17301f;line-height:1.1}
 .fbc .fbc-stat span{display:block;font-size:10px;color:#87938a;margin-top:5px}
+.fbc .fbc-stat-btn{font:inherit;text-align:left;cursor:pointer}
+.fbc .fbc-stat-btn.due{border-color:#f0c9a3;background:#fff8f0}
+.fbc .fbc-stat-btn.due b{color:#9a5a12}
+.fbc .fbc-stat-btn.on{border-color:#9a5a12;box-shadow:0 0 0 1px #9a5a1255}
+.fbc .fbc-sub{font-size:10px;color:#8b968e;margin-top:3px}
+.fbc .fbc-sched-add{border:1px dashed #cfe0d4;background:none;border-radius:8px;padding:5px 9px;font:inherit;font-size:10.5px;color:#6a8575;cursor:pointer;white-space:nowrap}
+.fbc .fbc-sched-add:hover{border-color:#0b7650;color:#0b7650}
+.fbc .fbc-sched-chip{border:0;border-radius:20px;padding:5px 10px;font:inherit;font-size:10.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+.fbc .fbc-sched-edit{display:flex;flex-direction:column;gap:6px;min-width:168px}
+.fbc .fbc-sched-input{border:1px solid #cfe0d4;border-radius:8px;padding:5px 7px;font:inherit;font-size:11px;color:#24382b}
+.fbc .fbc-sched-btns{display:flex;gap:5px}
+.fbc .fbc-sched-btns button{border:0;border-radius:7px;font:inherit;font-size:10.5px;font-weight:800;padding:5px 9px;cursor:pointer}
+.fbc .fbc-mini-yes{background:#dff3e6;color:#13693d}
+.fbc .fbc-mini-no{background:#fde9d6;color:#99530c}
+.fbc .fbc-mini-x{background:#f1f3f1;color:#6b776f}
+.fbc .fbc-note-cell{display:block;max-width:190px;border:0;background:none;padding:4px 6px;border-radius:7px;font:inherit;text-align:left;cursor:pointer}
+.fbc .fbc-note-cell:hover{background:#f3f7f4}
+.fbc .fbc-note-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:10.5px;color:#5e6f64;line-height:1.5}
+.fbc .fbc-note-add{font-size:10.5px;color:#9aa59d}
+.fbc .fbc-note-edit{width:100%;box-sizing:border-box;border:1px solid #dce5df;border-radius:9px;padding:9px 11px;font:12px/1.6 inherit;color:#24382b;resize:vertical}
+.fbc .fbc-note-actions{display:flex;align-items:center;gap:12px;margin-top:9px}
+.fbc .fbc-detail-email{font-size:10.5px;color:#8b968e}
+.fbc .fbc-card-sched{margin-top:9px}
+.fbc .fbc-card-note{margin-top:9px;padding:9px 11px;background:#f7faf8;border-radius:9px;font-size:11px;color:#5e6f64;line-height:1.55}
 .fbc .fbc-start{display:flex;align-items:center;gap:14px;width:100%;margin-bottom:14px;padding:16px 18px;border:0;border-radius:14px;cursor:pointer;text-align:left;color:#fff;background:linear-gradient(135deg,#0b7650,#17a06b);box-shadow:0 8px 22px rgba(11,118,80,.22);font:inherit}
 .fbc .fbc-start:hover{background:linear-gradient(135deg,#09663f,#139a63)}
 .fbc .fbc-start-icon{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border-radius:12px;background:rgba(255,255,255,.18);font-size:19px}

@@ -127,8 +127,8 @@ export const api = {
 
   callingCrmSettings: () => get("/api/calling-crm/settings").then(j),
   saveCallingCrmSettings: (body) => send("/api/calling-crm/settings", "PUT", body).then(j),
-  callingCrmContacts: ({ page = 1, status = "", q = "" } = {}) =>
-    get(`/api/calling-crm/contacts?page=${Math.max(1, Number(page) || 1)}&status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}`).then(j),
+  callingCrmContacts: ({ page = 1, status = "", q = "", view = "" } = {}) =>
+    get(`/api/calling-crm/contacts?page=${Math.max(1, Number(page) || 1)}&status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}&view=${encodeURIComponent(view)}`).then(j),
   addCallingCrmContact: (body) => send("/api/calling-crm/contacts", "POST", body).then(j),
   updateCallingCrmContact: (id, body) => send(`/api/calling-crm/contacts/${encodeURIComponent(id)}`, "PATCH", body).then(j),
   deleteCallingCrmContact: (id) => send(`/api/calling-crm/contacts/${encodeURIComponent(id)}`, "DELETE", {}).then(j),

@@ -30,6 +30,8 @@ const DEFAULT_TEMPLATE =
 // A contact's lifecycle. 'new' has never been dialled; the rest are outcomes the
 // owner can also set by hand from the table.
 const CONTACT_STATUSES = ["new", "answered", "no_answer", "callback", "not_interested", "wrong_number", "won"];
+// A finished lead: a scheduled callback on one of these is not "due", it is history.
+const CLOSED_STATUSES = ["won", "not_interested", "wrong_number"];
 const CALL_OUTCOMES = ["answered", "no_answer", "cancelled"];
 // How the call is placed. "browser" hands the number to the machine's own dialler
 // with a tel: link — free, and on a phone that is a real cellular call. "plivo"
@@ -236,6 +238,12 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
       -- 'message' sends the one sentence below; 'flow' hands the lead to the bot's
       -- own flow at its Missed Call block, where anything can follow.
       ALTER TABLE calling_crm_settings ADD COLUMN IF NOT EXISTS follow_up_mode TEXT NOT NULL DEFAULT 'message';
+
+      -- When to ring this person back. A telecaller's whole day is "who do I call
+      -- next, and when" — so the callback time is a column, not a line in the notes.
+      ALTER TABLE calling_crm_contacts ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ;
+      CREATE INDEX IF NOT EXISTS calling_crm_contacts_scheduled_idx
+        ON calling_crm_contacts(user_id, scheduled_at) WHERE scheduled_at IS NOT NULL;
 
       -- Pairing a phone to a workspace.
       --
@@ -763,9 +771,13 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
     const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
     const status = CONTACT_STATUSES.includes(String(req.query.status)) ? String(req.query.status) : "";
     const search = norm(req.query.q, 80);
+    // "due" is the telecaller's working view: everyone whose callback time has come
+    // and who is still worth ringing, soonest first.
+    const dueView = String(req.query.view) === "due";
     const filters = ["user_id = $1"];
     const params = [req.user.id];
     if (status) { params.push(status); filters.push(`status = $${params.length}`); }
+    if (dueView) filters.push(`scheduled_at IS NOT NULL AND scheduled_at <= now() AND status <> ALL('{${CLOSED_STATUSES.join(",")}}'::text[])`);
     if (search) {
       params.push(`%${search.toLowerCase()}%`);
       filters.push(`(lower(name) LIKE $${params.length} OR lower(company) LIKE $${params.length}
@@ -773,7 +785,7 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
     }
     const where = filters.join(" AND ");
 
-    const [list, total, counts] = await Promise.all([
+    const [list, total, counts, due] = await Promise.all([
       store.pool.query(
         `SELECT c.*,
                 p.id AS pending_call_id, p.dialed_at AS pending_dialed_at,
@@ -792,13 +804,20 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
               ORDER BY resolved_at DESC LIMIT 1
            ) f ON true
           WHERE ${where}
-          ORDER BY c.created_at DESC, c.id
+          ORDER BY ${dueView ? "c.scheduled_at ASC" : "c.scheduled_at ASC NULLS LAST, c.created_at DESC"}, c.id
           LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
         params
       ),
       store.pool.query(`SELECT count(*)::int AS n FROM calling_crm_contacts WHERE ${where}`, params),
       store.pool.query(
         `SELECT status, count(*)::int AS n FROM calling_crm_contacts WHERE user_id=$1 GROUP BY status`,
+        [req.user.id]
+      ),
+      // How many callbacks are due right now — the badge the working view carries.
+      store.pool.query(
+        `SELECT count(*)::int AS n FROM calling_crm_contacts
+          WHERE user_id=$1 AND scheduled_at IS NOT NULL AND scheduled_at <= now()
+            AND status <> ALL('{${CLOSED_STATUSES.join(",")}}'::text[])`,
         [req.user.id]
       ),
     ]);
@@ -809,6 +828,7 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
       page,
       pageSize: PAGE_SIZE,
       counts: Object.fromEntries(counts.rows.map((row) => [row.status, row.n])),
+      dueCount: due.rows[0]?.n || 0,
       statuses: CONTACT_STATUSES,
     });
   }));
@@ -842,10 +862,21 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
       phone = normalizePhone(body.phone, settings.defaultCountryCode);
       if (!phone) return res.status(400).json({ error: "Enter a valid phone number." });
     }
+    // Absent leaves the callback alone; null or "" clears it; a value sets it.
+    let scheduledAt = contact.scheduled_at;
+    if (body.scheduledAt !== undefined) {
+      if (!body.scheduledAt) scheduledAt = null;
+      else {
+        const when = new Date(body.scheduledAt);
+        if (Number.isNaN(when.getTime())) return res.status(400).json({ error: "That date and time could not be read." });
+        scheduledAt = when.toISOString();
+      }
+    }
     try {
       const { rows } = await store.pool.query(
         `UPDATE calling_crm_contacts
-            SET name=$3, phone=$4, company=$5, email=$6, city=$7, notes=$8, status=$9, updated_at=now()
+            SET name=$3, phone=$4, company=$5, email=$6, city=$7, notes=$8, status=$9,
+                scheduled_at=$10, updated_at=now()
           WHERE id=$1 AND user_id=$2 RETURNING *`,
         [contact.id, req.user.id,
          body.name !== undefined ? norm(body.name, 120) : contact.name,
@@ -853,8 +884,8 @@ module.exports = function createCallingCrm(store, auth, { sendToCustomer, runMis
          body.company !== undefined ? norm(body.company, 160) : contact.company,
          body.email !== undefined ? norm(body.email, 160) : contact.email,
          body.city !== undefined ? norm(body.city, 80) : contact.city,
-         body.notes !== undefined ? norm(body.notes, 600) : contact.notes,
-         status]
+         body.notes !== undefined ? norm(body.notes, 2000) : contact.notes,
+         status, scheduledAt]
       );
       res.json({ contact: rows[0] });
     } catch (error) {
