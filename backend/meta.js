@@ -264,5 +264,42 @@ async function sendMedia(creds, to, spec) {
   return res.json();
 }
 
+// ---- WhatsApp Business Management API: message templates ----
+// These call the WABA-level Graph endpoints (not the phone-number one), so they
+// exercise the whatsapp_business_management permission. Needs creds.wabaId, which
+// Embedded Signup saves; a manually pasted connection may not have it.
+async function listTemplates(creds) {
+  if (!creds || !creds.wabaId) {
+    throw new Error("No WhatsApp Business Account id on this connection — reconnect the number (Embedded Signup) to manage templates.");
+  }
+  const url = `${GRAPH_API_BASE}/${creds.wabaId}/message_templates?fields=name,status,category,language&limit=100`;
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${creds.accessToken}` } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Graph API ${res.status}: ${String(body?.error?.message || "").slice(0, 200)}`);
+  return Array.isArray(body.data) ? body.data : [];
+}
+
+async function createTemplate(creds, { name, category, language, body }) {
+  if (!creds || !creds.wabaId) {
+    throw new Error("No WhatsApp Business Account id on this connection — reconnect the number (Embedded Signup) to create templates.");
+  }
+  const safeName = String(name || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "_").replace(/^_+|_+$/g, "").slice(0, 512);
+  if (!safeName || !String(body || "").trim()) throw new Error("A template name and body are required.");
+  const payload = {
+    name: safeName,
+    category: String(category || "UTILITY").toUpperCase(),
+    language: String(language || "en"),
+    components: [{ type: "BODY", text: String(body).slice(0, 1024) }],
+  };
+  const res = await fetch(`${GRAPH_API_BASE}/${creds.wabaId}/message_templates`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${creds.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const resp = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Graph API ${res.status}: ${String(resp?.error?.message || "").slice(0, 200)}`);
+  return resp;
+}
+
 module.exports = {
-  downloadMedia, extractIncoming, extractPhoneNumberId, transcribeAudio, transcribeBuffer, sendText, sendTemplate, sendMedia, parseReplyButtons, readableMenuFallback, GRAPH_API_BASE };
+  downloadMedia, extractIncoming, extractPhoneNumberId, transcribeAudio, transcribeBuffer, sendText, sendTemplate, sendMedia, parseReplyButtons, readableMenuFallback, listTemplates, createTemplate, GRAPH_API_BASE };

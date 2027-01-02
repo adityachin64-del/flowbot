@@ -4,6 +4,7 @@ import "./admin.css";
 
 const NAV = [
   ["overview", "◫", "Overview"],
+  ["live", "◉", "Live chats"],
   ["users", "♙", "Users"],
   ["deletions", "↶", "Deletion queue"],
   ["bots", "▦", "Bots"],
@@ -96,6 +97,7 @@ export default function AdminApp() {
     try {
       let result;
       if (target === "overview") result = await request("/overview");
+      else if (target === "live") result = {}; // LiveChatsView fetches + auto-refreshes on its own
       else if (target === "users") result = await request("/users?q=" + encodeURIComponent(q) + "&limit=25&offset=" + pageOffset);
       else if (target === "deletions") result = await request("/deletion-queue?q=" + encodeURIComponent(q) + "&limit=25&offset=" + pageOffset);
       else if (target === "bots") result = await request("/bots?q=" + encodeURIComponent(q));
@@ -257,6 +259,7 @@ export default function AdminApp() {
         {loading && <div className="adm-loading-inline"><span className="adm-spinner"/>Refreshing data…</div>}
 
         {section === "overview" && <Overview data={data.overview || {}} onNavigate={setSection}/>}
+        {section === "live" && <LiveChatsView/>}
         {section === "users" && <UsersView data={data.users || {}} search={search} setSearch={(v) => { setSearch(v); setOffset(0); }} onSearch={() => load("users", search, 0)} onOpen={openUser} onPage={(v) => { setOffset(v); load("users", search, v); }}/>} 
         {section === "deletions" && <DeletionQueueView data={data.deletions || {}} search={search} setSearch={(v) => { setSearch(v); setOffset(0); }} onSearch={() => load("deletions", search, 0)} onCancel={cancelDeletion} onPage={(v) => { setOffset(v); load("deletions", search, v); }}/>}
         {section === "bots" && <BotsView data={data.bots || {}} search={search} setSearch={setSearch} onSearch={() => load("bots", search, 0)}/>}
@@ -316,6 +319,81 @@ function Overview({ data, onNavigate }) {
   return <><SectionHead title="Platform overview" subtitle="A live snapshot of your FlowBot business and product activity." action={<span className="adm-live-dot">● LIVE DATABASE</span>}/><div className="adm-metrics-grid">{metrics.map((m) => <Metric key={m[0]} label={m[0]} value={m[1]} note={m[2]} icon={m[3]}/>)}</div>
     <div className="adm-overview-grid"><div className="adm-card"><div className="adm-card-head"><div><h3>Quick actions</h3><p>Jump into the most-used admin controls.</p></div></div><div className="adm-quick-actions"><button onClick={() => onNavigate("users")}><b>♙</b><span><strong>Manage users</strong><small>View, suspend or assign plans</small></span><i>→</i></button><button onClick={() => onNavigate("plans")}><b>◇</b><span><strong>Configure plans</strong><small>Edit plan prices and limits</small></span><i>→</i></button><button onClick={() => onNavigate("usage")}><b>⌁</b><span><strong>Inspect usage</strong><small>AI and automation activity</small></span><i>→</i></button><button onClick={() => onNavigate("integrations")}><b>⌘</b><span><strong>Integration status</strong><small>Sarvam, Sidekick, MCP and providers</small></span><i>→</i></button></div></div>
       <div className="adm-card adm-note-card"><div className="adm-card-head"><div><h3>Revenue definitions</h3><p>Keep platform revenue separate from provider charges.</p></div></div><div className="adm-note"><b>Estimated MRR</b><p>Calculated from active manually assigned plans. It is not collected subscription revenue until billing checkout and renewals are connected.</p></div><div className="adm-note"><b>Gateway payment volume</b><p>Sum of successful non-test customer payments recorded by bot payment blocks, converted from minor units. It is not FlowBot subscription revenue.</p></div></div></div>
+  </>;
+}
+
+function LiveChatsView() {
+  const [d, setD] = useState({ stats: {}, messages: [], errors: [], errorsByBot: [] });
+  const [q, setQ] = useState("");
+  const [errorsOnly, setErrorsOnly] = useState(false);
+  const [auto, setAuto] = useState(true);
+  const [err, setErr] = useState("");
+  const [loadedOnce, setLoadedOnce] = useState(false);
+
+  const fetchNow = useCallback(async () => {
+    try {
+      const r = await request("/live-chats?view=" + (errorsOnly ? "errors" : "all") + "&q=" + encodeURIComponent(q));
+      setD(r); setErr("");
+    } catch (e) { setErr(e.message); }
+    finally { setLoadedOnce(true); }
+  }, [q, errorsOnly]);
+
+  useEffect(() => { fetchNow(); }, [fetchNow]);
+  useEffect(() => {
+    if (!auto) return;
+    const timer = setInterval(fetchNow, 5000);
+    return () => clearInterval(timer);
+  }, [auto, fetchNow]);
+
+  const dirPill = (dir) => {
+    const tone = dir === "out" ? "green" : dir === "delivery_failed" ? "red" : "neutral";
+    const label = dir === "delivery_failed" ? "FAILED" : (dir || "").toUpperCase();
+    return <Pill tone={tone}>{label}</Pill>;
+  };
+  // session_key is "<botId>|<customer>" — show just the customer side.
+  const customerOf = (s) => String(s || "").split("|").slice(1).join("|") || String(s || "");
+
+  const feedCols = [
+    { key: "ts", label: "Time", render: (r) => date(r.ts) },
+    { key: "bot_name", label: "Bot", render: (r) => <span className="adm-strong-cell">{r.bot_name}<small>{r.channel || "—"}</small></span> },
+    { key: "customer", label: "Customer", render: (r) => customerOf(r.session_key) },
+    { key: "direction", label: "Dir", render: (r) => dirPill(r.direction) },
+    { key: "body", label: "Message", render: (r) => <span className="adm-msg-body">{r.body || "—"}</span> },
+  ];
+  const errCols = [
+    { key: "ts", label: "Time", render: (r) => date(r.ts) },
+    { key: "bot_name", label: "Bot", render: (r) => <span className="adm-strong-cell">{r.bot_name}<small>{r.bot_id}</small></span> },
+    { key: "customer", label: "Customer", render: (r) => customerOf(r.session_key) },
+    { key: "body", label: "Error", render: (r) => <code className="adm-err-text">{r.body}</code> },
+  ];
+  const s = d.stats || {};
+  return <>
+    <SectionHead title="Live chats & errors" subtitle="Real-time message activity across every bot, with delivery-failure analysis."
+      action={<span className="adm-live-dot">{auto ? "● LIVE" : "❚❚ PAUSED"}</span>}/>
+    <div className="adm-metrics-grid adm-metrics-4">
+      <Metric label="Active chats" value={number(s.active_sessions_15m)} note="Distinct, last 15 min" icon="◌"/>
+      <Metric label="Messages" value={number(s.messages_1h)} note={number(s.messages_15m) + " in last 15 min"} icon="✉"/>
+      <Metric label="Failed sends" value={number(s.failed_1h)} note="Last 1 hour" icon="⚠"/>
+      <Metric label="Failed (24h)" value={number(s.failed_24h)} note="Delivery failures" icon="⚠"/>
+    </div>
+    {err && <div className="adm-info-banner adm-banner-error">{err}</div>}
+    <div className="adm-card">
+      <div className="adm-card-head">
+        <div><h3>Live feed</h3><p>{auto ? "Auto-refreshing every 5s. Newest first." : "Auto-refresh paused. Newest first."}</p></div>
+        <div className="adm-top-actions">
+          <form className="adm-search" onSubmit={(e) => { e.preventDefault(); fetchNow(); }}><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by bot, number or id"/><button>Filter</button></form>
+          <label className="adm-check"><input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)}/> Errors only</label>
+          <button className="adm-icon-btn" onClick={() => setAuto((a) => !a)} title={auto ? "Pause auto-refresh" : "Resume auto-refresh"}>{auto ? "❚❚" : "▶"}</button>
+          <button className="adm-icon-btn" onClick={fetchNow} title="Refresh now">↻</button>
+        </div>
+      </div>
+      <Table columns={feedCols} rows={d.messages || []} rowKey="id" empty={loadedOnce ? "No messages in range." : "Loading…"}/>
+    </div>
+    <div className="adm-card adm-gap-top">
+      <div className="adm-card-head"><div><h3>Delivery failures</h3><p>Recent failed sends and the bots they hit (last 7 days). The error text is exactly what the provider returned.</p></div></div>
+      {(d.errorsByBot || []).length > 0 && <div className="adm-error-chips">{d.errorsByBot.map((b) => <span key={b.bot_id} className="adm-pill red">{b.bot_name}: {number(b.failures)}</span>)}</div>}
+      <Table columns={errCols} rows={d.errors || []} rowKey="id" empty="No delivery failures recorded. 🎉"/>
+    </div>
   </>;
 }
 

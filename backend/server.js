@@ -27,6 +27,7 @@ const { generateFlow } = require("./assistant");
 const { generateStandalone, generateProject } = require("./codegen");
 const { buildZip } = require("./zip");
 const metaApi = require("./meta");
+const instagramApi = require("./instagram");
 const { buildSpeechVocabulary } = require("./voice-context");
 const { interpretVoiceIntent } = require("./voice-intent");
 const greenApi = require("./green");
@@ -441,6 +442,12 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   }
   const live = channel !== "simulator";
   if (live) session.channel = channel;
+  // Log the inbound message the instant it arrives so the live inbox shows it right
+  // away, instead of only after the (sometimes slow) AI turn finishes. The reply is
+  // logged separately once ready, below. payOutcome carries no inbound message.
+  if (live && !opts.payOutcome) {
+    store.logChatMessages(flow.id, key, channel, [["in", text]]).catch(() => {});
+  }
   // opts.payOutcome: a gateway webhook resumes a customer who is waiting on a Payment Gateway block.
   // Only honoured when the session really is waiting on that exact payment.
   if (opts.payOutcome) {
@@ -449,8 +456,7 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
   }
   if (live && session.agentMode) {
     await store.saveChatSession(key, flow.id, session);
-    if (!opts.payOutcome) store.logChatMessages(flow.id, key, channel, [["in", text]]).catch(() => {});
-    return [];
+    return []; // inbound already logged above; a human is replying, bot stays silent
   }
   const trace = live ? [] : null;
   const hooks = payments.hooksFor(store, flow, { channel, from, simulated: channel === "simulator" });
@@ -839,7 +845,8 @@ async function runBot(flow, channel, from, text, profileName, opts = {}) {
     // a payment-resume has no inbound message; on the website widget the bot's reply is delivered through
     // the widget's poll, which reads "agent" rows
     const outDir = opts.payOutcome && channel === "widget" ? "agent" : "out";
-    store.logChatMessages(flow.id, key, channel, [...(opts.payOutcome ? [] : [["in", text]]), ...stripControl(replies).map((r) => [outDir, r])]).catch(() => {});
+    // Inbound was already logged when it arrived (above); here we persist only the replies.
+    store.logChatMessages(flow.id, key, channel, stripControl(replies).map((r) => [outDir, r])).catch(() => {});
   }
   return replies;
 }
@@ -1644,6 +1651,26 @@ app.post("/api/flows/:id/activate", wrap(async (req, res) => {
     return res.json({ ok: true, provider: "meta", webhook: `/meta/webhook/${f.id}`, verifyToken });
   }
 
+  if (b.provider === "instagram") {
+    // Instagram DMs via the Instagram Graph API, on the same Meta app as WhatsApp.
+    // Needs the IG business-account id and a token with instagram_manage_messages.
+    // Inbound shares the app's one webhook (/meta/webhook), routed by IG id.
+    if (!b.accessToken || !b.igId)
+      return res.status(400).json({ error: "accessToken and igId are required" });
+    await store.upsert({
+      id: f.id,
+      provider: "instagram",
+      instagram: {
+        accessToken: String(b.accessToken).trim(),
+        igId: String(b.igId).trim(),
+        username: b.username ? String(b.username).trim() : "",
+      },
+      voiceInputEnabled: b.voiceInputEnabled === true,
+      active: true,
+    });
+    return res.json({ ok: true, provider: "instagram", webhook: `/meta/webhook` });
+  }
+
   if (b.provider === "green") {
     // Green API — hosted unofficial API, QR device pairing, REST send + webhook receive
     if (!b.idInstance || !b.apiTokenInstance)
@@ -1724,6 +1751,32 @@ app.post("/api/flows/:id/deactivate", wrap(async (req, res) => {
   if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
   await store.upsert({ id: f.id, active: false });
   res.json({ ok: true });
+}));
+
+// Owner-facing live errors for one bot: the newest send failures (e.g. 131037 display
+// name, 190 token expired) so the Activate panel can show what is actually going wrong.
+app.get("/api/flows/:id/errors", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  res.json({ errors: await store.recentDeliveryErrors(f.id, 20) });
+}));
+
+// WhatsApp message templates — list + create via the Business Management API. These
+// exercise the whatsapp_business_management permission on the connected WABA.
+app.get("/api/flows/:id/whatsapp/templates", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  if (f.provider !== "meta" || !f.meta) return res.status(400).json({ error: "Connect this bot to WhatsApp Cloud API first." });
+  res.json({ templates: await metaApi.listTemplates(f.meta) });
+}));
+
+app.post("/api/flows/:id/whatsapp/templates", wrap(async (req, res) => {
+  const f = await store.get(req.params.id);
+  if (!f || !owns(f, req)) return res.status(404).json({ error: "not found" });
+  if (f.provider !== "meta" || !f.meta) return res.status(400).json({ error: "Connect this bot to WhatsApp Cloud API first." });
+  const { name, category, language, body } = req.body || {};
+  if (!name || !body) return res.status(400).json({ error: "A template name and body are required." });
+  res.json(await metaApi.createTemplate(f.meta, { name, category, language, body }));
 }));
 
 /* ------------------- AI Builder assistant (BYOK — user's own key) ------------------- */
@@ -2125,6 +2178,18 @@ function runMetaInbound(f, body) {
 }
 
 // Incoming messages: parse payload, run the same engine, reply via Graph API
+// Run one Instagram DM against a flow. The shared /meta/webhook routes it here by the
+// IG account id it arrived on (store.getByInstagramId). Instagram shares the Meta app,
+// so no separate webhook or verify token is needed.
+function runInstagramInbound(f, body) {
+  const incoming = instagramApi.extractIncoming(body);
+  if (!incoming) return; // echoes, reactions, reads — nothing to reply to
+  const sendText = (msg, to = incoming.from) => instagramApi.sendText(f.instagram, to, msg);
+  // Instagram has no native buttons/media here yet: deliverReplies degrades a menu to
+  // numbered text and media to a link via sendText, so null is safe for both.
+  handleInbound(f, "instagram", incoming, sendText, null, null);
+}
+
 app.post("/meta/webhook/:id", wrap(async (req, res) => {
   const f = await store.get(req.params.id);
   if (!f || !f.active || f.provider !== "meta" || !f.meta) return res.sendStatus(200); // always 200 so Meta doesn't retry forever
@@ -2145,6 +2210,14 @@ app.get("/meta/webhook", wrap(async (req, res) => {
 
 app.post("/meta/webhook", wrap(async (req, res) => {
   res.sendStatus(200); // ack first, always, so Meta never retries a slow handler
+  // Instagram DMs land on this same app webhook; the object type tells them apart.
+  if (req.body && req.body.object === "instagram") {
+    const igId = instagramApi.extractInstagramId(req.body);
+    if (!igId) return;
+    const f = await store.getByInstagramId(igId).catch(() => null);
+    if (f && f.active && f.provider === "instagram" && f.instagram) runInstagramInbound(f, req.body);
+    return;
+  }
   const pnid = metaApi.extractPhoneNumberId(req.body);
   if (!pnid) return;
   const f = await store.getByMetaPhoneNumberId(pnid).catch(() => null);

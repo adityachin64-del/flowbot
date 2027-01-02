@@ -7,6 +7,7 @@ import MiniStoreEditors from "./MiniStoreEditors.jsx";
 import ShopifyIntegration from "./ShopifyIntegration.jsx";
 import GoogleSheetsIntegration from "./GoogleSheetsIntegration.jsx";
 import AIEmployeeGoogleSheetsConnect from "./AIEmployeeGoogleSheetsConnect.jsx";
+import EmbeddedSignup from "./EmbeddedSignup.jsx";
 import WorkspaceShell from "./WorkspaceShell.jsx";
 import { BOT_LANGUAGES, languageName } from "./bot-languages.js";
 import { t, setUiLanguage, useUiLanguage, uiLanguage } from "./i18n.js";
@@ -28,6 +29,190 @@ import Tour from "./components/Tour.jsx";
 import { HeadersEditor, exportDataCsv, DataTable } from "./components/DataTable.jsx";
 import { Field, GenericConfig } from "./components/NodeConfig.jsx";
 import { Toggle, Trunc, ArrayEditor } from "./components/SmallControls.jsx";
+
+// ---- Display name compliance checks (client-side pre-screen for Meta error 131037) ----
+// Meta must approve a number's WhatsApp display name before it can send. These mirror the
+// common rejection reasons so a user can fix a name here before submitting it in Manager.
+function checkDisplayName(raw) {
+  const name = String(raw || "").trim();
+  const checks = [];
+  checks.push({ ok: name.length >= 3, label: "At least 3 characters" });
+  checks.push({ ok: /\p{L}/u.test(name), label: "Has letters (not only numbers or symbols)" });
+  checks.push({ ok: !/\p{Extended_Pictographic}/u.test(name), label: "No emojis" });
+  checks.push({ ok: !(/[™®©]/.test(name) || /https?:|www\.|\.(com|in|net|org|io)\b/i.test(name)), label: "No ™ ® © or web links" });
+  checks.push({ ok: !((name.match(/[^\p{L}\p{N}\s&.,'()\-]/gu) || []).length), label: "No unusual special characters" });
+  const oneWord = name.length > 0 && name.split(/\s+/).length === 1;
+  checks.push({ ok: !oneWord, warn: true, label: "Relates to a business — a lone personal name (e.g. “Adit”) is often rejected; add a business word like “Adit Clinic”" });
+  return checks;
+}
+
+function DisplayNameHelper() {
+  const [name, setName] = useState("");
+  const checks = checkDisplayName(name);
+  const typed = name.trim().length > 0;
+  const hardFails = checks.filter((c) => !c.ok && !c.warn).length;
+  const warns = checks.filter((c) => !c.ok && c.warn).length;
+  return (
+    <div style={{ marginTop: 10, border: "1px solid #e5ebe6", borderRadius: 10, padding: "11px 12px", background: "#fafdfb" }}>
+      <div style={{ fontSize: 11.5, fontWeight: 800, color: "#17301f", marginBottom: 5 }}>✅ Display name checker</div>
+      <div style={{ fontSize: 10.5, color: "#78877d", marginBottom: 8, lineHeight: 1.5 }}>
+        Meta must approve this number's display name before it can send (error <b>131037</b>). Test a name here, then submit the approved one in WhatsApp Manager → Phone numbers.
+      </div>
+      <input style={{ width: "100%", boxSizing: "border-box", border: "1px solid #dce5df", borderRadius: 8, padding: "9px 11px", font: "12px inherit" }}
+        placeholder="e.g. My Body Clinic" value={name} onChange={(e) => setName(e.target.value)} />
+      {typed && <ul style={{ listStyle: "none", margin: "9px 0 0", padding: 0, display: "grid", gap: 4 }}>
+        {checks.map((c, i) => (
+          <li key={i} style={{ fontSize: 10.8, lineHeight: 1.45, display: "flex", gap: 6, color: c.ok ? "#2d7a4f" : c.warn ? "#946a12" : "#b4332a" }}>
+            <span style={{ fontWeight: 800 }}>{c.ok ? "✓" : c.warn ? "!" : "✗"}</span><span>{c.label}</span>
+          </li>
+        ))}
+      </ul>}
+      {typed && <div style={{ marginTop: 8, fontSize: 11, fontWeight: 700, color: hardFails ? "#b4332a" : warns ? "#946a12" : "#2d7a4f" }}>
+        {hardFails ? "Likely to be rejected — fix the ✗ items." : warns ? "May be rejected — consider the ! suggestion." : "Looks compliant ✓ — submit this in WhatsApp Manager."}
+      </div>}
+    </div>
+  );
+}
+
+// Turn a raw provider error into a one-line, plain-language next step.
+function sendErrorHint(text) {
+  const t = String(text || "");
+  if (/131037/.test(t)) return "Display name not approved yet — submit a compliant business name in WhatsApp Manager (use the checker above).";
+  if (/\b190\b|OAuthException|access token|token.*expired|session has been invalidated/i.test(t)) return "Access token is invalid or expired — reconnect with a permanent (system-user) token.";
+  if (/131047|re-engagement|24[- ]?hour|outside.*window|131051/i.test(t)) return "Outside the 24-hour window — this needs a pre-approved template message.";
+  if (/131042|payment|billing/i.test(t)) return "Billing issue — add a valid payment method in WhatsApp Manager.";
+  if (/133010|not registered|please register/i.test(t)) return "Number isn't registered for Cloud API yet — register it, then retry.";
+  if (/131026|undeliverable|not a? ?whatsapp/i.test(t)) return "The recipient can't receive this (not on WhatsApp, or they blocked the number).";
+  return "";
+}
+
+// Live, auto-refreshing panel of a bot's recent send failures, shown under Activate so
+// the owner sees exactly what is going wrong (131037, expired token, 24h window, …).
+function BotErrorLoader({ botId }) {
+  const [errors, setErrors] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!botId) return undefined;
+    let alive = true;
+    const pull = () => api.flowErrors(botId).then((r) => { if (alive) { setErrors(r.errors || []); setLoaded(true); } }).catch(() => {});
+    pull();
+    const timer = setInterval(pull, 6000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [botId]);
+  if (!botId) return null;
+  const fmtTime = (ts) => { try { return new Date(ts).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }); } catch { return ""; } };
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 11.5, fontWeight: 800, color: "#17301f" }}>Live delivery errors</span>
+        <span style={{ fontSize: 9, letterSpacing: ".6px", padding: "3px 7px", borderRadius: 6, fontWeight: 800, color: errors.length ? "#b4332a" : "#2d7a4f", background: errors.length ? "#fdecea" : "#e9f7ef" }}>
+          {!loaded ? "CHECKING…" : errors.length ? `${errors.length} RECENT` : "● NONE"}
+        </span>
+        <span style={{ fontSize: 9.5, color: "#9aa69d" }}>auto-refresh · every 6s</span>
+      </div>
+      {loaded && !errors.length && (
+        <div style={{ fontSize: 11, color: "#6b7a70", background: "#f3f8f4", border: "1px solid #e0ece3", borderRadius: 9, padding: "10px 12px", lineHeight: 1.5 }}>
+          No send failures 🎉 If a customer messages this number and the bot can't reply, the exact error will appear here live.
+        </div>
+      )}
+      {errors.map((e) => {
+        const hint = sendErrorHint(e.body);
+        return (
+          <div key={e.id} style={{ border: "1px solid #f3d2cd", background: "#fff6f5", borderRadius: 9, padding: "9px 11px", marginBottom: 7 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 9.5, color: "#a4564e", marginBottom: 3 }}>
+              <span style={{ fontWeight: 700, textTransform: "uppercase" }}>{e.channel || "send"}</span><span>{fmtTime(e.ts)}</span>
+            </div>
+            <div style={{ fontSize: 10.8, color: "#9a2c23", fontFamily: "ui-monospace, Menlo, monospace", lineHeight: 1.45, wordBreak: "break-word" }}>{e.body}</div>
+            {hint && <div style={{ fontSize: 10.8, color: "#2b3b45", marginTop: 5, lineHeight: 1.45 }}>💡 {hint}</div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// Manage WhatsApp message templates straight from FlowBot via the Business Management
+// API (list + create on the connected WABA). Opening it makes a real management-API
+// call — which also exercises the whatsapp_business_management permission.
+function WhatsAppTemplates({ botId }) {
+  const [open, setOpen] = useState(false);
+  const [templates, setTemplates] = useState(null); // null = loading
+  const [err, setErr] = useState("");
+  const [form, setForm] = useState({ name: "", category: "UTILITY", body: "" });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const load = () => {
+    if (!botId) return;
+    setErr("");
+    api.whatsappTemplates(botId).then((r) => setTemplates(r.templates || [])).catch((e) => { setTemplates([]); setErr(e.message); });
+  };
+  useEffect(() => { if (open && botId) { setTemplates(null); load(); } }, [open, botId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const create = async () => {
+    if (!form.name.trim() || !form.body.trim()) { setErr("Template name and body are required."); return; }
+    setBusy(true); setErr(""); setMsg("");
+    try {
+      await api.createWhatsappTemplate(botId, form);
+      setMsg("Template submitted for review ✓");
+      setForm({ name: "", category: "UTILITY", body: "" });
+      load();
+    } catch (e) { setErr(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const statusTone = (s) => /approved|active/i.test(s) ? "#2d7a4f" : /reject/i.test(s) ? "#b4332a" : "#946a12";
+
+  return (
+    <div style={{ marginTop: 14, border: "1px solid #e5ebe6", borderRadius: 10, background: "#fafdfb" }}>
+      <button onClick={() => setOpen((o) => !o)}
+        style={{ width: "100%", textAlign: "left", border: 0, background: "transparent", cursor: "pointer", padding: "11px 13px", fontSize: 12, fontWeight: 800, color: "#17301f", display: "flex", alignItems: "center", gap: 8 }}>
+        <span>📋 WhatsApp message templates</span>
+        <span style={{ marginLeft: "auto", fontSize: 10, color: "#87938a", fontWeight: 600 }}>{open ? "▲ hide" : "▼ manage"}</span>
+      </button>
+      {open && <div style={{ padding: "0 13px 13px" }}>
+        <div style={{ fontSize: 10.5, color: "#78877d", lineHeight: 1.5, marginBottom: 10 }}>
+          Templates on your connected WhatsApp Business Account — read and created through Meta's Business Management API.
+        </div>
+        {templates === null ? (
+          <div style={{ fontSize: 11, color: "#87938a" }}>Loading templates…</div>
+        ) : templates.length === 0 && !err ? (
+          <div style={{ fontSize: 11, color: "#87938a" }}>No templates yet — create one below.</div>
+        ) : (
+          <div style={{ display: "grid", gap: 5, marginBottom: 10 }}>
+            {templates.map((t, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, background: "#fff", border: "1px solid #ebf1ec", borderRadius: 8, padding: "7px 10px" }}>
+                <b style={{ color: "#17301f" }}>{t.name}</b>
+                <span style={{ color: "#87938a" }}>{t.category} · {t.language}</span>
+                <span style={{ marginLeft: "auto", fontWeight: 700, color: statusTone(t.status) }}>{t.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div style={{ borderTop: "1px solid #ebf1ec", paddingTop: 10, display: "grid", gap: 7 }}>
+          <div style={{ fontSize: 11, fontWeight: 750, color: "#2b3b45" }}>Create a template</div>
+          <div style={{ display: "flex", gap: 7 }}>
+            <input style={{ flex: 1, boxSizing: "border-box", border: "1px solid #dce5df", borderRadius: 8, padding: "8px 10px", font: "11.5px inherit" }}
+              placeholder="name_in_lowercase" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <select style={{ border: "1px solid #dce5df", borderRadius: 8, padding: "8px 10px", font: "11.5px inherit", background: "#fff" }}
+              value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+              <option value="UTILITY">Utility</option>
+              <option value="MARKETING">Marketing</option>
+            </select>
+          </div>
+          <textarea style={{ boxSizing: "border-box", border: "1px solid #dce5df", borderRadius: 8, padding: "8px 10px", font: "11.5px inherit", minHeight: 54, resize: "vertical" }}
+            placeholder="Template body text…" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
+          <button onClick={create} disabled={busy}
+            style={{ border: 0, borderRadius: 8, padding: "9px 12px", background: "#16865a", color: "#fff", font: "750 12px inherit", cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 }}>
+            {busy ? "Submitting…" : "Create template"}
+          </button>
+        </div>
+        {msg && <div style={{ marginTop: 8, fontSize: 11, color: "#2d7a4f", fontWeight: 700 }}>{msg}</div>}
+        {err && <div style={{ marginTop: 8, fontSize: 11, color: "#b4332a", lineHeight: 1.5 }}>{err}</div>}
+      </div>}
+    </div>
+  );
+}
 
 export default function App() {
   const [user, setUser] = useState(undefined); // undefined = checking session
@@ -224,9 +409,10 @@ function Builder({ user, onAuthed, onLogout }) {
   const [drag, setDrag] = useState(null);
   const [connecting, setConnecting] = useState(null);
   const [hoveredEdge, setHoveredEdge] = useState(null);
-  const [provider, setProvider] = useState("meta");
+  const [provider, setProvider] = useState("embedded");
   const [creds, setCreds] = useState({ sid: "", token: "", number: "" });
   const [metaCreds, setMetaCreds] = useState({ accessToken: "", phoneNumberId: "" });
+  const [igCreds, setIgCreds] = useState({ igId: "", accessToken: "", username: "" });
   const [greenCreds, setGreenCreds] = useState({ idInstance: "", apiTokenInstance: "", apiUrl: "https://api.green-api.com" });
   const [whapiCreds, setWhapiCreds] = useState({ token: "", apiUrl: "https://gate.whapi.cloud" });
   const [whintaCreds, setWhintaCreds] = useState({ token: "", apiUrl: "https://app.whinta.com/api" });
@@ -479,7 +665,7 @@ function Builder({ user, onAuthed, onLogout }) {
     const timer = setInterval(() => {
       refreshInbox(botId);
       if (inboxSel) refreshThread(botId, inboxSel);
-    }, 4000);
+    }, 3000);
     return () => clearInterval(timer);
   }, [inboxOpen, inboxSel, botId]); // eslint-disable-line react-hooks/exhaustive-deps
   async function sendAgentReply() {
@@ -671,7 +857,7 @@ function Builder({ user, onAuthed, onLogout }) {
   const refreshBlocks = () => api.listBlocks().then(setCustomBlocks).catch(() => {});
   const markDirty = () => setDirty(true);
   const webhookFor = (p, id) =>
-    p === "meta" ? `/meta/webhook/${id}` : p === "green" ? `/green/webhook/${id}` : p === "whapi" ? `/whapi/webhook/${id}` : p === "whinta" ? `/whinta/webhook/${id}` : p === "wasender" ? `/wasender/webhook/${id}` : `/whatsapp/${id}`;
+    p === "meta" ? `/meta/webhook/${id}` : p === "instagram" ? `/meta/webhook` : p === "green" ? `/green/webhook/${id}` : p === "whapi" ? `/whapi/webhook/${id}` : p === "whinta" ? `/whinta/webhook/${id}` : p === "wasender" ? `/wasender/webhook/${id}` : `/whatsapp/${id}`;
 
   /* ---------- persistence ---------- */
   // Returns the bot id on success, null on failure (avoids stale-state reads
@@ -716,9 +902,10 @@ function Builder({ user, onAuthed, onLogout }) {
       setBotLanguage(f.language || "en");
       setUiLanguage(f.language || "en");
       setVoiceUsage(null);
-      setProvider(f.provider || "meta");
+      setProvider(f.provider || "embedded");
       setCreds({ sid: f.twilio?.sid || "", token: "", number: f.twilio?.number || "" });
       setMetaCreds({ accessToken: "", phoneNumberId: f.meta?.phoneNumberId || "" });
+      setIgCreds({ igId: f.instagram?.igId || "", accessToken: "", username: f.instagram?.username || "" });
       setGreenCreds({
         idInstance: f.green?.idInstance || "",
         apiTokenInstance: "",
@@ -738,6 +925,7 @@ function Builder({ user, onAuthed, onLogout }) {
     setNodes(demoNodes()); setEdges(demoEdges());
     setActivated(false); setCreds({ sid: "", token: "", number: "" });
     setMetaCreds({ accessToken: "", phoneNumberId: "" });
+    setIgCreds({ igId: "", accessToken: "", username: "" });
     setGreenCreds({ idInstance: "", apiTokenInstance: "", apiUrl: "https://api.green-api.com" });
     setWhapiCreds({ token: "", apiUrl: "https://gate.whapi.cloud" });
     setWhintaCreds({ token: "", apiUrl: "https://app.whinta.com/api" });
@@ -943,6 +1131,8 @@ function Builder({ user, onAuthed, onLogout }) {
       const payload =
         provider === "meta"
           ? { provider: "meta", ...metaCreds }
+          : provider === "instagram"
+            ? { provider: "instagram", ...igCreds }
           : provider === "green"
             ? { provider: "green", ...greenCreds }
             : provider === "whapi"
@@ -1155,6 +1345,8 @@ function Builder({ user, onAuthed, onLogout }) {
   const providerReady =
     provider === "meta"
       ? metaCreds.accessToken && metaCreds.phoneNumberId
+      : provider === "instagram"
+        ? igCreds.igId && igCreds.accessToken
       : provider === "green"
         ? greenCreds.idInstance && greenCreds.apiTokenInstance
         : provider === "whapi"
@@ -3189,7 +3381,7 @@ function Builder({ user, onAuthed, onLogout }) {
               {/* The two providers people actually choose between carry a one-line hint:
                   Meta is free but needs a developer account, Wasender costs $6/month and
                   only needs a QR scan. The rest stay bare — their trade-offs are niche. */}
-              {[["meta", "Meta Cloud API", "Free · best if you’re technical"], ["whinta", "Whinta"], ["wasender", "WasenderAPI", "$6/month · no tech skills needed"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label, hint]) => (
+              {[["embedded", "Connect with Facebook", "One click, official"], ["meta", "Meta Cloud API", "Free · best if you’re technical"], ["instagram", "Instagram DM", "Same Meta app · one webhook"], ["whinta", "Whinta"], ["wasender", "WasenderAPI", "$6/month · no tech skills needed"], ["green", "Green API"], ["whapi", "Whapi.cloud"], ["twilio", "Twilio"]].map(([p, label, hint]) => (
                 <button key={p} onClick={() => setProvider(p)}
                   style={{ ...S.tab, flex: "1 1 auto", borderRadius: 9, padding: "7px 10px", fontSize: 11.5, whiteSpace: "nowrap", ...(provider === p ? S.tabActive : {}) }}>
                   {label}
@@ -3201,6 +3393,13 @@ function Builder({ user, onAuthed, onLogout }) {
                 🌐 Website Widget
               </button>
             </div>
+
+            {provider === "embedded" && (<>
+              <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12, lineHeight: 1.5 }}>
+                The easiest way to go live: connect your WhatsApp Business number in one Meta popup, with no tokens to copy. With coexistence, your number keeps working in the WhatsApp Business app too.
+              </div>
+              <EmbeddedSignup savedFlows={savedFlows} />
+            </>)}
 
             {provider === "meta" && (<>
               <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12, lineHeight: 1.5 }}>
@@ -3221,6 +3420,34 @@ function Builder({ user, onAuthed, onLogout }) {
               <Field label="Phone Number ID">
                 <input style={S.input} placeholder="e.g. 123456789012345" value={metaCreds.phoneNumberId}
                   onChange={(e) => setMetaCreds({ ...metaCreds, phoneNumberId: e.target.value })} />
+              </Field>
+              <DisplayNameHelper />
+              <button
+                style={{ ...S.primaryBtn, width: "100%", marginTop: 12, opacity: hasWelcome && providerReady && !busy ? 1 : 0.45 }}
+                disabled={!(hasWelcome && providerReady) || busy}
+                onClick={activateBot}>
+                🚀 Activate bot
+              </button>
+            </>)}
+
+            {provider === "instagram" && (<>
+              <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12, lineHeight: 1.5 }}>
+                Reply to Instagram DMs with the same bot. Uses the <b>same Meta app</b> as WhatsApp, so inbound DMs arrive on the one shared webhook (<code style={S.inlineCode}>/meta/webhook</code>) — nothing extra to host.
+                <div style={{ marginTop: 6 }}>
+                  In Meta → your app → add the <b>Instagram</b> product, connect your IG <b>Business/Creator</b> account, grant <b>instagram_manage_messages</b>, and subscribe the app to the Instagram webhook's <b>messages</b> field. The access token stays on your backend.
+                </div>
+              </div>
+              <Field label="Instagram account ID">
+                <input style={S.input} placeholder="e.g. 17841401234567890" value={igCreds.igId}
+                  onChange={(e) => setIgCreds({ ...igCreds, igId: e.target.value })} />
+              </Field>
+              <Field label="Access Token">
+                <input style={S.input} type="password" form="flowbot-credential-fields" placeholder="IG token with instagram_manage_messages" value={igCreds.accessToken}
+                  onChange={(e) => setIgCreds({ ...igCreds, accessToken: e.target.value })} />
+              </Field>
+              <Field label="Username (optional)">
+                <input style={S.input} placeholder="@yourhandle — for your reference" value={igCreds.username}
+                  onChange={(e) => setIgCreds({ ...igCreds, username: e.target.value })} />
               </Field>
               <button
                 style={{ ...S.primaryBtn, width: "100%", opacity: hasWelcome && providerReady && !busy ? 1 : 0.45 }}
@@ -3342,6 +3569,10 @@ function Builder({ user, onAuthed, onLogout }) {
               </button>
             </>)}
 
+            {botId && <BotErrorLoader botId={botId} />}
+
+            {botId && activated && provider === "meta" && <WhatsAppTemplates botId={botId} />}
+
             {activated && botId && (() => {
               // On the hosted app the page origin IS the webhook host; only local
               // dev (vite on localhost) needs the tunnel + placeholder guidance.
@@ -3376,6 +3607,17 @@ function Builder({ user, onAuthed, onLogout }) {
                         <li>Meta App → WhatsApp → Configuration → Webhook: paste Callback URL + Verify token, click Verify & save.</li>
                         <li>Subscribe to the <b>messages</b> webhook field.</li>
                         <li>In API Setup, add your personal WhatsApp number as a recipient, then message the test number — the bot will reply. 🎉</li>
+                      </ol>
+                    </>) : provider === "instagram" ? (<>
+                      Callback URL (one shared webhook — same as WhatsApp on this Meta app):
+                      <CodeRow text={`${base}/meta/webhook`} label="Callback URL" />
+                      Verify token (your <code style={S.inlineCode}>META_WEBHOOK_VERIFY_TOKEN</code>):
+                      <CodeRow text={activation?.verifyToken || "set on the server — same token as WhatsApp"} label="Verify token" />
+                      <ol style={{ margin: 0, paddingLeft: 18 }}>
+                        {isLocal && <li>Expose the backend: <code style={S.inlineCode}>ngrok http 3001</code> (Meta needs https).</li>}
+                        <li>Meta App → add the <b>Instagram</b> product and connect your IG Business/Creator account.</li>
+                        <li>App → Webhooks → <b>Instagram</b> object: paste this Callback URL + Verify token, then subscribe to the <b>messages</b> field.</li>
+                        <li>DM your Instagram account — the bot will reply. 🎉</li>
                       </ol>
                     </>) : provider === "green" ? (<>
                       Webhook URL (paste in Green API instance settings):

@@ -368,4 +368,50 @@ router.get("/audit", asyncRoute(async (req, res) => {
   res.json({ events:result.rows, ...pageMeta(o,count.rows[0].total) });
 }));
 
+// Live chats + delivery-failure analysis. Every handled message is written to
+// chat_messages (direction in/out/agent, and delivery_failed when a send throws),
+// so this one endpoint powers both the live feed and the error view. Ordering by
+// id (the BIGSERIAL PK) keeps the "newest first" feed cheap; the small ts-window
+// counts are fine at the current scale — add an index on chat_messages(ts) if the
+// table grows large enough for the 5s poll to feel it.
+router.get("/live-chats", asyncRoute(async (req, res) => {
+  const q = String(req.query.q || "").trim().slice(0, 80);
+  const errorsOnly = String(req.query.view || "") === "errors";
+  const like = "%" + q.replace(/[%_\\]/g, (m) => "\\" + m) + "%";
+  const feedLimit = Math.max(10, Math.min(200, Number.parseInt(req.query.limit, 10) || 60));
+
+  const [stats, feed, errors, errorsByBot] = await Promise.all([
+    store.pool.query(`
+      SELECT
+        (SELECT COUNT(DISTINCT session_key)::int FROM chat_messages WHERE ts >= now() - interval '15 minutes') AS active_sessions_15m,
+        (SELECT COUNT(*)::int FROM chat_messages WHERE ts >= now() - interval '15 minutes') AS messages_15m,
+        (SELECT COUNT(*)::int FROM chat_messages WHERE ts >= now() - interval '1 hour') AS messages_1h,
+        (SELECT COUNT(*)::int FROM chat_messages WHERE direction='delivery_failed' AND ts >= now() - interval '1 hour') AS failed_1h,
+        (SELECT COUNT(*)::int FROM chat_messages WHERE direction='delivery_failed' AND ts >= now() - interval '24 hours') AS failed_24h
+    `),
+    store.pool.query(`
+      SELECT m.id, m.ts, m.bot_id, COALESCE(f.name, '(deleted bot)') AS bot_name,
+             m.session_key, m.channel, m.direction, left(m.body, 300) AS body
+        FROM chat_messages m LEFT JOIN flows f ON f.id = m.bot_id
+       WHERE ($1 = false OR m.direction = 'delivery_failed')
+         AND ($2 = '' OR m.session_key ILIKE $3 OR m.bot_id ILIKE $3 OR f.name ILIKE $3)
+       ORDER BY m.id DESC LIMIT $4
+    `, [errorsOnly, q, like, feedLimit]),
+    store.pool.query(`
+      SELECT m.id, m.ts, m.bot_id, COALESCE(f.name, '(deleted bot)') AS bot_name,
+             m.session_key, m.channel, left(m.body, 500) AS body
+        FROM chat_messages m LEFT JOIN flows f ON f.id = m.bot_id
+       WHERE m.direction = 'delivery_failed'
+       ORDER BY m.id DESC LIMIT 40
+    `),
+    store.pool.query(`
+      SELECT m.bot_id, COALESCE(f.name, '(deleted bot)') AS bot_name, COUNT(*)::int AS failures, MAX(m.ts) AS last_failure
+        FROM chat_messages m LEFT JOIN flows f ON f.id = m.bot_id
+       WHERE m.direction = 'delivery_failed' AND m.ts >= now() - interval '7 days'
+       GROUP BY m.bot_id, f.name ORDER BY failures DESC LIMIT 10
+    `),
+  ]);
+  res.json({ stats: stats.rows[0], messages: feed.rows, errors: errors.rows, errorsByBot: errorsByBot.rows });
+}));
+
 module.exports = { router, isOwnerEmail, configuredOwnerEmails, requireOwner };

@@ -1,0 +1,14 @@
+# Web DB browser for FlowBot (Neon/Aiven-style table viewer).
+#   docker compose -f docker-compose.dbui.yml up -d   ->  http://localhost:8978
+# Bound to localhost only: do not publish this port to the internet.
+services:
+  cloudbeaver:
+    image: dbeaver/cloudbeaver:latest
+    container_name: flowbot_dbui
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8978:8978"
+    volumes:
+      - flowbot_dbui:/opt/cloudbeaver/workspace
+volumes:
+  flowbot_dbui:

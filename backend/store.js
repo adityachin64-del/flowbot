@@ -109,6 +109,7 @@ async function init() {
       whapi      JSONB,
       whinta     JSONB,
       wasender   JSONB,
+      instagram  JSONB,
       provider   TEXT NOT NULL DEFAULT 'twilio',
       active     BOOLEAN NOT NULL DEFAULT false,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -120,6 +121,7 @@ async function init() {
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS whapi JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS whinta JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS wasender JSONB;`);
+  await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS instagram JSONB;`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'twilio';`);
   await pool.query(`ALTER TABLE flows ADD COLUMN IF NOT EXISTS voice_input_enabled BOOLEAN NOT NULL DEFAULT false;`);
 
@@ -878,6 +880,7 @@ const rowToFlow = (r) =>
     whapi: r.whapi,
     whinta: r.whinta,
     wasender: r.wasender,
+    instagram: r.instagram,
     payments: r.payments,
     provider: r.provider,
     active: r.active,
@@ -1689,11 +1692,22 @@ module.exports = {
     return rowToFlow(rows[0]);
   },
 
+  // Route an Instagram webhook to the bot whose connected IG account it arrived on.
+  getByInstagramId: async (igId) => {
+    const { rows } = await pool.query(
+      `SELECT * FROM flows
+        WHERE provider='instagram' AND active=true AND instagram->>'igId' = $1
+        ORDER BY updated_at DESC LIMIT 1`,
+      [String(igId)]
+    );
+    return rowToFlow(rows[0]);
+  },
+
   upsert: async (flow) => {
     const { rows } = await pool.query(
-      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, voice_input_enabled, wasender, system_messages, language, updated_at)
+      `INSERT INTO flows (id, name, nodes, edges, twilio, meta, green, whapi, whinta, provider, active, user_id, voice_input_enabled, wasender, system_messages, language, instagram, updated_at)
        VALUES ($1, COALESCE($2, 'Untitled bot'), COALESCE($3, '[]'::jsonb),
-               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, COALESCE($13, false), $14, COALESCE($15, '{}'::jsonb), COALESCE($16, 'en'), now())
+               COALESCE($4, '[]'::jsonb), $5, $6, $7, $8, $12, COALESCE($9, 'twilio'), COALESCE($10, false), $11, COALESCE($13, false), $14, COALESCE($15, '{}'::jsonb), COALESCE($16, 'en'), $17, now())
        ON CONFLICT (id) DO UPDATE SET
          name       = COALESCE($2, flows.name),
          nodes      = COALESCE($3, flows.nodes),
@@ -1710,6 +1724,7 @@ module.exports = {
          wasender   = COALESCE($14, flows.wasender),
          system_messages = COALESCE($15, flows.system_messages),
          language   = COALESCE($16, flows.language),
+         instagram  = COALESCE($17, flows.instagram),
          updated_at = now()
        RETURNING *`,
       [
@@ -1729,6 +1744,7 @@ module.exports = {
         flow.wasender ? JSON.stringify(flow.wasender) : null,
         flow.systemMessages ? JSON.stringify(require("./system-messages").sanitize(flow.systemMessages)) : null,
         flow.language ? require("./wording-packs").normalizeLanguage(flow.language) : null,
+        flow.instagram ? JSON.stringify(flow.instagram) : null,
       ]
     );
     dropFlow(flow.id);
@@ -1965,6 +1981,20 @@ module.exports = {
        SELECT $1, $2, $3, unnest($4::text[]), unnest($5::text[])`,
       [botId, sessionKey, channel, rows.map((r) => r[0]), rows.map((r) => String(r[1]).slice(0, 4000))]
     );
+  },
+
+  // Recent send failures for one bot — powers the owner-facing live error panel under
+  // Activate. Every failed reply is logged as a 'delivery_failed' message with the
+  // provider's exact error text, so this is just the newest of those.
+  recentDeliveryErrors: async (botId, limit = 20) => {
+    const { rows } = await pool.query(
+      `SELECT id, ts, session_key, channel, left(body, 500) AS body
+         FROM chat_messages
+        WHERE bot_id = $1 AND direction = 'delivery_failed'
+        ORDER BY id DESC LIMIT $2`,
+      [botId, Math.max(1, Math.min(100, limit))]
+    );
+    return rows;
   },
 
   inboxList: async (botId, limit = 50) => {
