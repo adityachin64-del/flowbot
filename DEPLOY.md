@@ -1,5 +1,10 @@
 # Deploy FlowBot on Vercel
 
+> **FlowBot now runs on Google Cloud — see [DEPLOY-GCP.md](DEPLOY-GCP.md).**
+> This document describes the Vercel deployment it is being moved off. The
+> `vercel.json` and `api/index.js` in this repo stay until the domain has been
+> cut over, so the old deployment keeps serving until then.
+
 FlowBot is a single Express app that serves the marketing/SEO pages, the React
 bot builder (`/app`), the REST API, and every provider's WhatsApp webhook. On
 Vercel it runs as one serverless function (`api/index.js` → the Express app),

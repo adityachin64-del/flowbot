@@ -1,0 +1,16 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --build-arg=VITE_GOOGLE_CLIENT_ID=${_VITE_GOOGLE_CLIENT_ID}
+      - -t=asia-south1-docker.pkg.dev/flowbot-516312/flowbot/flowbot:v1
+      - .
+images:
+  - asia-south1-docker.pkg.dev/flowbot-516312/flowbot/flowbot:v1
+options:
+  machineType: E2_HIGHCPU_8
+substitutions:
+  # Vite inlines VITE_* at build time. Pass the real value with
+  #   --substitutions=_VITE_GOOGLE_CLIENT_ID=...
+  # or keep it in Secret Manager and read it in the submit command.
+  _VITE_GOOGLE_CLIENT_ID: ""

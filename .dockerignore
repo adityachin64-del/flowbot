@@ -1,0 +1,17 @@
+**/node_modules
+.git
+.github
+.vercel
+.claude
+android
+docs
+marketing
+scripts
+frontend/dist
+# Never bake local development secrets into the image — server.js loads
+# backend/.env when the file exists.
+**/.env
+**/.env.*
+*.md
+llms*.txt
+docker-compose*.yml
