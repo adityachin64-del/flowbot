@@ -1,0 +1,71 @@
+# Push to main -> build the image -> roll Cloud Run onto it.
+#
+# This ships code only. Environment variables and the Secret Manager wiring
+# live in deploy-gcp.sh, which is run by hand when that configuration changes;
+# a plain image update leaves the service's existing config untouched. That
+# keeps the deploy credentials narrow: run.admin and artifactregistry.writer,
+# with actAs on the runtime service account. Nothing more.
+#
+# There is no service-account key in this repo. GitHub mints an OIDC token and
+# Workload Identity Federation exchanges it for short-lived credentials. The
+# provider is pinned to this repository, so no other repo can use it.
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # required for the OIDC token
+
+concurrency:
+  group: deploy-cloud-run
+  cancel-in-progress: false
+
+env:
+  PROJECT: flowbot-516312
+  REGION: asia-south1
+  SERVICE: flowbot
+  IMAGE: asia-south1-docker.pkg.dev/flowbot-516312/flowbot/flowbot
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/804884091522/locations/global/workloadIdentityPools/github/providers/github
+          service_account: flowbot-deployer@flowbot-516312.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Authenticate Docker to Artifact Registry
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet
+
+      - name: Build and push
+        run: |
+          # Vite inlines VITE_* at build time. This client id is not a secret --
+          # it already ships inside the frontend bundle and is checked against
+          # the Google ID token's aud claim on the server.
+          docker build \
+            --build-arg VITE_GOOGLE_CLIENT_ID='703379840001-9csb95q95dfadl07vp50a6g2h7qo8nbj.apps.googleusercontent.com' \
+            -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"
+
+      - name: Roll Cloud Run onto the new image
+        run: |
+          # Tagged by commit, so rolling back is picking an older revision.
+          gcloud run services update "$SERVICE" \
+            --project="$PROJECT" --region="$REGION" \
+            --container=app --image="$IMAGE:$GITHUB_SHA"
+
+      - name: Check it came up
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --project="$PROJECT" \
+                  --region="$REGION" --format='value(status.url)')
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$URL/api/health"
